@@ -23,7 +23,7 @@ function deterministicStage(agent: ZerionAgentId, baseline: unknown) {
   if (agent === "technical") {
     return {
       summary:
-        "Deterministic momentum screening is active. Full indicator reasoning will be added by PowerX when available.",
+        "Deterministic multi-timeframe structure, momentum, ATR risk and empirical calibration are active. PowerX can add optional research context when available.",
       candidates: baseline,
     };
   }

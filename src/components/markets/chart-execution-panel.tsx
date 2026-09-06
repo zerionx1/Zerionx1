@@ -114,8 +114,8 @@ export function ChartExecutionPanel({ instrument, markPrice, suggestion }: Props
 
   async function submit(riskOverrideConfirmed = false) {
     if (!instrument) return;
-    if (!valid(quantity) || !geometryOk || rr == null || rr < 3) {
-      setMessage("Entry, SL and target must form valid trade geometry with at least 1:3 risk/reward.");
+    if (!valid(quantity) || !geometryOk || rr == null || rr <= 0) {
+      setMessage("Entry, SL and target must form valid trade geometry. Zerion may suggest 1:3, but the final R:R is your choice.");
       return;
     }
     if (mode === "live" && !riskOverrideConfirmed) {
@@ -184,7 +184,7 @@ export function ChartExecutionPanel({ instrument, markPrice, suggestion }: Props
         <label>Entry<input type="number" step="any" value={entry} onChange={(e) => setEntry(e.target.value)} /></label>
         <label>Stop loss<input type="number" step="any" value={stopLoss} onChange={(e) => setStopLoss(e.target.value)} /></label>
         <label>Target<input type="number" step="any" value={target} onChange={(e) => setTarget(e.target.value)} /></label>
-        <div className="zx-chart-execution__rr"><span>Risk / Reward</span><strong>{rr == null ? "—" : `1:${rr.toFixed(2)}`}</strong></div>
+        <div className="zx-chart-execution__rr"><span>Your Risk / Reward</span><strong>{rr == null ? "—" : `1:${rr.toFixed(2)}`}</strong><small>Zerion suggestion baseline: 1:3</small></div>
       </div>
 
       <div className="zx-chart-execution__basis">

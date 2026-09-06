@@ -4,6 +4,7 @@ import Link from "next/link";
 import { LoaderCircle, RefreshCw, Search } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { ZerionProviderChart } from "@/components/markets/zerion-provider-chart";
+import { IndianProviderHealthStrip } from "@/components/markets/indian-provider-health-strip";
 import type { MarketInstrument } from "@/types/market";
 
 type Contract = {
@@ -86,7 +87,7 @@ export function FnoCommandCenter() {
       if (!expiry && next.expiry) setExpiry(next.expiry);
       setUnderlyingInstrument(
         ((searchBody.data ?? []) as MarketInstrument[]).find((row) =>
-          row.id.startsWith("upstox:"),
+          row.id.startsWith("upstox:") && row.providerAvailability !== "unavailable",
         ) ?? null,
       );
     } catch (error) {
@@ -130,6 +131,7 @@ export function FnoCommandCenter() {
 
   return (
     <div className="space-y-6">
+      <IndianProviderHealthStrip />
       <section className="panel">
         <div className="flex flex-col gap-4 xl:flex-row xl:items-end xl:justify-between">
           <div>
@@ -208,17 +210,19 @@ export function FnoCommandCenter() {
                   const putMD = row.put_options?.market_data;
                   const callG = row.call_options?.option_greeks;
                   const putG = row.put_options?.option_greeks;
+                  const callContract = callKey ? contractByKey.get(callKey) : undefined;
+                  const putContract = putKey ? contractByKey.get(putKey) : undefined;
                   return (
                     <tr key={`${row.strike_price ?? index}-${row.expiry_date ?? ""}`} className="border-t border-[#E6D8C3]">
                       <td>{fmt(numberFrom(callMD, "oi", "open_interest"), 0)}</td>
                       <td>{fmt(numberFrom(callMD, "volume", "vol"), 0)}</td>
-                      <td>{fmt(numberFrom(callG, "iv", "implied_volatility"))}</td>
+                      <td>{fmt(numberFrom(callG, "iv", "implied_volatility"))}<small className="block opacity-60">Δ {fmt(numberFrom(callG,"delta"),3)} · Γ {fmt(numberFrom(callG,"gamma"),4)} · Θ {fmt(numberFrom(callG,"theta"),2)} · V {fmt(numberFrom(callG,"vega"),2)}</small></td>
                       <td><Link href={href(callKey)} className="inline-block min-w-16 rounded-lg px-3 py-3 hover:bg-[#F7F4ED]">{fmt(numberFrom(callMD, "ltp", "last_price"))}</Link></td>
-                      <td><div className="flex gap-1"><Link className="luxury-filter" href={paperHref(callKey)}>Paper</Link><Link className="luxury-filter" href={liveHref(callKey)}>Live</Link></div></td>
+                      <td><div className="flex gap-1"><Link className="luxury-filter" href={paperHref(callKey)}>Paper</Link><Link className="luxury-filter" href={liveHref(callKey)}>Live</Link></div><small className="mt-1 block max-w-48 break-all opacity-60">{callContract?`Lot ${callContract.lotSize} · ${callKey}`:(callKey??"—")}</small></td>
                       <td className="bg-[#F7F4ED]/[.035] py-3 font-semibold">{fmt(Number(row.strike_price ?? 0))}</td>
-                      <td><div className="flex gap-1"><Link className="luxury-filter" href={paperHref(putKey)}>Paper</Link><Link className="luxury-filter" href={liveHref(putKey)}>Live</Link></div></td>
+                      <td><div className="flex gap-1"><Link className="luxury-filter" href={paperHref(putKey)}>Paper</Link><Link className="luxury-filter" href={liveHref(putKey)}>Live</Link></div><small className="mt-1 block max-w-48 break-all opacity-60">{putContract?`Lot ${putContract.lotSize} · ${putKey}`:(putKey??"—")}</small></td>
                       <td><Link href={href(putKey)} className="inline-block min-w-16 rounded-lg px-3 py-3 hover:bg-[#F7F4ED]">{fmt(numberFrom(putMD, "ltp", "last_price"))}</Link></td>
-                      <td>{fmt(numberFrom(putG, "iv", "implied_volatility"))}</td>
+                      <td>{fmt(numberFrom(putG, "iv", "implied_volatility"))}<small className="block opacity-60">Δ {fmt(numberFrom(putG,"delta"),3)} · Γ {fmt(numberFrom(putG,"gamma"),4)} · Θ {fmt(numberFrom(putG,"theta"),2)} · V {fmt(numberFrom(putG,"vega"),2)}</small></td>
                       <td>{fmt(numberFrom(putMD, "volume", "vol"), 0)}</td>
                       <td>{fmt(numberFrom(putMD, "oi", "open_interest"), 0)}</td>
                     </tr>

@@ -6,7 +6,7 @@ import type { Mt5UserCredentials } from "@/lib/brokers/connection-store";
 import { openBrokerSecret } from "@/lib/brokers/token-vault";
 import { upstoxClient } from "@/lib/brokers/upstox-client";
 import { coinDcxPairFor, coinDcxSymbolFor } from "@/lib/market-data/providers/coindcx/feed-normalizer";
-import { upstoxInstrumentKeyFor } from "@/lib/market-data/providers/upstox/feed-normalizer";
+import { resolveIndianInstrument } from "@/lib/market-data/providers/upstox/instrument-resolver";
 import { adminSelect } from "@/lib/supabase/admin-rest";
 import type { MarketQuote } from "@/types/market";
 
@@ -41,21 +41,9 @@ function looksCrypto(value: string) {
 }
 
 async function resolveUpstox(requested: string): Promise<Resolved | null> {
-  const raw = requested.replace(/^upstox:/i, "").trim();
-  if (raw.includes("|")) return { requested, symbol: requested.toLowerCase().startsWith("upstox:") ? raw : requested, instrumentId: `upstox:${raw}`, provider: "upstox", providerKey: raw };
-  const configured = upstoxInstrumentKeyFor(raw);
-  if (configured) return { requested, symbol: raw, instrumentId: `upstox:${configured}`, provider: "upstox", providerKey: configured };
-  try {
-    const response = await upstoxClient.instrumentSearch(raw, "page_number=1&records=25") as { data?: Row[] };
-    const rows = response.data ?? [];
-    const wanted = normalize(raw);
-    const hit = rows.find((row) => normalize(String(row.trading_symbol ?? row.short_name ?? row.name ?? "")) === wanted && String(row.instrument_key ?? "").includes("|"))
-      ?? rows.find((row) => String(row.instrument_key ?? "").includes("|"));
-    if (!hit) return null;
-    const key = String(hit.instrument_key);
-    const symbol = String(hit.trading_symbol ?? hit.short_name ?? hit.name ?? raw);
-    return { requested, symbol, instrumentId: `upstox:${key}`, provider: "upstox", providerKey: key };
-  } catch { return null; }
+  const instrument = await resolveIndianInstrument(requested);
+  if (!instrument?.providerKey) return null;
+  return { requested, symbol: instrument.symbol, instrumentId: instrument.id, provider: "upstox", providerKey: instrument.providerKey };
 }
 
 async function resolve(requested: string): Promise<Resolved | null> {
@@ -125,14 +113,12 @@ function upstoxQuote(row: Row, resolved: Resolved): MarketQuote | null {
 async function batchUpstox(resolved: Resolved[]) {
   const rows = resolved.filter((row) => row.provider === "upstox");
   const map = new Map<string, MarketQuote>(); if (!rows.length) return map;
-  try {
-    const response = await upstoxClient.fullQuotes(rows.map((row) => row.providerKey)) as { data?: Record<string, Row> };
-    const values = Object.values(response.data ?? {});
-    for (const item of rows) {
-      const hit = values.find((row) => String(row.instrument_token ?? row.instrument_key ?? "") === item.providerKey) ?? values.find((row) => normalize(String(row.symbol ?? row.trading_symbol ?? "")) === normalize(item.symbol));
-      if (!hit) continue; const quote = upstoxQuote(hit, item); if (quote) map.set(item.instrumentId.toUpperCase(), quote);
-    }
-  } catch {}
+  const response = await upstoxClient.fullQuotes(rows.map((row) => row.providerKey)) as { data?: Record<string, Row> };
+  const values = Object.values(response.data ?? {});
+  for (const item of rows) {
+    const hit = values.find((row) => String(row.instrument_token ?? row.instrument_key ?? "") === item.providerKey) ?? values.find((row) => normalize(String(row.symbol ?? row.trading_symbol ?? "")) === normalize(item.symbol));
+    if (!hit) continue; const quote = upstoxQuote(hit, item); if (quote) map.set(item.instrumentId.toUpperCase(), quote);
+  }
   return map;
 }
 

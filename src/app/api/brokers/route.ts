@@ -9,11 +9,8 @@ import {
   verifyCoinDcxCredentials,
 } from "@/lib/brokers/coindcx-core";
 import { sealBrokerSecret } from "@/lib/brokers/token-vault";
-import {
-  Mt5BridgeError,
-  mt5BridgeClient,
-  mt5BridgeConfigured,
-} from "@/lib/brokers/mt5-bridge-client";
+import { mt5BridgeConfigured } from "@/lib/brokers/mt5-bridge-client";
+import { stageMt5Connection, verifyStagedMt5Connection } from "@/lib/brokers/mt5-connection-service";
 import { normalizeCoinDcxUserCredentials } from "@/lib/brokers/coindcx-user-credentials";
 import { fail, ok } from "@/lib/security/api-response";
 import {
@@ -184,83 +181,22 @@ export async function POST(request: Request) {
 
   if (broker.key === "exness-mt5") {
     if (!mt5BridgeConfigured()) {
-      return fail(
-        "BROKER_NOT_CONFIGURED",
-        "MT5_BRIDGE_URL, MT5_BRIDGE_TOKEN and BROKER_TOKEN_ENCRYPTION_KEY are required.",
-        503,
-      );
+      return fail("BROKER_NOT_CONFIGURED", "MT5_BRIDGE_URL, MT5_BRIDGE_TOKEN and BROKER_TOKEN_ENCRYPTION_KEY are required.", 503);
     }
-
     const login = body?.mt5Login?.trim() ?? "";
     const password = body?.mt5Password ?? "";
     const server = body?.mt5Server?.trim() ?? "";
-    const environment: "demo" | "real" =
-      body?.mt5Environment === "real" ? "real" : "demo";
-
-    if (!login || !password || !server) {
-      return fail(
-        "VALIDATION_ERROR",
-        "MT5 login, trading password and server are required.",
-        400,
-      );
-    }
-
-    const credentials = { login, password, server, environment };
+    const environment: "demo" | "real" = body?.mt5Environment === "real" ? "real" : "demo";
+    if (!login || !password || !server) return fail("VALIDATION_ERROR", "MT5 login, trading password and server are required.", 400);
 
     try {
-      const verified = await mt5BridgeClient.verify(credentials);
-      const existing = (
-        await select(
-          "broker_connections",
-          `owner_id=eq.${user.id}&broker_key=eq.exness-mt5&limit=1`,
-        )
-      )[0];
-
-      const metadata = {
-        provider: "exness-mt5",
-        auth_mode: "user-mt5-credentials",
-        token_envelope: sealBrokerSecret(credentials),
-        verified_at: new Date().toISOString(),
-        account_info_present: true,
-        environment,
-        verification: verified,
-      };
-
-      if (existing) {
-        await update(
-          "broker_connections",
-          `id=eq.${String(existing.id)}&owner_id=eq.${user.id}`,
-          { status: "connected", metadata, updated_at: new Date().toISOString() },
-        );
-      } else {
-        await insert("broker_connections", {
-          owner_id: user.id,
-          broker_key: "exness-mt5",
-          display_name: "Exness MT5",
-          status: "connected",
-          metadata,
-        });
-      }
-
-      return ok({
-        connected: true,
-        brokerKey: "exness-mt5",
-        authMode: "user-mt5-credentials",
-        environment,
-      });
+      await stageMt5Connection(user.id, { login, password, server, environment });
+      const result = await verifyStagedMt5Connection(user.id);
+      if (result.state === "connected") return ok({ connected: true, pending: false, brokerKey: "exness-mt5", authMode: "user-mt5-credentials", environment, verification: result });
+      if (result.state === "pending") return ok({ connected: false, pending: true, brokerKey: "exness-mt5", authMode: "user-mt5-credentials", environment, message: result.message, health: result.health }, 202);
+      return fail("BROKER_AUTH_FAILED", result.message, 401, result);
     } catch (error) {
-      if (error instanceof Mt5BridgeError && [502, 503, 504].includes(error.status)) {
-        return fail(
-          "BROKER_TEMPORARILY_UNAVAILABLE",
-          error.message,
-          503,
-        );
-      }
-      return fail(
-        "BROKER_AUTH_FAILED",
-        error instanceof Error ? error.message : "Exness MT5 verification failed.",
-        401,
-      );
+      return fail("BROKER_AUTH_FAILED", error instanceof Error ? error.message : "Exness MT5 verification failed.", 401);
     }
   }
 

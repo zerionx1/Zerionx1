@@ -1,0 +1,8 @@
+{
+  "phase": "phase1",
+  "package": "ZerionX1_Phase1_CoreRuntime_Predictor_Notifications_Charts",
+  "audited_base_commit": "365bf10d738012aaa385fe9afb4ad9c04f60c6ca",
+  "head_before_apply": "365bf10d738012aaa385fe9afb4ad9c04f60c6ca",
+  "applied_at": "2026-09-06T11:24:20.937359+00:00",
+  "backup": "/data/data/com.termux/files/home/Projects/zerion-x1/.zerion-phase-backups/phase1-20260906-112420"
+}

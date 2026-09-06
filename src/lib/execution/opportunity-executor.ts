@@ -128,7 +128,7 @@ async function executePaper(plan: ApprovedTradePlan) {
   if (!result.accepted || !result.order.averageFillPrice) {
     throw new Error(result.order.rejectionReason ?? result.reason ?? "Paper order rejected");
   }
-  await paperStore.applyFill(result.order, result.order.averageFillPrice);
+  await paperStore.applyFill(result.order, result.order.averageFillPrice, result.fees);
 
   return {
     broker: "paper",
@@ -332,7 +332,7 @@ async function executeMt5(plan: ApprovedTradePlan) {
 }
 
 export async function executeApprovedOpportunity(mode: "paper" | "live", plan: ApprovedTradePlan) {
-  if (plan.riskReward < 3) throw new Error("Execution blocked: risk/reward is below 1:3");
+  if (!Number.isFinite(plan.riskReward) || plan.riskReward <= 0) throw new Error("Execution blocked: invalid risk/reward geometry");
   if (mode === "paper") return executePaper(plan);
   if (plan.market === "forex") return executeMt5(plan);
   if (plan.market === "crypto") return executeCoinDcx(plan);

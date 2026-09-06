@@ -45,6 +45,8 @@ const upstoxReconnectAttempts = new Map<string, number>();
 
 const UPSTOX_ANALYTICS_TOKEN =
   process.env.UPSTOX_ANALYTICS_TOKEN?.trim() ?? "";
+const UPSTOX_ALLOW_OAUTH_MARKET_FALLBACK =
+  process.env.UPSTOX_ALLOW_OAUTH_MARKET_FALLBACK === "true";
 
 const COINDCX_SOCKET_STALE_MS = 8_000;
 const COINDCX_FALLBACK_POLL_MS = 2_000;
@@ -55,6 +57,7 @@ type ProviderHealth = {
   skippedConnections: number;
   subscribedInstruments: number;
   lastTickAt: string | null;
+  lastFrameAt?: string | null;
   lastError: string | null;
 };
 
@@ -66,6 +69,7 @@ const providers: Record<"upstox" | "coindcx", ProviderHealth> = {
     skippedConnections: 0,
     subscribedInstruments: UPSTOX_KEYS.length,
     lastTickAt: null,
+    lastFrameAt: null,
     lastError: null,
   },
   coindcx: {
@@ -99,11 +103,11 @@ const scannerUpstoxKeys = new Set<string>();
 const scannerCoinDcxKeys = new Set<string>();
 
 const BASE_UPSTOX_KEYS: Set<string> = new Set(UPSTOX_KEYS.map(String));
-new Set(UPSTOX_KEYS);
 const BASE_COINDCX_KEYS: Set<string> = new Set(COINDCX_KEYS.map(String));
-new Set(COINDCX_KEYS);
 
 let shuttingDown = false;
+const GATEWAY_HEARTBEAT_MS = 15_000;
+let gatewayHeartbeatTimer: ReturnType<typeof setInterval> | null = null;
 
 function refreshSubscribedCounts() {
   providers.upstox.subscribedInstruments = new Set([
@@ -304,6 +308,11 @@ async function runUpstoxConnection(
       mode: "full",
       onOpen: () => {
         upstoxReconnectAttempts.set(reconnectKey, 0);
+        providers.upstox.lastFrameAt = new Date().toISOString();
+        if (!counted) { providers.upstox.activeSockets += 1; counted = true; }
+      },
+      onFrame: () => {
+        providers.upstox.lastFrameAt = new Date().toISOString();
       },
       onMessage: (message) => {
         const response = message as { feeds?: Record<string, unknown> };
@@ -345,8 +354,6 @@ async function runUpstoxConnection(
     });
 
     upstoxHandles.add(feedHandle);
-    providers.upstox.activeSockets += 1;
-    counted = true;
     refreshSubscribedCounts();
   } catch (error) {
     providers.upstox.lastError =
@@ -381,19 +388,20 @@ async function startUpstox() {
     return;
   }
 
-  if (scan.connections.length === 0) {
+  if (!UPSTOX_ALLOW_OAUTH_MARKET_FALLBACK) {
     providers.upstox.lastError =
-      "UPSTOX_ANALYTICS_TOKEN is not configured and no connected Upstox OAuth account was found";
+      "UPSTOX_ANALYTICS_TOKEN is not configured. Shared NSE realtime is intentionally unavailable; user trading OAuth is not used unless UPSTOX_ALLOW_OAUTH_MARKET_FALLBACK=true.";
     return;
   }
 
-  // Shared chart market-data must not create a socket per trading user.
-  // Prefer UPSTOX_ANALYTICS_TOKEN above; otherwise use one account only as
-  // market-data fallback. User OAuth remains available for execution/P&L.
-  const fallbackConnection = scan.connections[0];
-  if (fallbackConnection) {
-    await runUpstoxConnection(fallbackConnection);
+  if (scan.connections.length === 0) {
+    providers.upstox.lastError =
+      "UPSTOX_ANALYTICS_TOKEN is not configured and no connected Upstox OAuth fallback account was found";
+    return;
   }
+
+  const fallbackConnection = scan.connections[0];
+  if (fallbackConnection) await runUpstoxConnection(fallbackConnection);
 }
 
 function normalizeCoinDcxPriceEvent(
@@ -745,6 +753,10 @@ server.listen(PORT, "0.0.0.0", () => {
   console.log(`Zerion realtime worker listening on port ${PORT}`);
 });
 
+gatewayHeartbeatTimer = setInterval(() => {
+  broadcast({ type: "heartbeat", data: { timestamp: new Date().toISOString(), health: aggregateHealth() } });
+}, GATEWAY_HEARTBEAT_MS);
+
 startBackgroundAiLoop();
 
 void Promise.all([startUpstox(), startCoinDcx()]).catch((error) => {
@@ -756,6 +768,7 @@ void Promise.all([startUpstox(), startCoinDcx()]).catch((error) => {
 
 function shutdown() {
   shuttingDown = true;
+  if (gatewayHeartbeatTimer) { clearInterval(gatewayHeartbeatTimer); gatewayHeartbeatTimer = null; }
 
   if (coinDcxFallbackTimer) {
     clearInterval(coinDcxFallbackTimer);

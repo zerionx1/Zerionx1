@@ -1,3 +1,5 @@
+import { UPSTOX_CANONICAL_INSTRUMENTS } from "@/lib/market-data/providers/upstox/instrument-map";
+
 export type ZerionRealtimeQuote = {
   provider: "upstox";
   symbol: string;
@@ -60,13 +62,7 @@ type Feed = {
   };
 };
 
-export const UPSTOX_INSTRUMENTS = {
-  "NIFTY 50": "NSE_INDEX|Nifty 50",
-  BANKNIFTY: "NSE_INDEX|Nifty Bank",
-  RELIANCE: "NSE_EQ|INE002A01018",
-  TCS: "NSE_EQ|INE467B01029",
-  HDFCBANK: "NSE_EQ|INE040A01034",
-} as const;
+export const UPSTOX_INSTRUMENTS = UPSTOX_CANONICAL_INSTRUMENTS;
 
 const reverse = new Map<string, string>(
   Object.entries(UPSTOX_INSTRUMENTS).map(([symbol, key]) => [key, symbol]),

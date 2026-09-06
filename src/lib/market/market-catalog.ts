@@ -19,6 +19,8 @@ export async function marketOverview(market?:MarketKind):Promise<MarketOverviewI
     return {
       ...instrument,
       quote,
+      providerAvailability: quote ? "available" : instrument.providerRequired ? "provider-required" : "unavailable",
+      realtimeAvailability: quote ? "available" : "unavailable",
       availability: quote ? "live" : instrument.providerRequired ? "provider-required" : "unavailable",
     } satisfies MarketOverviewItem;
   }));

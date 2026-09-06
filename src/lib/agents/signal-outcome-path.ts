@@ -1,0 +1,3 @@
+import type { Candle } from "@/types/market";
+export type FirstTouch="target"|"stop"|"ambiguous"|null;
+export function firstTouch(candles:Candle[],side:"buy"|"sell",stop:number,target:number):{touch:FirstTouch;price:number|null;time:string|null}{for(const c of [...candles].sort((a,b)=>Date.parse(a.time)-Date.parse(b.time))){const stopHit=side==="buy"?c.low<=stop:c.high>=stop,targetHit=side==="buy"?c.high>=target:c.low<=target;if(stopHit&&targetHit)return{touch:"ambiguous",price:null,time:c.time};if(stopHit)return{touch:"stop",price:stop,time:c.time};if(targetHit)return{touch:"target",price:target,time:c.time}}return{touch:null,price:null,time:null}}

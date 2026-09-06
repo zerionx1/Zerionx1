@@ -25,6 +25,13 @@ export interface MarketInstrument {
   searchableText?: string;
   sector?: string;
   providerRequired?: boolean;
+  provider?: string;
+  providerKey?: string;
+  canonicalId?: string;
+  segment?: string;
+  providerAvailability?: "available" | "provider-required" | "unavailable";
+  realtimeAvailability?: "available" | "stale" | "unavailable";
+  providerError?: { code: string; category: string; message: string; status?: number };
 }
 
 export interface MarketQuote {
