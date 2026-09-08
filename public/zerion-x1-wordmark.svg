@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 410 90" role="img" aria-labelledby="title">
+<title id="title">ZERION X1</title>
+<rect width="410" height="90" rx="18" fill="#071018"/>
+<g transform="translate(12,12)"><rect width="66" height="66" rx="16" fill="#101B26" stroke="#2A3B49" stroke-width="2"/><path d="M12 17h30L19 43h29" fill="none" stroke="#18D1B5" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/><path d="M42 18l12 20M54 18L42 38" fill="none" stroke="#F5F8FB" stroke-width="4" stroke-linecap="round"/><circle cx="16" cy="52" r="4" fill="#A92337"/></g>
+<text x="96" y="58" font-family="Inter,Arial,sans-serif" font-size="42" font-weight="800" letter-spacing="4" fill="#F5F8FB">ZERION</text>
+<text x="318" y="58" font-family="Inter,Arial,sans-serif" font-size="42" font-weight="900" fill="#18D1B5">X1</text>
+</svg>

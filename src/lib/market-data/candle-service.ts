@@ -40,6 +40,7 @@ function upstoxTimeframe(value: Timeframe) {
 }
 
 function coinInterval(value: Timeframe) {
+  if (value === "3m") return "1m";
   return new Set(["1m", "5m", "15m", "30m", "1h", "4h", "1d", "1w"]).has(value)
     ? value
     : "15m";
@@ -224,7 +225,7 @@ export async function loadMarketCandles(
         const rows = await getCoinDcxCandles(
           pair,
           coinInterval(timeframe),
-          Math.min(1000, limit),
+          Math.min(1000, timeframe === "3m" ? limit * 3 : limit),
         );
         fresh = rows
           .map((row) => ({
@@ -236,6 +237,7 @@ export async function loadMarketCandles(
             volume: Number(row.volume),
           }))
           .reverse();
+        if (timeframe === "3m") fresh = aggregate(fresh, "3m").slice(-limit);
       } else {
         provider = "upstox";
         const resolved = await resolveIndianInstrument(id);

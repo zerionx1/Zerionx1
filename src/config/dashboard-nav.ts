@@ -1,6 +1,6 @@
 import {
   Activity, BarChart3, Bell, BookOpen, BrainCircuit, ChartCandlestick, CreditCard,
-  FileBarChart, Gauge, ListFilter, NotebookTabs, Settings, ShieldCheck, TestTube2,
+  FileBarChart, Gauge, Gift, ListFilter, NotebookTabs, Settings, ShieldCheck, TestTube2,
   UserRound, WalletCards,
 } from "lucide-react";
 import type { NavigationItem } from "@/types/navigation";
@@ -24,6 +24,7 @@ export const dashboardNav: NavigationItem[] = [
   { label: "Learn", href: "/dashboard/learn", icon: BookOpen },
   { label: "Reports", href: "/dashboard/reports", icon: FileBarChart },
   { label: "Notifications", href: "/dashboard/notifications", icon: Bell },
+  { label: "Referrals", href: "/dashboard/referrals", icon: Gift, badge: "Earn" },
   { label: "Brokers", href: "/dashboard/brokers", icon: Activity },
   { label: "Plan & Billing", href: "/dashboard/billing", icon: CreditCard },
   { label: "Account", href: "/dashboard/account", icon: UserRound },

@@ -8,6 +8,8 @@ import './zerion-four-color-lock.css';
 import './phase4-chart-flow.css';
 import './zerion-repair-v3.css';
 import './zerion-v4-completion.css';
+// Must stay last: this is the final visual authority after all legacy phase styles.
+import '../styles/zerion-final-integrated.css';
 import { AppProviders } from '@/components/providers/app-providers';
 import { GlobalProviders } from '@/components/system/GlobalProviders';
 import { AuthSessionBridge } from '@/components/auth/auth-session-bridge';

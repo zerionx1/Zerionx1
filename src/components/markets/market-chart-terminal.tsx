@@ -9,7 +9,7 @@ import type { ChartPriceLine } from "@/components/charts/zerion-pro-chart";
 import { useZerionMarketStream } from "@/hooks/use-zerion-market-stream";
 import { positionPnl } from "@/lib/charts/position-pnl";
 import type { MarketInstrument,Timeframe } from "@/types/market";
-const frames:Timeframe[]=["1m","3m","5m","15m","30m","1h","4h","1d","1w"];
+const frames:Timeframe[]=["1m","3m","5m","15m","30m","1h","1d"];
 const clean=(v:string)=>v.trim().toUpperCase().replaceAll("/","").replaceAll("-","").replaceAll("_","").replaceAll(" ","").replace(/^B/,"");
 const num=(v:unknown)=>Number.isFinite(Number(v))?Number(v):0;
 const rec=(v:unknown)=>v&&typeof v==="object"&&!Array.isArray(v)?v as Record<string,unknown>:{};
@@ -17,7 +17,7 @@ const chartable=(x:MarketInstrument)=>!(x.market.startsWith("indian-")||x.market
 type Paper={id:string;symbol:string;quantity:number;averagePrice:number;stopLoss?:number;targetPrice?:number;unrealizedPnl:number};
 export function MarketChartTerminal(){
  const router=useRouter(),params=useSearchParams(),initialId=params.get("instrument")??"",initialSymbol=params.get("symbol")??"",rawTf=params.get("tf") as Timeframe|null;
- const[query,setQuery]=useState(initialSymbol||"NIFTY 50"),[selected,setSelected]=useState<MarketInstrument|null>(null),[results,setResults]=useState<MarketInstrument[]>([]),[searching,setSearching]=useState(false),[timeframe,setTimeframe]=useState<Timeframe>(frames.includes(rawTf as Timeframe)?rawTf as Timeframe:"15m");
+ const[query,setQuery]=useState(initialSymbol||"NIFTY 50"),[selected,setSelected]=useState<MarketInstrument|null>(null),[results,setResults]=useState<MarketInstrument[]>([]),[searching,setSearching]=useState(false),[timeframe,setTimeframe]=useState<Timeframe>(frames.includes(rawTf as Timeframe)?rawTf as Timeframe:"5m");
  const[paper,setPaper]=useState<Paper[]>([]),[upstox,setUpstox]=useState<Record<string,unknown>[]>([]),[mt5,setMt5]=useState<Record<string,unknown>[]>([]),[cdx,setCdx]=useState<Record<string,unknown>[]>([]),[ctx,setCtx]=useState<Record<string,unknown>>({}),[httpMark,setHttpMark]=useState<number|null>(null),[exitBusy,setExitBusy]=useState(""),[exitMessage,setExitMessage]=useState("");
  const refresh=useCallback(async()=>{await Promise.all([
   fetch("/api/paper/positions",{cache:"no-store"}).then(r=>r.json()).then(b=>setPaper(b.data??[])).catch(()=>setPaper([])),
