@@ -81,7 +81,7 @@ export function ChartExecutionPanel({ instrument, markPrice, suggestion }: Props
       <label>Entry<input type="number" step="any" value={entry} onChange={(e) => setEntry(e.target.value)} /></label>
       <label>Stop loss <small>(optional)</small><input type="number" step="any" value={stopLoss} onChange={(e) => setStopLoss(e.target.value)} placeholder="No SL" /></label>
       <label>Target <small>(optional)</small><input type="number" step="any" value={target} onChange={(e) => setTarget(e.target.value)} placeholder="No target" /></label>
-      <div className="zx-chart-execution__rr"><span>Your selected R:R</span><strong>{rr == null ? "Custom / unprotected" : `1:${rr.toFixed(2)}`}</strong><small>Zerion system suggestions use a 1:3 minimum baseline. Manual trades remain your choice.</small></div>
+      <div className="zx-chart-execution__rr"><span>Your selected R:R</span><strong>{rr == null ? "Custom / unprotected" : `1:${rr.toFixed(2)}`}</strong><small>Zerion system suggestions use an exact 1:3 target. Manual trades remain your choice.</small></div>
     </div>
     {(!valid(stopLoss) || !valid(target)) ? <div className="zx-agent-message"><TriangleAlert className="mr-2 inline h-4 w-4" />Reminder: SL and target are optional here, but trading without protection can increase losses.</div> : null}
     <div className="zx-chart-execution__basis"><div><small>Zerion system suggestion</small><strong>{suggestion?.strategy ?? "No active system setup"}</strong></div><p>{suggestion?.reason ?? "Manual execution is independent from the Zerion 1:3 suggestion engine."}</p></div>
