@@ -12,7 +12,7 @@ import MetaTrader5 as mt5
 
 TERMINAL_PATH = os.getenv("MT5_TERMINAL_PATH", "").strip() or None
 MT5_LOCK = threading.RLock()
-TRAILING: dict[int, dict[str, Any]] = {}
+TRAILING: dict[tuple[str,str,int], dict[str, Any]] = {}
 
 
 class WorkerError(Exception):
@@ -63,6 +63,9 @@ def connect(credentials: dict[str, Any]):
         if ok:
             info = mt5.account_info()
             if info is not None:
+                if int(info.login) != login or str(info.server).casefold() != server.casefold():
+                    mt5.shutdown()
+                    fail(401, "Connected account does not match requested account")
                 return info
             last_error = mt5.last_error()
         else:
@@ -105,7 +108,9 @@ def normalize_volume(symbol: str, requested: float) -> float:
     minimum = float(getattr(info, "volume_min", 0.01) or 0.01)
     maximum = float(getattr(info, "volume_max", 100.0) or 100.0)
     step = float(getattr(info, "volume_step", minimum) or minimum)
-    value = max(minimum, min(maximum, requested))
+    if not math.isfinite(requested) or requested < minimum:
+        fail(400, "Requested size is below the permitted minimum")
+    value = min(maximum, requested)
     steps = math.floor((value + 1e-12) / step)
     normalized = max(minimum, min(maximum, steps * step))
     precision = max(0, min(8, int(round(-math.log10(step))) if step < 1 else 0))
@@ -190,12 +195,11 @@ def register_trailing(credentials: dict[str, Any], order: dict[str, Any], result
     positions = list(mt5.positions_get(symbol=symbol) or [])
     candidates = [p for p in positions if int(getattr(p, "magic", 0) or 0) == 510001]
     if not candidates:
-        candidates = positions
-    if not candidates:
         return
     pos = max(candidates, key=lambda p: int(getattr(p, "time_msc", 0) or getattr(p, "time", 0) or 0))
     ticket = int(pos.ticket)
-    TRAILING[ticket] = {
+    account_key = (str(credentials["login"]), str(credentials["server"]).casefold(), ticket)
+    TRAILING[account_key] = {
         "credentials": dict(credentials),
         "symbol": symbol,
         "side": meta["side"],
@@ -210,13 +214,14 @@ def register_trailing(credentials: dict[str, Any], order: dict[str, Any], result
 def trailing_loop():
     while True:
         time.sleep(2.0)
-        for ticket, item in list(TRAILING.items()):
+        for account_key, item in list(TRAILING.items()):
+            ticket = account_key[2]
             try:
                 with MT5_LOCK:
                     connect(item["credentials"])
                     rows = list(mt5.positions_get(ticket=ticket) or [])
                     if not rows:
-                        TRAILING.pop(ticket, None)
+                        TRAILING.pop(account_key, None)
                         continue
                     pos = rows[0]
                     tick = mt5.symbol_info_tick(pos.symbol)
@@ -341,8 +346,8 @@ def handle(payload: dict[str, Any]) -> tuple[dict[str, Any], int]:
                     "action": mt5.TRADE_ACTION_SLTP,
                     "position": ticket,
                     "symbol": pos.symbol,
-                    "sl": float(item.get("stop_loss") or 0.0),
-                    "tp": float(item.get("take_profit") or 0.0),
+                    "sl": float(item["stop_loss"]) if item.get("stop_loss") is not None else float(pos.sl),
+                    "tp": float(item["take_profit"]) if item.get("take_profit") is not None else float(pos.tp),
                     "magic": 510001,
                 }
                 result = mt5.order_send(request)
@@ -350,8 +355,9 @@ def handle(payload: dict[str, Any]) -> tuple[dict[str, Any], int]:
                     fail(503, f"MT5 modify failed: {mt5.last_error()}")
                 data = asdict(result)
                 data["ok"] = result.retcode == mt5.TRADE_RETCODE_DONE
-                if data["ok"] and ticket in TRAILING and item.get("stop_loss") is not None:
-                    TRAILING[ticket]["last_stop"] = float(item["stop_loss"])
+                account_key = (str(credentials["login"]), str(credentials["server"]).casefold(), ticket)
+                if data["ok"] and account_key in TRAILING and item.get("stop_loss") is not None:
+                    TRAILING[account_key]["last_stop"] = float(item["stop_loss"])
                 return data, 200 if data["ok"] else 409
             if operation == "order_close":
                 item = payload.get("close")

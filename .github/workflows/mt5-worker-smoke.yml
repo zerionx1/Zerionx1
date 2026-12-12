@@ -1,0 +1,17 @@
+name: MT5 worker safety
+on:
+  pull_request:
+  push:
+    branches: [zerion/terminal-redesign-v2]
+permissions:
+  contents: read
+jobs:
+  worker:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m py_compile mt5-gateway/app/main.py mt5-bridge/app/worker_server.py mt5-bridge/app/worker_exec.py
+      - run: python -m unittest discover -s mt5-bridge/tests

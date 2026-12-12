@@ -163,10 +163,10 @@ async function scannerMt5Credentials():Promise<Mt5UserCredentials|null>{
 
 async function mt5Quote(resolved: Resolved, credentials: Mt5UserCredentials): Promise<MarketQuote | null> {
   try {
-    const [tickPayload, candlePayload] = await Promise.all([mt5BridgeClient.marketTick(credentials, resolved.providerKey), mt5BridgeClient.marketCandles(credentials, resolved.providerKey, "5m", 24)]);
+    const [tickPayload, candlePayload] = await Promise.all([mt5BridgeClient.marketTick(credentials, resolved.providerKey), mt5BridgeClient.marketCandles(credentials, resolved.providerKey, "5m", 50).catch(()=>({candles:[]}))]);
     const tick = tickPayload as Row, candles = Array.isArray((candlePayload as { candles?: unknown[] }).candles) ? (candlePayload as { candles: Row[] }).candles : [];
     const latest = candles.at(-1) ?? {}, previous = candles.at(-2) ?? latest;
-    const bid = Number(tick.bid ?? 0), ask = Number(tick.ask ?? 0), last = Number(tick.last ?? tick.price ?? 0), price = last > 0 ? last : bid > 0 && ask > 0 ? (bid + ask) / 2 : Number(latest.close ?? 0); if (!(price > 0)) return null;
+    const bid = Number(tick.bid ?? 0), ask = Number(tick.ask ?? 0), last = Number(tick.last ?? tick.price ?? 0), price = last > 0 ? last : bid > 0 && ask > 0 ? (bid + ask) / 2 : 0; if (!(price > 0)) return null;
     const timestamp=providerQuoteTime(tick.time_msc??tick.time);if(timestamp===null)return null;
     const previousClose = Number(previous.close ?? latest.open ?? price), change = price - previousClose;
     return { instrumentId: resolved.instrumentId, symbol: resolved.symbol, price, change, changePercent: previousClose ? change / previousClose * 100 : 0, open: Number(latest.open ?? previousClose), high: Math.max(Number(latest.high ?? price), price), low: Math.min(Number(latest.low ?? price), price), previousClose, volume: Number(latest.volume ?? 0), timestamp: new Date(timestamp).toISOString(), direction: direction(change), source: "provider", delayed: !isRecentMarketEvent(timestamp) };
