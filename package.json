@@ -71,5 +71,15 @@
   },
   "engines": {
     "node": ">=22 <25"
+  },
+  "overrides": {
+    "minimatch@3": {
+      "x": {
+        "brace-expansion": "^1.1.21"
+      }
+    },
+    "next": {
+      "postcss": "^8.5.23"
+    }
   }
 }
