@@ -20,6 +20,7 @@ export type ZerionLiveQuote = {
   bid?: number;
   ask?: number;
   delayed?: boolean;
+  transport?: "stream" | "rest";
 };
 
 type GatewayEnvelope = { type?: string; data?: unknown };
@@ -50,6 +51,7 @@ function quoteTime(q: ZerionLiveQuote | undefined) {
 class Gateway {
   socket: WebSocket | null = null;
   refs = new Map<string, number>();
+  wireIds = new Map<string, string>();
   quotes = new Map<string, ZerionLiveQuote>();
   listeners = new Set<Listener>();
   reconnectTimer: ReturnType<typeof setTimeout> | null = null;
@@ -74,6 +76,7 @@ class Gateway {
     const raw = value as Record<string, unknown>;
     const instrumentId = String(raw.instrumentId ?? fallbackInstrument ?? "").trim();
     const symbol = String(raw.symbol ?? instrumentId.replace(/^[^:]+:/, "")).trim();
+    if (raw.source === "sample") return null;
     const price = Number(raw.price);
     if (!instrumentId || !symbol || !Number.isFinite(price) || price <= 0) return null;
     const providerRaw = String(raw.provider ?? providerFromInstrument(instrumentId));
@@ -95,6 +98,7 @@ class Gateway {
       ...(Number.isFinite(Number(raw.bid)) ? { bid: Number(raw.bid) } : {}),
       ...(Number.isFinite(Number(raw.ask)) ? { ask: Number(raw.ask) } : {}),
       delayed: Boolean(raw.delayed),
+      transport: fallbackInstrument ? "rest" : "stream",
     };
     const timestamp = Date.parse(q.timestamp);
     if (!Number.isFinite(timestamp) || timestamp > Date.now() + 60_000) return null;
@@ -112,18 +116,17 @@ class Gateway {
   }
   private async restFallback() {
     if (this.fallbackBusy || !this.refs.size) return;
-    const freshest = this.freshestWantedAt();
-    if (freshest && Date.now() - freshest < QUOTE_STALE_MS / 2) return;
+    if (typeof document !== "undefined" && document.hidden) return;
     this.fallbackBusy = true;
     try {
-      const ids = [...this.refs.keys()].slice(0, 16);
+      const ids = [...this.refs.keys()].filter(id => { const q = this.quotes.get(id); return !q || q.delayed || Date.now() - quoteTime(q) >= QUOTE_STALE_MS / 2; }).slice(0, 16);
       await Promise.all(ids.map(async (id) => {
         const current = this.quotes.get(id);
         if (current && Date.now() - quoteTime(current) < QUOTE_STALE_MS / 2) return;
-        const response = await fetch(`/api/markets/${encodeURIComponent(id)}/quote`, { cache: "no-store", signal: AbortSignal.timeout(4_500) }).catch(() => null);
+        const response = await fetch(`/api/markets/${encodeURIComponent(this.wireIds.get(id) ?? id)}/quote`, { cache: "no-store", signal: AbortSignal.timeout(4_500) }).catch(() => null);
         if (!response?.ok) return;
         const body = await response.json().catch(() => ({}));
-        this.ingest(body.data, id);
+        this.ingest(body.data, this.wireIds.get(id) ?? id);
       }));
       const nowFresh = this.freshestWantedAt();
       if (nowFresh && Date.now() - nowFresh <= QUOTE_STALE_MS) this.setStatus("LIVE");
@@ -154,7 +157,7 @@ class Gateway {
       this.reconnectAttempt = 0;
       this.lastGatewayMessageAt = Date.now();
       this.startTimers();
-      const instruments = [...this.refs.keys()];
+      const instruments = [...this.wireIds.values()];
       if (instruments.length) socket.send(JSON.stringify({ type: "subscribe", instruments }));
     });
     socket.addEventListener("message", (event) => {
@@ -179,7 +182,7 @@ class Gateway {
     if (!this.refs.size) return;
     if (this.reconnectTimer) { clearTimeout(this.reconnectTimer); this.reconnectTimer = null; }
     if (this.socket?.readyState === WebSocket.OPEN) {
-      const instruments = [...this.refs.keys()];
+      const instruments = [...this.wireIds.values()];
       if (instruments.length) this.socket.send(JSON.stringify({ type: "subscribe", instruments }));
       void this.restFallback();
       return;
@@ -188,15 +191,15 @@ class Gateway {
   }
   subscribe(instruments: string[], listener: Listener) {
     this.listeners.add(listener);
-    const wanted = [...new Set(instruments.map(norm).filter(Boolean))];
+    const wanted = [...new Map(instruments.map(value => [norm(value), value.trim()] as const).filter(([key]) => Boolean(key))).entries()];
     const added: string[] = [];
-    for (const id of wanted) { const count = this.refs.get(id) ?? 0; this.refs.set(id, count + 1); if (count === 0) added.push(id); }
+    for (const [id, wire] of wanted) { const count = this.refs.get(id) ?? 0; this.refs.set(id, count + 1); if (count === 0) { this.wireIds.set(id, wire); added.push(wire); } }
     this.connect(); this.startTimers(); void this.restFallback();
     if (added.length && this.socket?.readyState === WebSocket.OPEN) this.socket.send(JSON.stringify({ type: "subscribe", instruments: added }));
     return () => {
       this.listeners.delete(listener);
       const removed: string[] = [];
-      for (const id of wanted) { const count = this.refs.get(id) ?? 0; if (count <= 1) { this.refs.delete(id); removed.push(id); } else this.refs.set(id, count - 1); }
+      for (const [id] of wanted) { const count = this.refs.get(id) ?? 0; if (count <= 1) { this.refs.delete(id); removed.push(this.wireIds.get(id) ?? id); this.wireIds.delete(id); } else this.refs.set(id, count - 1); }
       if (removed.length && this.socket?.readyState === WebSocket.OPEN) this.socket.send(JSON.stringify({ type: "unsubscribe", instruments: removed }));
       if (!this.refs.size) {
         if (this.reconnectTimer) clearTimeout(this.reconnectTimer);
@@ -220,10 +223,11 @@ export function subscribeZerionRealtime(instruments: string[], listener: (quote:
   const notify = () => listener(gateway.quoteFor(instruments)); const off = gateway.subscribe(instruments, notify); notify(); return off;
 }
 export function useZerionMarketStream(instruments: string[]) {
-  const key = instruments.map(norm).filter(Boolean).sort().join("|");
-  const wanted = useMemo(() => new Set(key ? key.split("|") : []), [key]);
+  const key = JSON.stringify([...new Set(instruments.map(v => v.trim()).filter(Boolean))].sort());
+  const wire = useMemo(() => JSON.parse(key) as string[], [key]);
+  const wanted = useMemo(() => new Set(wire.map(norm)), [wire]);
   const [, render] = useState(0);
-  useEffect(() => { if (!wanted.size) return; return gateway.subscribe([...wanted], () => render(v => v + 1)); }, [wanted]);
+  useEffect(() => { if (!wanted.size) return; return gateway.subscribe(wire, () => render(v => v + 1)); }, [wanted, wire]);
   return gateway.snapshot(wanted).quotes;
 }
 export function useZerionFeedStatus() {
