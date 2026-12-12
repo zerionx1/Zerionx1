@@ -21,10 +21,10 @@ jobs:
           registry-url: https://registry.npmjs.org
       - name: Remove vulnerable legacy client and regenerate dependency graph
         run: |
-          npm pkg delete dependencies.socket.io-client
-          npm install --package-lock-only --ignore-scripts --no-audit
+          node -e 'const fs=require("node:fs"),p=require("./package.json");delete p.dependencies["socket.io-client"];fs.writeFileSync("package.json",JSON.stringify(p,null,2)+"\n")'
+          npm install --ignore-scripts --no-audit
           npm ci --no-audit
-          node -e 'const l=require("./package-lock.json");if(Object.keys(l.packages).some(k=>/(^|\\/)node_modules\\/(parseuri|socket.io-client|engine.io-client)$/.test(k)))process.exit(1)'
+          node -e 'const l=require("./package-lock.json");if(Object.keys(l.packages).some(k=>["parseuri","socket.io-client","engine.io-client"].includes(k.split("/").at(-1))))process.exit(1)'
       - name: Verify entire audit and application
         run: |
           npm audit --audit-level=moderate
