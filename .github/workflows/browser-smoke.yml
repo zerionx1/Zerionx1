@@ -38,7 +38,7 @@ jobs:
           pid=$!
           trap 'kill "$pid" || true' EXIT
           for i in $(seq 1 60); do if curl -fsS http://127.0.0.1:3100/ >/dev/null; then break; fi; sleep 1; done
-          node scripts/browser-smoke.cjs
+          node scripts/browser-smoke.mjs
       - uses: actions/upload-artifact@v4
         if: always()
         with:

@@ -1,7 +1,8 @@
 /* Browser-only regression tests. The chart fixture is generated inside CI, never shipped. */
-const { chromium } = require(process.env.PLAYWRIGHT_MODULE);
-const assert = require("node:assert/strict");
-const fs = require("node:fs");
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import { pathToFileURL } from "node:url";
+const { chromium }=await import(pathToFileURL(process.env.PLAYWRIGHT_MODULE+"/index.mjs").href);
 async function run(){
  fs.mkdirSync("browser-smoke-output",{recursive:true});
  const browser=await chromium.launch({headless:true});
@@ -41,8 +42,8 @@ async function run(){
    assert.equal(await offset(),0);
    const cursor=chart.getByRole("button",{name:"cursor",exact:true});
    assert.equal(await cursor.getAttribute("aria-pressed"),"true");
-   const colors=await cursor.evaluate(el=>({fg:getComputedStyle(el).color,bg:getComputedStyle(el).backgroundColor}));
-   function luminance(color){const nums=color.match(/\d+(?:\.\d+)?/g);if(!nums||nums.length<3)throw new Error("Unknown computed color "+color);return nums.slice(0,3).map(Number).map(n=>n/255).map(n=>n<=.04045?n/12.92:((n+.055)/1.055)**2.4).reduce((s,n,i)=>s+n*[.2126,.7152,.0722][i],0)}
+   const colors=await cursor.evaluate(el=>{const ctx=document.createElement("canvas").getContext("2d");const convert=color=>{ctx.clearRect(0,0,1,1);ctx.fillStyle=color;ctx.fillRect(0,0,1,1);return [...ctx.getImageData(0,0,1,1).data].slice(0,3)};return {fg:convert(getComputedStyle(el).color),bg:convert(getComputedStyle(el).backgroundColor)};});
+   function luminance(color){return color.map(n=>n/255).map(n=>n<=.04045?n/12.92:((n+.055)/1.055)**2.4).reduce((s,n,i)=>s+n*[.2126,.7152,.0722][i],0)}
    const a=luminance(colors.fg),b=luminance(colors.bg);
    assert.ok((Math.max(a,b)+.05)/(Math.min(a,b)+.05)>=4.5,"Selected chart control lacks contrast");
    await page.screenshot({path:"browser-smoke-output/chart-"+width+".png",fullPage:true});
