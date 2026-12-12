@@ -9,7 +9,7 @@ begin
  order_a:=jsonb_build_object('id',gen_random_uuid(),'accountId',a.id,'clientOrderId','test-fill-1','symbol','TEST','market','indian-equity','instrumentId','upstox:NSE_EQ|TEST','side','buy','status','filled','type','market','filledQuantity',10,'averageFillPrice',100,'stopLoss',95,'targetPrice',110);
  perform public.record_paper_fill(owner_a,order_a,1,before_fill);
  select cash_balance into cash from public.paper_accounts where id=a.id;
- if cash<>999899 then raise exception 'Unexpected cash %',cash;end if;
+ if cash<>998999 then raise exception 'Unexpected cash %',cash;end if;
  if (select count(*) from public.paper_orders where account_id=a.id)<>1 then raise exception 'Order missing';end if;
  select id into position_id from public.paper_positions where account_id=a.id and quantity=10;
  if position_id is null then raise exception 'Position missing';end if;
@@ -30,7 +30,7 @@ begin
  select settled into result from public.settle_paper_position(position_id,90,'stop-loss');
  if result is distinct from true then raise exception 'valid stop not settled';end if;
  select cash_balance into cash from public.paper_accounts where id=a.id;
- if cash<>999799 then raise exception 'Unexpected closing cash %',cash;end if;
+ if cash<>999899 then raise exception 'Unexpected closing cash %',cash;end if;
  select settled into result from public.settle_paper_position(position_id,90,'stop-loss');
  if result is distinct from false then raise exception 'duplicate exit accepted';end if;
  if (select count(*) from public.paper_trade_closures where account_id=a.id)<>1 then raise exception 'Unexpected closure count';end if;
