@@ -1,0 +1,46 @@
+name: Paper ledger database
+on:
+  pull_request:
+  push:
+    branches: [zerion/terminal-redesign-v2]
+permissions:
+  contents: read
+jobs:
+  ledger:
+    runs-on: ubuntu-24.04
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: ci_local_only
+          POSTGRES_DB: zerion_test
+        ports: [5432:5432]
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      PGHOST: localhost
+      PGUSER: postgres
+      PGPASSWORD: ci_local_only
+      PGDATABASE: zerion_test
+    steps:
+      - uses: actions/checkout@v4
+      - name: Apply relevant real migrations to isolated database
+        run: |
+          psql -v ON_ERROR_STOP=1 <<'SQL'
+          create role anon;
+          create role authenticated;
+          create role service_role bypassrls;
+          create schema auth;
+          create table auth.users(id uuid primary key, raw_user_meta_data jsonb);
+          create function auth.uid() returns uuid language sql stable as 'select null::uuid';
+          create table public.trade_proposals(id uuid primary key, owner_id uuid, broker_key text, created_at timestamptz);
+          SQL
+          for file in 20260806_production_core.sql 20260818_final_paper_closures.sql 20260820_pack1_charts_paper_controls.sql 20260905_phase5_runtime_broker_integrity.sql 20261213000000_account_kill_switch.sql 20261213000100_atomic_paper_fill.sql; do
+            psql -v ON_ERROR_STOP=1 -f "supabase/migrations/$file"
+          done
+      - name: Verify fill, rollback, ownership, duplicate prevention and stop settlement
+        run: psql -v ON_ERROR_STOP=1 -f tests/database/paper-ledger.sql

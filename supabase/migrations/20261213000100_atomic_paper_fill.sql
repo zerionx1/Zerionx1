@@ -53,4 +53,35 @@ begin
 end $$;
 revoke all on function public.record_paper_fill(uuid,jsonb,numeric,timestamptz) from public,anon,authenticated;
 grant execute on function public.record_paper_fill(uuid,jsonb,numeric,timestamptz) to service_role;
+-- Preserve existing cron RPC contract, but lock in the same order as entry
+-- and recheck the latest protection level before closing automatically.
+create or replace function public.settle_paper_position(p_position_id uuid,p_exit_price numeric,p_reason text default 'automatic')
+returns table(settled boolean,owner_id uuid,symbol text,realized_pnl numeric,closed_at timestamptz)
+language plpgsql security definer set search_path='' as $
+declare p public.paper_positions%rowtype; a public.paper_accounts%rowtype; realized numeric; cash_after numeric; eq_after numeric;
+ closed_time timestamptz:=clock_timestamp(); account_ref uuid; owner_ref uuid; stop_hit boolean; target_hit boolean;
+begin
+ if p_exit_price is null or p_exit_price<=0 or p_exit_price::text in ('NaN','Infinity','-Infinity') then raise exception 'Invalid exit price';end if;
+ select pp.account_id,pp.owner_id into account_ref,owner_ref from public.paper_positions pp where pp.id=p_position_id and pp.quantity<>0;
+ if not found then return query select false,null::uuid,null::text,0::numeric,closed_time;return;end if;
+ select * into a from public.paper_accounts pa where pa.id=account_ref and pa.owner_id=owner_ref for update;
+ if not found then raise exception 'Paper account unavailable';end if;
+ select * into p from public.paper_positions pp where pp.id=p_position_id and pp.account_id=account_ref and pp.owner_id=owner_ref and pp.quantity<>0 for update;
+ if not found then return query select false,null::uuid,null::text,0::numeric,closed_time;return;end if;
+ stop_hit:=coalesce(p.stop_loss>0 and (case when p.quantity>0 then p_exit_price<=p.stop_loss else p_exit_price>=p.stop_loss end),false);
+ target_hit:=coalesce(p.target_price>0 and (case when p.quantity>0 then p_exit_price>=p.target_price else p_exit_price<=p.target_price end),false);
+ if p_reason is null or not (p_reason='manual' or p_reason='stop-loss' and stop_hit or p_reason='target' and target_hit or p_reason='automatic' and (stop_hit or target_hit)) then
+   return query select false,null::uuid,null::text,0::numeric,closed_time;return;
+ end if;
+ realized:=(p_exit_price-p.average_price)*p.quantity;
+ cash_after:=a.cash_balance+p_exit_price*p.quantity;
+ insert into public.paper_trade_closures(owner_id,account_id,position_id,symbol,market,quantity,average_price,exit_price,realized_pnl,closed_at)
+ values(p.owner_id,p.account_id,p.id,p.symbol,p.market,p.quantity,p.average_price,p_exit_price,realized,closed_time);
+ update public.paper_positions pp set quantity=0,mark_price=p_exit_price,unrealized_pnl=0,realized_pnl=coalesce(pp.realized_pnl,0)+realized,stop_loss=null,target_price=null,updated_at=closed_time where pp.id=p.id;
+ select cash_after+coalesce(sum(pp.quantity*pp.mark_price),0) into eq_after from public.paper_positions pp where pp.account_id=p.account_id and pp.owner_id=p.owner_id;
+ update public.paper_accounts pa set cash_balance=cash_after,buying_power=greatest(0,cash_after),equity=eq_after,daily_pnl=coalesce(pa.daily_pnl,0)+realized,total_pnl=coalesce(pa.total_pnl,0)+realized,updated_at=closed_time where pa.id=p.account_id;
+ return query select true,p.owner_id,p.symbol,realized,closed_time;
+end $;
+revoke all on function public.settle_paper_position(uuid,numeric,text) from public,anon,authenticated;
+grant execute on function public.settle_paper_position(uuid,numeric,text) to service_role;
 commit;

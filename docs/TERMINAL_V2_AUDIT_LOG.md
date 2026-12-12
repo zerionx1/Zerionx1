@@ -1,0 +1,15 @@
+# Terminal V2 audit log
+
+Scope: draft PR #3; production main unchanged. Repository inventory includes 2,156 entries at baseline, including archived backups and documentation. This is an incremental source audit, not a statement that every line has been inspected.
+
+## Reviewed and changed in this continuation
+- Market stream normalizers, quote timestamps, protective exits and trailing route: reject missing/stale provider event timestamps and mismatched instrument quotes; use observed market price on simulated exits, not guaranteed stop prices.
+- Paper order routes, manual and opportunity executors, account store and existing settlement RPC: write filled order, position and cash/equity together in a database transaction; reject outdated account snapshots and duplicate persisted client order IDs; use existing service-only exit settlement with account-first locks and fresh threshold revalidation.
+- Strategy evaluation endpoint and client scheduler: use actual account risk context, avoid request loop, avoid reporting automatic execution when only a signal is evaluated, and remove deployment without deleting the strategy definition.
+- Database regression CI: execute relevant migrations against isolated Postgres and verify ledger behavior.
+
+## Remaining release gates
+- Latest CI and PostgreSQL workflow must pass; staging migration and authenticated UI review required.
+- End-to-end provider/demo tests (Upstox, CoinDCX, MT5) are not verified. A persistent, secure MT5 worker and market-data entitlements must be validated. Forex cron settlement is intentionally skipped until account-scoped data is available.
+- HTTP-level idempotency across repeated user submissions, atomic reset/marking/risk-limit concurrency, daily P&L rollover, currency/contract multipliers and complete broker reconciliation are unfinished. Do not claim full risk coverage.
+- Browser-based strategy evaluation is not a 24/7 execution worker; live entry remains disabled. Professional chart and whole-app UI parity, complete audit of remaining modules and real-money certification are pending.
