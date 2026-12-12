@@ -1,3 +1,4 @@
+import { EntryBlockedError,assertNewEntryAllowed } from "@/lib/risk/entry-safety";
 import { executeManualTrade, ManualRiskConfirmationRequiredError } from "@/lib/execution/manual-trade-executor";
 import { emitUserNotification } from "@/lib/notifications/notification-events";
 import { fail, ok } from "@/lib/security/api-response";
@@ -27,16 +28,17 @@ function rr(entry: number, stopLoss?: number, takeProfit?: number) {
 export async function POST(request: Request) {
   const user = await currentUser();
   const body = await request.json().catch(() => null) as Body | null;
-  if (!body || body.confirmed !== true || !body.mode || !body.market || !markets.has(body.market)) return fail("CONFIRMATION_REQUIRED", "Explicit Paper or Live confirmation with a supported market is required", 400);
+  if (!body || body.confirmed !== true || (body.mode !== "paper" && body.mode !== "live") || !body.market || !markets.has(body.market)) return fail("CONFIRMATION_REQUIRED", "Explicit Paper or Live confirmation with a supported market is required", 400);
   const instrumentId = String(body.instrumentId ?? "").trim(), symbol = String(body.symbol ?? "").trim(), side = body.side;
   const quantity = Number(body.quantity), entry = Number(body.entry);
   const stopLoss = positive(body.stopLoss) ? Number(body.stopLoss) : undefined;
   const takeProfit = positive(body.takeProfit) ? Number(body.takeProfit) : undefined;
-  if (!instrumentId || !symbol || !side || !positive(quantity) || !positive(entry)) return fail("VALIDATION_ERROR", "Instrument, symbol, side, quantity and entry are required. Stop loss and target are optional for manual trades.", 400);
+  if (!instrumentId || !symbol || (side!=="buy"&&side!=="sell") || !positive(quantity) || !positive(entry)) return fail("VALIDATION_ERROR", "Instrument, symbol, side, quantity and entry are required. Stop loss and target are optional for manual trades.", 400);
   if (!providerIdentityOk(instrumentId, body.market)) return fail("PROVIDER_MISMATCH", "Selected instrument does not match the execution provider for this market", 422);
   const geometry = levelOk(side, entry, stopLoss, takeProfit);
   if (!geometry.ok) return fail("INVALID_RISK_GEOMETRY", geometry.message, 422);
 
+  try{await assertNewEntryAllowed(body.mode)}catch(e){return fail("ENTRY_BLOCKED",e instanceof EntryBlockedError?e.message:"New entries are paused",423)}
   const selectedRiskReward = rr(entry, stopLoss, takeProfit), broker = brokerFor(body.mode, body.market), manualId = `manual-${crypto.randomUUID()}`, now = new Date().toISOString();
   const orderPayload = { manualId, instrumentId, symbol, market: body.market, side, quantity, entry, stopLoss: stopLoss ?? null, takeProfit: takeProfit ?? null, riskReward: selectedRiskReward, zerionSuggestionBaseline: 3, protectionOptional: true, autoTrailing: body.autoTrailing === true, riskOverrideConfirmed: body.riskOverrideConfirmed === true, source: "chart-execution-panel" };
   const created = await insert<Record<string, unknown>>("trade_proposals", { owner_id: user.id, broker_key: broker, strategy_id: null, mode: body.mode, status: "executing", symbol, order_payload: orderPayload, rationale: [String(body.strategy ?? "Zerion chart manual execution"), String(body.rationale ?? "User-confirmed manual chart execution")], confidence: null, confirmed_at: now, created_at: now, updated_at: now });
@@ -57,7 +59,7 @@ export async function POST(request: Request) {
       await update("trade_proposals", `owner_id=eq.${user.id}&id=eq.${encodeURIComponent(String(proposal.id))}`, { status: "awaiting-risk-confirmation", execution_result: { ok: false, code: error.code, ...error.details }, updated_at: new Date().toISOString() }).catch(() => {});
       return fail(error.code, error.message, 409, error.details);
     }
-    const message = error instanceof Error ? error.message : "Chart execution failed";
+    const message = error instanceof EntryBlockedError ? error.message : "Unable to confirm order status. Review your orders before retrying.";
     await update("trade_proposals", `owner_id=eq.${user.id}&id=eq.${encodeURIComponent(String(proposal.id))}`, { status: "execution-failed", execution_result: { ok: false, error: message }, updated_at: new Date().toISOString() }).catch(() => {});
     await emitUserNotification({ kind: body.mode === "paper" ? "paper-order-rejected" : "live-order-update", title: `${symbol} order rejected`, body: message, priority: "high", eventKey: `chart-trade:${proposal.id}:rejected`, actionUrl: "/dashboard/notifications", data: { proposalId: proposal.id, broker, instrumentId, symbol, status: "rejected" } }).catch(() => {});
     return fail("CHART_EXECUTION_FAILED", message, 502);

@@ -1,3 +1,4 @@
+import { assertNewEntryAllowed } from "@/lib/risk/entry-safety";
 import { paperOrderSchema } from "@/lib/validation/paper-order";
 import { paperStore } from "@/lib/paper/paper-store";
 import { quoteStore } from "@/lib/market/quote-store";
@@ -12,6 +13,7 @@ export async function GET(){return ok(await paperStore.listOrders())}
 export async function POST(request:Request){
  const raw=await request.json().catch(()=>null) as (Record<string,unknown>|null),override=raw?.riskOverrideConfirmed===true;
  const parsed=paperOrderSchema.safeParse(raw);if(!parsed.success)return fail("VALIDATION_ERROR","Invalid paper order",400,parsed.error.flatten());
+ try{await assertNewEntryAllowed("paper")}catch(e){return fail("ENTRY_BLOCKED",e instanceof Error?e.message:"New entries are paused",423)}
  const account=await paperStore.getAccount(),positions=await paperStore.listPositions(),orders=await paperStore.listOrders(),quote=await quoteStore.get(parsed.data.instrumentId??parsed.data.symbol);
  if(!quote||!Number.isFinite(quote.price)||quote.price<=0)return fail("QUOTE_UNAVAILABLE",`No live quote configured for ${parsed.data.symbol}`,409);
  const controls=await getRiskControls("paper"),today=new Date().toISOString().slice(0,10),exposure=positions.reduce((s,p)=>s+Math.abs(p.quantity*p.markPrice),0),stopLoss=parsed.data.stopLoss??(controls.defaultStopLossPct?quote.price*(1+(parsed.data.side==="sell"?1:-1)*controls.defaultStopLossPct/100):undefined);

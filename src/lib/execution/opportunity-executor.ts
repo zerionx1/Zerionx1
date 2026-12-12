@@ -1,4 +1,5 @@
 import "server-only";
+import { assertNewEntryAllowed } from "@/lib/risk/entry-safety";
 
 import { getConnectedBrokerConnection, getConnectedMt5Credentials } from "@/lib/brokers/connection-store";
 import { getConnectedCoinDcxCredentials } from "@/lib/brokers/coindcx-client";
@@ -332,6 +333,7 @@ async function executeMt5(plan: ApprovedTradePlan) {
 }
 
 export async function executeApprovedOpportunity(mode: "paper" | "live", plan: ApprovedTradePlan) {
+  await assertNewEntryAllowed(mode);
   if (!Number.isFinite(plan.riskReward) || plan.riskReward <= 0) throw new Error("Execution blocked: invalid risk/reward geometry");
   if (mode === "paper") return executePaper(plan);
   if (plan.market === "forex") return executeMt5(plan);

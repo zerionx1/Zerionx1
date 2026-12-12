@@ -1,4 +1,5 @@
 import "server-only";
+import { assertNewEntryAllowed } from "@/lib/risk/entry-safety";
 
 import { getConnectedBrokerConnection, getConnectedMt5Credentials } from "@/lib/brokers/connection-store";
 import { getConnectedCoinDcxCredentials } from "@/lib/brokers/coindcx-client";
@@ -199,6 +200,7 @@ async function executeMt5(plan: ManualTradePlan) {
 }
 
 export async function executeManualTrade(mode: "paper" | "live", plan: ManualTradePlan) {
+  await assertNewEntryAllowed(mode);
   if (mode === "paper") return executePaper(plan);
   if (plan.market === "forex") return executeMt5(plan);
   if (plan.market === "crypto") return executeCoinDcx(plan);

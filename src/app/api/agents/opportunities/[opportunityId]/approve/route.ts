@@ -1,3 +1,4 @@
+import { assertNewEntryAllowed,EntryBlockedError } from "@/lib/risk/entry-safety";
 import { currentUser, insert, select, update } from "@/lib/supabase/rest";
 import { fail, ok } from "@/lib/security/api-response";
 import { executeApprovedOpportunity, RiskConfirmationRequiredError } from "@/lib/execution/opportunity-executor";
@@ -14,7 +15,8 @@ export async function POST(request: Request, context: { params: Promise<{ opport
     const body = await request.json().catch(() => null) as {
       confirmed?: boolean; mode?: "paper" | "live"; quantity?: number; autoTrailing?: boolean; riskOverrideConfirmed?: boolean;
     } | null;
-    if (body?.confirmed !== true || !body.mode) return fail("CONFIRMATION_REQUIRED", "Explicit Paper or Real confirmation is required", 400);
+    if (body?.confirmed !== true || (body.mode!=="paper"&&body.mode!=="live")) return fail("CONFIRMATION_REQUIRED", "Explicit Paper or Real confirmation is required", 400);
+    try{await assertNewEntryAllowed(body.mode)}catch(e){return fail("ENTRY_BLOCKED",e instanceof EntryBlockedError?e.message:"New entries are paused",423)}
     const quantity = Number(body.quantity);
     if (!Number.isFinite(quantity) || quantity <= 0) return fail("INVALID_QUANTITY", "Quantity must be greater than zero", 400);
 
@@ -78,12 +80,12 @@ export async function POST(request: Request, context: { params: Promise<{ opport
         await update("trade_proposals", `owner_id=eq.${user.id}&id=eq.${encodeURIComponent(String(proposal.id))}`, { status: "awaiting-risk-confirmation", execution_result: { ok: false, code: executionError.code, ...executionError.details }, updated_at: new Date().toISOString() }).catch(() => {});
         return fail(executionError.code, executionError.message, 409, executionError.details);
       }
-      const message = executionError instanceof Error ? executionError.message : "Trade execution failed";
+      const message = executionError instanceof EntryBlockedError ? executionError.message : "Unable to confirm order status. Review your orders before retrying.";
       await update("trade_proposals", `owner_id=eq.${user.id}&id=eq.${encodeURIComponent(String(proposal.id))}`, { status: "execution-failed", execution_result: { ok: false, error: message }, updated_at: new Date().toISOString() }).catch(() => {});
       await emitUserNotification({ kind: body.mode === "paper" ? "paper-order-rejected" : "live-order-update", title: `${String(opportunity.symbol)} order rejected`, body: message, priority: "high", eventKey: `execution:${proposal.id}:rejected`, actionUrl: "/dashboard/notifications", data: { proposalId: proposal.id, symbol: opportunity.symbol, quantity, mode: body.mode, status: "rejected" } }).catch(() => {});
       return fail("APPROVED_TRADE_EXECUTION_FAILED", message, 502);
     }
   } catch (error) {
-    return fail("OPPORTUNITY_APPROVAL_FAILED", error instanceof Error ? error.message : "Unable to approve opportunity", 400);
+    return fail("OPPORTUNITY_APPROVAL_FAILED", "Unable to approve this opportunity", 400);
   }
 }

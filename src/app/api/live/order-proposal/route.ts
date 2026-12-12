@@ -1,3 +1,4 @@
+import { assertNewEntryAllowed } from "@/lib/risk/entry-safety";
 import { ok,fail } from "@/lib/security/api-response";
 import { currentUser,insert } from "@/lib/supabase/rest";
 import { getUpstoxAccessTokenForUplink } from "@/lib/brokers/upstox-client";
@@ -7,6 +8,7 @@ type UpstoxOrder={quantity:number;product:"I"|"D"|"MTF";validity:"DAY"|"IOC";pri
 export async function POST(request:Request){
  const user=await currentUser();const body=await request.json().catch(()=>null) as {broker?:"upstox";strategyId?:string;rationale?:string[];confidence?:number;estimatedExposure?:number;estimatedMaxLoss?:number;currentDailyPnl?:number;currentOpenPositions?:number;currentTotalExposure?:number;tradesToday?:number;order?:UpstoxOrder}|null;
  if(body?.broker!=="upstox"||!body.order)return fail("VALIDATION_ERROR","A valid Upstox order is required",400);
+ try{await assertNewEntryAllowed("live")}catch(e){return fail("ENTRY_BLOCKED",e instanceof Error?e.message:"New entries are paused",423)}
  const controls=await getRiskControls("live"),risk=enforceRiskControls(controls,{dailyPnl:Number(body.currentDailyPnl??0),openPositions:Number(body.currentOpenPositions??0),totalExposure:Number(body.currentTotalExposure??0),tradesToday:Number(body.tradesToday??0),proposedExposure:body.estimatedExposure,proposedMaxLoss:body.estimatedMaxLoss});
  if(!risk.allowed)return fail("RISK_LIMIT_BLOCKED",risk.reason??"Live risk limit blocked proposal",422);
  const proposalId=crypto.randomUUID();await insert("trade_proposals",{id:proposalId,owner_id:user.id,broker_key:"upstox",strategy_id:body.strategyId??null,mode:"live",status:"awaiting-user-confirmation",order_payload:body.order,rationale:body.rationale??[],confidence:body.confidence??null,created_at:new Date().toISOString()});
