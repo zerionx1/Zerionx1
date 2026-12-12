@@ -73,3 +73,12 @@ body .zx-notification-popover{max-height:min(70dvh,520px)}
 @media(max-width:700px){body .dashboard-page{padding-inline:12px!important}body .zx-chart-stage{padding:8px!important}body .zx-chart-commandbar,body .zx-chart-execution__grid{min-width:0}body .zx-chart-execution__grid{grid-template-columns:repeat(2,minmax(0,1fr))!important}}
 @media(max-width:380px){body .zx-chart-execution__grid{grid-template-columns:1fr!important}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;animation-duration:.01ms!important;transition-duration:.01ms!important}}
+
+/* Fit the chart panel into the viewport without trapping page scrolling outside it. */
+body .zx-terminal-canvas .zx-pro-chart-stage {touch-action:none;max-width:100%}
+body .zx-terminal-canvas:fullscreen .zx-pro-chart-stage {height:100%!important;flex:1}
+body .zx-chart-analysis summary{cursor:pointer;font-size:13px;font-weight:600;margin-bottom:6px}
+body .luxury-stat {display:grid!important;gap:5px!important;align-content:start}
+body .luxury-stat span {font-size:12px!important;color:var(--terminal-muted)!important}
+body .luxury-stat strong {font-size:14px!important}
+body .zx-chart-results {max-height:45dvh!important;overflow:auto!important;overscroll-behavior:contain}

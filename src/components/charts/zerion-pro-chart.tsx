@@ -37,7 +37,7 @@ type Indicator =
   | "supertrend";
 
 type Tool = "cursor" | "trend" | "hline" | "vline" | "ray" | "rect" | "fib" | "text" | "erase";
-type Anchor = { index: number; price: number };
+type Anchor = { index: number; price: number; time?: string };
 type Drawing = { id: string; tool: Exclude<Tool, "cursor" | "erase">; a: Anchor; b?: Anchor; text?: string };
 
 type Props = {
@@ -160,7 +160,7 @@ export function ZerionProChart({
   const [drawings, setDrawings] = useState<Drawing[]>([]);
   const [history, setHistory] = useState<Drawing[][]>([]);
   const [redo, setRedo] = useState<Drawing[][]>([]);
-  const [indicators, setIndicators] = useState<Set<Indicator>>(new Set(["volume"]));
+  const [indicators, setIndicators] = useState<Set<Indicator>>(new Set());
 
   const viewport = useMemo(() => chartViewport(candles.length, visibleCount, pan), [candles.length, visibleCount, pan]);
   const visible = useMemo(() => candles.slice(viewport.start, viewport.end), [candles, viewport]);
@@ -185,16 +185,11 @@ export function ZerionProChart({
     return { startIndex, endIndex: visible.length - 1, startPrice: intercept, endPrice: intercept + slope * (count - 1), direction: slope >= 0 ? "UP" : "DOWN" };
   }, [visible]);
 
-  const series = useMemo(() => ({
-    sma: sma(visible, 20),
-    ema: ema(visible, 20),
-    vwap: vwap(visible),
-    bb: bollinger(visible),
-    atr: atr(visible),
-    rsi: rsi(visible),
-    macd: macd(visible),
-    supertrend: supertrend(visible),
-  }), [visible]);
+  const series = useMemo(() => {
+    const slice = <T,>(values:T[])=>values.slice(viewport.start,viewport.end);
+    const m=macd(candles);
+    return {sma:slice(sma(candles,20)),ema:slice(ema(candles,20)),vwap:slice(vwap(candles)),bb:slice(bollinger(candles)),atr:slice(atr(candles)),rsi:slice(rsi(candles)),macd:{line:slice(m.line),signal:slice(m.signal),hist:slice(m.hist)},supertrend:slice(supertrend(candles))};
+  }, [candles,viewport]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -256,7 +251,7 @@ export function ZerionProChart({
     ctx.fillStyle="#101817";ctx.fillRect(0,0,width,height);ctx.font="11px Arial, sans-serif";ctx.lineWidth=1;
     for(let i=0;i<=6;i++){const yy=top+chartH*i/6;ctx.strokeStyle="#34413e";ctx.beginPath();ctx.moveTo(left,yy);ctx.lineTo(width-right,yy);ctx.stroke();ctx.fillStyle="#CBD7E3";ctx.fillText(fmt(hi-range*i/6),width-right+6,yy+4)}
     const timeLines=Math.min(width<480?4:7,visible.length);
-    for(let i=0;i<timeLines;i++){const idx=Math.round(i*(visible.length-1)/Math.max(1,timeLines-1)),xx=x(idx);ctx.strokeStyle="#34413e";ctx.beginPath();ctx.moveTo(xx,top);ctx.lineTo(xx,top+chartH);ctx.stroke();ctx.fillStyle="#CBD7E3";ctx.fillText(new Date(visible[idx]!.time).toLocaleTimeString([],{hour:"2-digit",minute:"2-digit"}),Math.max(left,xx-25),height-10)}
+    for(let i=0;i<timeLines;i++){const idx=Math.round(i*(visible.length-1)/Math.max(1,timeLines-1)),xx=x(idx);ctx.strokeStyle="#34413e";ctx.beginPath();ctx.moveTo(xx,top);ctx.lineTo(xx,top+chartH);ctx.stroke();ctx.fillStyle="#CBD7E3";ctx.fillText(new Date(visible[idx]!.time).toLocaleString([],{month:"short",day:"numeric",...(timeframe==="1d"||timeframe==="1w"?{}:{hour:"2-digit",minute:"2-digit"})}),Math.max(left,xx-25),height-10)}
     const slot=plotW/visible.length,bodyW=Math.max(1,Math.min(18,slot*.72));
     visible.forEach((c,i)=>{const xx=x(i),color=c.close>=c.open?"#16C784":"#ef7777";ctx.strokeStyle=color;ctx.fillStyle=color;ctx.beginPath();ctx.moveTo(xx,y(c.high));ctx.lineTo(xx,y(c.low));ctx.stroke();const y1=y(c.open),y2=y(c.close);ctx.fillRect(xx-bodyW/2,Math.min(y1,y2),bodyW,Math.max(1.5,Math.abs(y2-y1)))});
 
@@ -284,8 +279,8 @@ export function ZerionProChart({
     if(indicators.has("macd")){
       const topM=panelTop,bottomM=topM+70,maxAbs=Math.max(...series.macd.hist.map(Math.abs),...series.macd.line.map(Math.abs),1e-9),my=(v:number)=>(topM+bottomM)/2-v/maxAbs*(bottomM-topM)/2*.85;
       ctx.strokeStyle="#CBD7E3";ctx.beginPath();ctx.moveTo(left,my(0));ctx.lineTo(width-right,my(0));ctx.stroke();
-      series.macd.hist.forEach((v,i)=>{ctx.fillStyle=v>=0?"#CBD7E3":"#CBD7E3";ctx.fillRect(x(i)-bodyW/2,Math.min(my(v),my(0)),bodyW,Math.max(1,Math.abs(my(v)-my(0))))});
-      const ml=(vals:number[],color:string)=>{ctx.strokeStyle=color;ctx.beginPath();vals.forEach((v,i)=>i?ctx.lineTo(x(i),my(v)):ctx.moveTo(x(i),my(v)));ctx.stroke()};ml(series.macd.line,"#CBD7E3");ml(series.macd.signal,"#CBD7E3");ctx.fillStyle="#CBD7E3";ctx.fillText("MACD",left+4,topM+10);
+      series.macd.hist.forEach((v,i)=>{ctx.fillStyle=v>=0?"#16C784":"#ef7777";ctx.fillRect(x(i)-bodyW/2,Math.min(my(v),my(0)),bodyW,Math.max(1,Math.abs(my(v)-my(0))))});
+      const ml=(vals:number[],color:string)=>{ctx.strokeStyle=color;ctx.beginPath();vals.forEach((v,i)=>i?ctx.lineTo(x(i),my(v)):ctx.moveTo(x(i),my(v)));ctx.stroke()};ml(series.macd.line,"#CBD7E3");ml(series.macd.signal,"#b18b53");ctx.fillStyle="#CBD7E3";ctx.fillText("MACD",left+4,topM+10);
     }
 
     if(livePrice!=null&&livePrice>=lo&&livePrice<=hi){const yy=y(livePrice);ctx.setLineDash([5,4]);ctx.strokeStyle="#CBD7E3";ctx.beginPath();ctx.moveTo(left,yy);ctx.lineTo(width-right,yy);ctx.stroke();ctx.setLineDash([]);ctx.fillStyle="#CBD7E3";ctx.fillRect(width-right,yy-10,right,20);ctx.fillStyle="#05070B";ctx.fillText(fmt(livePrice),width-right+5,yy+4)}
@@ -311,7 +306,8 @@ export function ZerionProChart({
 
     });
 
-    function ax(a:Anchor){return x(a.index-viewport.start)} function ay(a:Anchor){return y(a.price)}
+    function ax(a:Anchor){const index=a.time?candles.findIndex(c=>c.time===a.time):a.index;return x(index-viewport.start)} function ay(a:Anchor){return y(a.price)}
+    ctx.save();ctx.beginPath();ctx.rect(left,top,plotW,chartH);ctx.clip();
     drawings.forEach(d=>{ctx.strokeStyle="#CBD7E3";ctx.fillStyle="#CBD7E3";ctx.lineWidth=1.2;const aX=ax(d.a),aY=ay(d.a),b=d.b,bX=b?ax(b):aX,bY=b?ay(b):aY;
       if(d.tool==="hline"){ctx.beginPath();ctx.moveTo(left,aY);ctx.lineTo(width-right,aY);ctx.stroke()}
       else if(d.tool==="vline"){ctx.beginPath();ctx.moveTo(aX,top);ctx.lineTo(aX,top+chartH);ctx.stroke()}
@@ -321,10 +317,11 @@ export function ZerionProChart({
       else if(d.tool==="text"){ctx.fillText(d.text??"Note",aX,aY)}
     });
 
+    ctx.restore();
     if(indicators.has("atr")){const aTop=panelTop+macdH,aBottom=aTop+45;const maxAtr=Math.max(...series.atr.map(v=>v??0),1e-9);ctx.strokeStyle="#b18b53";ctx.beginPath();let started=false;series.atr.forEach((v,i)=>{if(v==null)return;const yy=aBottom-v/maxAtr*40;started?ctx.lineTo(x(i),yy):ctx.moveTo(x(i),yy);started=true});if(started)ctx.stroke();ctx.fillStyle="#CBD7E3";ctx.fillText("ATR",left+4,aTop+10);}
     void atrH;
     if(hoverIndex!=null&&visible[hoverIndex]){const xx=x(hoverIndex),yy=y(visible[hoverIndex]!.close);ctx.setLineDash([3,3]);ctx.strokeStyle="#CBD7E3";ctx.beginPath();ctx.moveTo(xx,top);ctx.lineTo(xx,top+chartH);ctx.moveTo(left,yy);ctx.lineTo(width-right,yy);ctx.stroke();ctx.setLineDash([])}
-  }, [autoTrend,drawings,hoverIndex,indicators,livePrice,lines,series,visible,size,showAnalysis,viewport.start]);
+  }, [autoTrend,drawings,hoverIndex,indicators,livePrice,lines,series,visible,size,showAnalysis,viewport.start,candles,timeframe]);
 
   const hovered = hoverIndex != null ? visible[hoverIndex] : visible.at(-1);
   const [clock,setClock]=useState(0);
@@ -339,7 +336,7 @@ export function ZerionProChart({
     const px=event.clientX-rect.left, py=event.clientY-rect.top;
     if(px<left||px>left+plotW||py<top||py>top+chartH)return null;
     const index=Math.max(0,Math.min(visible.length-1,Math.floor((px-left)/plotW*visible.length)));
-    return {index:viewport.start+index,price:Math.max(lo,Math.min(hi,hi-(py-top)/chartH*range))};
+    return {index:viewport.start+index,time:visible[index]?.time,price:Math.max(lo,Math.min(hi,hi-(py-top)/chartH*range))};
   }
   function applyTool(event: React.PointerEvent<HTMLDivElement>) {
     const a=anchorFromEvent(event); if(!a||tool==="cursor")return;
@@ -363,27 +360,27 @@ export function ZerionProChart({
     <div className="zx-chart-toolbar">
       <strong className="mr-1">{symbol}</strong><span className="rounded border border-[#CBD7E3] px-2 py-1">{timeframe}</span>
       {(["sma","ema","vwap","volume","rsi","macd","bb","atr","supertrend"] as Indicator[]).map(k=><button key={k} onClick={()=>toggle(k)} aria-pressed={indicators.has(k)} className={`rounded border px-2 py-1 ${indicators.has(k)?"border-[#CBD7E3] bg-[#F1F7FC]":"border-[#CBD7E3]"}`}>{k.toUpperCase()}</button>)}
-      <button onClick={()=>setVisibleCount(v=>Math.max(10,Math.round(v*.8)))} className="rounded border border-[#CBD7E3] px-2 py-1">Zoom +</button>
-      <button onClick={()=>setVisibleCount(v=>Math.min(300,Math.round(v*1.25)))} className="rounded border border-[#CBD7E3] px-2 py-1">Zoom -</button>
+      <button onClick={()=>setVisibleCount(v=>Math.max(10,Math.round(v*.8)))} className="rounded border border-[#CBD7E3] px-2 py-1" aria-label="Zoom in">Zoom +</button>
+      <button onClick={()=>setVisibleCount(v=>Math.min(300,Math.round(v*1.25)))} className="rounded border border-[#CBD7E3] px-2 py-1" aria-label="Zoom out">Zoom -</button>
       <button onClick={()=>{setVisibleCount(72);setPan(0)}} className="rounded border border-[#CBD7E3] px-2 py-1">Fit</button>
       <button onClick={()=>{if(document.fullscreenElement)void document.exitFullscreen().catch(()=>{});else void wrapperRef.current?.requestFullscreen?.().catch(()=>{});}} className="rounded border border-[#CBD7E3] px-2 py-1">Fullscreen</button>
       <button aria-pressed={showAnalysis} onClick={()=>setShowAnalysis(v=>!v)}>Analysis</button>
-      <button onClick={()=>setPan(viewport.pan+Math.max(1,Math.round(viewport.count/3)))} aria-label="Earlier candles">←</button>
-      <button onClick={()=>setPan(Math.max(0,viewport.pan-Math.max(1,Math.round(viewport.count/3))))} aria-label="Later candles">→</button>
+      <button onClick={()=>setPan(viewport.pan+Math.max(1,Math.round(viewport.count/3)))} disabled={viewport.pan>=candles.length-viewport.count} aria-label="Earlier candles">←</button>
+      <button onClick={()=>setPan(Math.max(0,viewport.pan-Math.max(1,Math.round(viewport.count/3))))} disabled={viewport.pan===0} aria-label="Later candles">→</button>
       <button onClick={()=>setPan(0)}>Latest</button>
     </div>
     <div className="zx-chart-toolbar">
       {(["cursor","trend","hline","vline","ray","rect","fib","text","erase"] as Tool[]).map(k=><button key={k} onClick={()=>{setTool(k);setPending(null)}} aria-pressed={tool===k} className={`rounded border px-2 py-1 ${tool===k?"border-[#CBD7E3] bg-[#F1F7FC]":"border-[#CBD7E3]"}`}>{k}</button>)}
       <button onClick={undo} className="rounded border border-[#CBD7E3] px-2 py-1">Undo</button>
       <button onClick={redoOnce} className="rounded border border-[#CBD7E3] px-2 py-1">Redo</button>
-      <button onClick={()=>commit([])} className="rounded border border-[#CBD7E3] px-2 py-1">Clear</button>
+      <button onClick={()=>{if(drawings.length&&window.confirm("Clear all drawings for this chart?"))commit([])}} className="rounded border border-[#CBD7E3] px-2 py-1">Clear</button>
       {pending?<span className="px-2 py-1 text-[#05070B]">Select second point…</span>:null}
     </div>
-    <div className="zx-chart-ohlc">
+    <div className="zx-chart-ohlc" data-visible-count={viewport.count} data-history-offset={viewport.pan}>
       {hovered?<><span>{new Date(hovered.time).toLocaleString()}</span><span>O {fmt(hovered.open)}</span><span>H {fmt(hovered.high)}</span><span>L {fmt(hovered.low)}</span><span>C {fmt(hovered.close)}</span><span>V {fmt(Number(hovered.volume??0))}</span></>:<span>No candles</span>}
       <span className="ml-auto">Candle {Math.floor(remaining/60000).toString().padStart(2,"0")}:{Math.floor((remaining%60000)/1000).toString().padStart(2,"0")}</span>
     </div>
-    <div ref={stageRef} className="zx-pro-chart-stage relative w-full touch-none select-none" style={{height:`clamp(360px, 60dvh, ${height}px)`}}
+    <div ref={stageRef} className="zx-pro-chart-stage relative w-full touch-none select-none" style={{height:`max(${Math.min(height, 410 + (indicators.has("volume")?64:0) + (indicators.has("rsi")?75:0) + (indicators.has("macd")?75:0) + (indicators.has("atr")?65:0))}px, 55dvh)`}}
       onWheel={e=>{setVisibleCount(v=>Math.max(10,Math.min(300,Math.round(v*(e.deltaY>0?1.15:.87)))));}}
       onPointerDown={e=>{
         pointers.current.set(e.pointerId,{x:e.clientX,y:e.clientY});
