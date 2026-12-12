@@ -1,5 +1,7 @@
 import "server-only";
-import { assertNewEntryAllowed } from "@/lib/risk/entry-safety";
+import { paperEntryGuard } from "@/lib/risk/paper-entry-guard";
+import { getRiskControls } from "@/lib/risk/trading-risk-controls";
+import { EntryBlockedError,assertNewEntryAllowed } from "@/lib/risk/entry-safety";
 
 import { getConnectedBrokerConnection, getConnectedMt5Credentials } from "@/lib/brokers/connection-store";
 import { getConnectedCoinDcxCredentials } from "@/lib/brokers/coindcx-client";
@@ -48,6 +50,8 @@ async function executePaper(plan: ManualTradePlan) {
   const account = await paperStore.getAccount();
   const quote = (await quoteStore.get(plan.instrumentId).catch(() => null)) ?? (await quoteStore.get(plan.symbol).catch(() => null));
   if (!quote) throw new Error(`No fresh provider quote for ${plan.symbol}`);
+  const [controls,positions,orders]=await Promise.all([getRiskControls("paper"),paperStore.listPositions(),paperStore.listOrders()]);
+  const blocked=paperEntryGuard({account,positions,orders,quote,controls,side:plan.side,quantity:plan.quantity,stopLoss:plan.stopLoss??undefined,target:plan.takeProfit??undefined});if(blocked)throw new EntryBlockedError(blocked);
   const now = new Date().toISOString();
   const order: PaperOrder = {
     id: crypto.randomUUID(),

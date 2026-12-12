@@ -1,5 +1,6 @@
 import "server-only";
-import { assertNewEntryAllowed } from "@/lib/risk/entry-safety";
+import { paperEntryGuard } from "@/lib/risk/paper-entry-guard";
+import { EntryBlockedError,assertNewEntryAllowed } from "@/lib/risk/entry-safety";
 
 import { getConnectedBrokerConnection, getConnectedMt5Credentials } from "@/lib/brokers/connection-store";
 import { getConnectedCoinDcxCredentials } from "@/lib/brokers/coindcx-client";
@@ -87,6 +88,8 @@ async function executePaper(plan: ApprovedTradePlan) {
   const automaticQuantity = Math.max(0.000001, budget / perUnitRisk);
   const quantity = plan.quantity != null ? Number(plan.quantity) : automaticQuantity;
   if (!Number.isFinite(quantity) || quantity <= 0) throw new Error("Quantity must be greater than zero");
+  const [positions,orders]=await Promise.all([paperStore.listPositions(),paperStore.listOrders()]);
+  const blocked=paperEntryGuard({account,positions,orders,quote,controls,side:plan.side,quantity,stopLoss:plan.stopLoss,target:plan.takeProfit});if(blocked)throw new EntryBlockedError(blocked);
   const requestedLoss = quantity * perUnitRisk;
   if (plan.quantity != null && requestedLoss > budget && !plan.riskOverrideConfirmed) throw new RiskConfirmationRequiredError({ proposedNotional: quantity * plan.entry, defaultGuardNotional: budget, defaultGuardPercent: controls.riskPerTradePct || 1, userRiskBudget: budget, quantity, symbol: plan.symbol });
   const now = new Date().toISOString();

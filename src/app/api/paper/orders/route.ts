@@ -1,3 +1,4 @@
+import { paperEntryGuard } from "@/lib/risk/paper-entry-guard";
 import { assertNewEntryAllowed } from "@/lib/risk/entry-safety";
 import { paperOrderSchema } from "@/lib/validation/paper-order";
 import { paperStore } from "@/lib/paper/paper-store";
@@ -14,9 +15,11 @@ export async function POST(request:Request){
  const raw=await request.json().catch(()=>null) as (Record<string,unknown>|null),override=raw?.riskOverrideConfirmed===true;
  const parsed=paperOrderSchema.safeParse(raw);if(!parsed.success)return fail("VALIDATION_ERROR","Invalid paper order",400,parsed.error.flatten());
  try{await assertNewEntryAllowed("paper")}catch(e){return fail("ENTRY_BLOCKED",e instanceof Error?e.message:"New entries are paused",423)}
+ if(parsed.data.type!=="market")return fail("ORDER_TYPE_UNAVAILABLE","Only market orders are currently supported in paper trading.",422);
  const account=await paperStore.getAccount(),positions=await paperStore.listPositions(),orders=await paperStore.listOrders(),quote=await quoteStore.get(parsed.data.instrumentId??parsed.data.symbol);
  if(!quote||!Number.isFinite(quote.price)||quote.price<=0)return fail("QUOTE_UNAVAILABLE",`No live quote configured for ${parsed.data.symbol}`,409);
  const controls=await getRiskControls("paper"),today=new Date().toISOString().slice(0,10),exposure=positions.reduce((s,p)=>s+Math.abs(p.quantity*p.markPrice),0),stopLoss=parsed.data.stopLoss??(controls.defaultStopLossPct?quote.price*(1+(parsed.data.side==="sell"?1:-1)*controls.defaultStopLossPct/100):undefined);
+ const guard=paperEntryGuard({account,positions,orders,quote,controls,side:parsed.data.side,quantity:parsed.data.quantity,stopLoss,target:parsed.data.targetPrice});if(guard)return fail("RISK_LIMIT_BLOCKED",guard,422);
  const risk=enforceRiskControls(controls,{dailyPnl:account.dailyPnl,openPositions:positions.filter(p=>p.quantity!==0).length,totalExposure:exposure,tradesToday:orders.filter(o=>o.createdAt.startsWith(today)).length,proposedExposure:Number(parsed.data.quantity)*quote.price,proposedMaxLoss:stopLoss?Math.abs(quote.price-stopLoss)*Number(parsed.data.quantity):undefined});
  if(!risk.allowed){await emitUserNotification({kind:"paper-order-rejected",title:`${parsed.data.symbol} paper order blocked`,body:risk.reason??"Risk controls blocked the paper order",priority:"high",eventKey:`paper-risk-${crypto.randomUUID()}`,actionUrl:"/dashboard/risk"});return fail("RISK_LIMIT_BLOCKED",risk.reason??"Paper risk limit blocked order",422)}
  const now=new Date().toISOString(),order:PaperOrder={id:crypto.randomUUID(),accountId:account.id,...parsed.data,stopLoss,targetPrice:parsed.data.targetPrice??(controls.defaultTakeProfitPct?quote.price*(1+(parsed.data.side==="sell"?-1:1)*controls.defaultTakeProfitPct/100):undefined),filledQuantity:0,status:"pending",createdAt:now,updatedAt:now,clientOrderId:createClientOrderId()};
