@@ -15,29 +15,11 @@ export type CoinDcxMarketSocketHandle = {
   close(): void;
 };
 
-type IoFactory = (
-  endpoint: string,
-  options: {
-    transports: string[];
-    reconnection: boolean;
-    reconnectionDelay: number;
-    reconnectionDelayMax: number;
-  },
-) => SocketLike;
-
-// CoinDCX documentation requires Socket.IO transport rather than a raw WebSocket.
-import socketIoClient from "socket.io-client";
-
-const io = socketIoClient as unknown as IoFactory;
-const ENDPOINT = "https://stream.coindcx.com";
+// CoinDCX uses the legacy Engine.IO 3 / Socket.IO 2 wire protocol.
+import { createLegacyMarketSocket } from "./legacy-market-socket";
 
 function makeSocket() {
-  return io(ENDPOINT, {
-    transports: ["websocket"],
-    reconnection: true,
-    reconnectionDelay: 1_000,
-    reconnectionDelayMax: 10_000,
-  });
+  return createLegacyMarketSocket("wss://stream.coindcx.com/socket.io/");
 }
 
 export function connectCoinDcxMarketSocket(options: {
