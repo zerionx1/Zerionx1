@@ -13,3 +13,5 @@ Scope: draft PR #3; production main unchanged. Repository inventory includes 2,1
 - End-to-end provider/demo tests (Upstox, CoinDCX, MT5) are not verified. A persistent, secure MT5 worker and market-data entitlements must be validated. Forex cron settlement is intentionally skipped until account-scoped data is available.
 - HTTP-level idempotency across repeated user submissions, atomic reset/marking/risk-limit concurrency, daily P&L rollover, currency/contract multipliers and complete broker reconciliation are unfinished. Do not claim full risk coverage.
 - Browser-based strategy evaluation is not a 24/7 execution worker; live entry remains disabled. Professional chart and whole-app UI parity, complete audit of remaining modules and real-money certification are pending.
+
+- MT5 gateway and worker: corrected the historical request minimum, rejected wrong-account sessions and undersized risk volume, prevented mutation replay on worker timeout and scoped in-process order references/trailing state by account. Python tests exercise retry behavior without a real MT5 terminal. Durable gateway idempotency and actual bridge connectivity still need staging validation.

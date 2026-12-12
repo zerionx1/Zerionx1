@@ -57,7 +57,7 @@ grant execute on function public.record_paper_fill(uuid,jsonb,numeric,timestampt
 -- and recheck the latest protection level before closing automatically.
 create or replace function public.settle_paper_position(p_position_id uuid,p_exit_price numeric,p_reason text default 'automatic')
 returns table(settled boolean,owner_id uuid,symbol text,realized_pnl numeric,closed_at timestamptz)
-language plpgsql security definer set search_path='' as $
+language plpgsql security definer set search_path='' as $$
 declare p public.paper_positions%rowtype; a public.paper_accounts%rowtype; realized numeric; cash_after numeric; eq_after numeric;
  closed_time timestamptz:=clock_timestamp(); account_ref uuid; owner_ref uuid; stop_hit boolean; target_hit boolean;
 begin
@@ -81,7 +81,7 @@ begin
  select cash_after+coalesce(sum(pp.quantity*pp.mark_price),0) into eq_after from public.paper_positions pp where pp.account_id=p.account_id and pp.owner_id=p.owner_id;
  update public.paper_accounts pa set cash_balance=cash_after,buying_power=greatest(0,cash_after),equity=eq_after,daily_pnl=coalesce(pa.daily_pnl,0)+realized,total_pnl=coalesce(pa.total_pnl,0)+realized,updated_at=closed_time where pa.id=p.account_id;
  return query select true,p.owner_id,p.symbol,realized,closed_time;
-end $;
+end $$;
 revoke all on function public.settle_paper_position(uuid,numeric,text) from public,anon,authenticated;
 grant execute on function public.settle_paper_position(uuid,numeric,text) to service_role;
 commit;
