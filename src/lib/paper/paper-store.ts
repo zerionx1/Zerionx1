@@ -20,10 +20,10 @@ export const paperStore={
   if(!expectedAccount?.updatedAt||expectedAccount.id!==order.accountId||expectedAccount.userId!==user.id||order.averageFillPrice!==fillPrice)throw new Error("Paper account state could not be verified");
   await adminRest("rpc/record_paper_fill",{method:"POST",body:JSON.stringify({p_owner_id:user.id,p_order:order,p_fees:fees,p_expected_updated_at:expectedAccount.updatedAt})});
  },
- async closePosition(positionId:string,forcedExitPrice?:number){
+ async closePosition(positionId:string,forcedExitPrice?:number,reason:"manual"|"stop-loss"|"target"="manual"){
   const user=await currentUser(),position=await this.getPosition(positionId);
   if(!position||!position.quantity||!forcedExitPrice||!Number.isFinite(forcedExitPrice)||forcedExitPrice<=0)throw new Error("Paper position or price unavailable");
-  const rows=await adminRest<Row[]>("rpc/settle_paper_position",{method:"POST",body:JSON.stringify({p_position_id:positionId,p_exit_price:forcedExitPrice,p_reason:"manual"})});
+  const rows=await adminRest<Row[]>("rpc/settle_paper_position",{method:"POST",body:JSON.stringify({p_position_id:positionId,p_exit_price:forcedExitPrice,p_reason:reason})});
   const result=rows[0];if(result?.settled!==true||result.owner_id!==user.id)throw new Error("Paper position already closed");
   const realizedDelta=n(result.realized_pnl);
   return {...position,quantity:0,markPrice:forcedExitPrice,unrealizedPnl:0,realizedPnl:position.realizedPnl+realizedDelta,exitPrice:forcedExitPrice,realizedDelta};

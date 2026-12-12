@@ -17,7 +17,7 @@ export async function GET() {
     if(protection){
       const stopHit=protection.reason==="stop-loss",exitPrice=protection.price;
       try {
-        const closed = await paperStore.closePosition(position.id, exitPrice);
+        const closed = await paperStore.closePosition(position.id, exitPrice, protection.reason);
         await emitUserNotification({
           kind: stopHit ? "stop-loss-triggered" : "target-reached",
           title: `${position.symbol} paper ${stopHit ? "stop loss" : "target"} reached`,
