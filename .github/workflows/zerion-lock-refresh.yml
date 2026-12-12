@@ -21,7 +21,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          npm pkg set 'overrides.minimatch@3.x.brace-expansion=^1.1.21' 'overrides.next.postcss=^8.5.23'
+          node -e 'const fs=require("node:fs"),p=require("./package.json");p.overrides={...p.overrides,"minimatch@3.x":{"brace-expansion":"^1.1.21"},next:{postcss:"^8.5.23"}};delete p.overrides["minimatch@3"];fs.writeFileSync("package.json",JSON.stringify(p,null,2)+"\n")'
           npm install --package-lock-only --ignore-scripts --no-audit
           npm audit fix --package-lock-only --ignore-scripts || echo "Remaining advisories will be reported by the independent audit step."
           node -e 'const p=require("./package.json"), l=require("./package-lock.json"); if(p.dependencies["socket.io-client"]!=="2.4.0"||l.packages["node_modules/socket.io-client"].version!=="2.4.0") process.exit(1)'
