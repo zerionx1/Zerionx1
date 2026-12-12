@@ -33,80 +33,38 @@ const caps = [
   [
     Landmark,
     "Broker-connected markets",
-    "Upstox for Indian markets, CoinDCX for crypto and Exness MT5 for Forex.",
+    "Connect supported providers when available and authorized.",
   ],
   [
     WandSparkles,
     "Built for expansion",
-    "Prepared for PowerX intelligence, more providers and deeper automation.",
+    "A dedicated workspace for research, risk and strategy development.",
   ],
 ] as const;
 
 export function ZerionProMaxHome() {
-  return (
-    <div className="zx-luxury-home">
-      <section className="zx-luxury-hero" id="platform">
-        <div className="zx-luxury-hero__content">
-          <p className="eyebrow">ZERION X1 · MULTI-MARKET INTELLIGENCE</p>
-          <h1>Analyze. Build. Test. Execute.</h1>
-          <p>
-            Zerion X1 brings market charts, strategy building, AI-assisted
-            research, paper trading, broker connections and risk-controlled
-            execution into one premium trading operating system.
-          </p>
-          <div className="zx-luxury-actions">
-            <Link href="/signup" className="zx-primary-action">
-              Create free account
-            </Link>
-            <Link href="/login" className="zx-secondary-action">
-              Login
-            </Link>
-            <Link href="/pricing" className="zx-secondary-action">
-              View pricing
-            </Link>
-          </div>
+  return <>
+    <section className="zx-site-hero" id="platform">
+      <div>
+        <p className="zx-site-kicker">ZERION X1 / MARKET INTELLIGENCE</p>
+        <h1>Trade with a clearer perspective.</h1>
+        <p>Research markets, build strategies, test ideas with paper trading and manage risk from one focused workspace.</p>
+        <div className="zx-site-hero-actions">
+          <Link href="/signup" className="zx-site-button">Create free account</Link>
+          <Link href="/login" className="zx-site-button secondary">Sign in</Link>
         </div>
-      </section>
-
-      <section className="zx-home-grid" id="how-it-works">
-        {caps.map(([Icon, title, copy]) => (
-          <article key={title}>
-            <Icon aria-hidden="true" />
-            <h3>{title}</h3>
-            <p>{copy}</p>
-          </article>
-        ))}
-      </section>
-
-      <section className="zx-home-section" id="markets">
-        <p className="eyebrow">MARKETS</p>
-        <h2>Indian markets first. Forex connected. Crypto prepared for the next stage.</h2>
-        <p>
-          Explore equities, indices, futures and options through the Indian
-          workflow, Forex through Exness MT5, and keep crypto marked as coming
-          soon until production connectivity is enabled.
-        </p>
-        <div className="zx-home-pills">
-          <span>Indian Equity</span>
-          <span>Indices</span>
-          <span>Futures</span>
-          <span>Options</span>
-          <span>Forex</span>
-          <span>Crypto · CoinDCX</span>
-        </div>
-      </section>
-
-      <section className="zx-home-section">
-        <p className="eyebrow">WHY ZERION</p>
-        <h2>Clear workspaces instead of one crowded page.</h2>
-        <p>
-          Charts, Paper Orders, Positions, History, Strategies, Broker
-          Connections, Live Positions and AI remain separated so users know
-          exactly where analysis ends and execution begins.
-        </p>
-      </section>
-
-      <PricingPreview />
-    </div>
-  );
+      </div>
+      <aside className="zx-site-terminal-card">
+        <h2>Your market workspace</h2>
+        <div><small>01 / RESEARCH</small><strong>Market charts &amp; structured analysis</strong></div>
+        <div><small>02 / VALIDATE</small><strong>Strategy testing &amp; paper execution</strong></div>
+        <div><small>03 / MANAGE</small><strong>Portfolio, risk &amp; user-approved orders</strong></div>
+        <div><small>Market data depends on provider availability. No guaranteed returns.</small></div>
+      </aside>
+    </section>
+    <section className="zx-site-feature-grid" id="how-it-works">{caps.map(([Icon,title,copy])=><article key={title}><Icon aria-hidden="true"/><h3>{title}</h3><p>{copy}</p></article>)}</section>
+    <section className="zx-site-section" id="markets"><p className="eyebrow">MARKETS</p><h2>One workspace. Multiple markets.</h2><p>Explore provider-backed Indian securities, crypto and Forex, subject to account eligibility and provider availability.</p><div className="zx-site-pills">{["Equities","Indices","Futures","Options","Forex","Crypto"].map(label=><span key={label}>{label}</span>)}</div></section>
+    <section className="zx-site-section"><p className="eyebrow">BUILT FOR CONTROL</p><h2>Analysis first. Execution on your terms.</h2><p>Use paper trading and strategy testing before connecting an eligible live account. All live execution remains subject to authorization and risk controls.</p></section>
+    <PricingPreview />
+  </>;
 }

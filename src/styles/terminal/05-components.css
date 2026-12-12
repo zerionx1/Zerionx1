@@ -38,11 +38,7 @@ body{
 a{color:inherit;text-decoration:none}
 button,input,select,textarea{font:inherit}
 
-h1,h2,h3,h4,.brand-mark__name,.gold-text{
-  font-family:Georgia,"Times New Roman",serif!important;
-  letter-spacing:-.012em!important;
-  font-stretch:normal!important;
-}
+h1,h2,h3,h4,.brand-mark__name{font-family:inherit;letter-spacing:-.025em}
 .gold-text{background:none!important;color:var(--zx-accent)!important;-webkit-text-fill-color:currentColor!important}
 .positive{color:var(--zx-deep)!important}.negative{color:var(--zx-ink)!important}
 .eyebrow,.x1-kicker{color:var(--zx-deep)!important;letter-spacing:.13em!important}
