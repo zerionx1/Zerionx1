@@ -10,8 +10,7 @@ import {
   type Mt5UserCredentials,
 } from "@/lib/brokers/connection-store";
 import { mt5BridgeClient } from "@/lib/brokers/mt5-bridge-client";
-import { openBrokerSecret } from "@/lib/brokers/token-vault";
-import { adminSelect } from "@/lib/supabase/admin-rest";
+import { normalizeProviderCandles } from "./provider-candle-integrity";
 import { coinDcxPairFor } from "@/lib/market-data/providers/coindcx/feed-normalizer";
 import { resolveIndianInstrument } from "@/lib/market-data/providers/upstox/instrument-resolver";
 import { normalizeUpstoxCandles } from "@/lib/market-data/providers/upstox/candle-normalizer";
@@ -86,7 +85,7 @@ function lookback(tf: Timeframe) {
 function aggregate(rows: Candle[], tf: Timeframe) {
   const size = timeframeMs(tf);
   const buckets = new Map<number, Candle[]>();
-  for (const candle of rows) {
+  for (const candle of normalizeProviderCandles(rows)) {
     const key = Math.floor(Date.parse(candle.time) / size) * size;
     const list = buckets.get(key) ?? [];
     list.push(candle);
@@ -104,30 +103,12 @@ function aggregate(rows: Candle[], tf: Timeframe) {
     }));
 }
 
-async function scannerMt5(): Promise<Mt5UserCredentials | null> {
-  const row = (
-    await adminSelect(
-      "broker_connections",
-      "broker_key=eq.exness-mt5&status=eq.connected&select=metadata&order=updated_at.desc&limit=1",
-    ).catch(() => [])
-  )[0];
-  const metadata = (row?.metadata ?? {}) as Row;
-  const sealed = String(metadata.token_envelope ?? "");
-  if (!sealed) return null;
-  try {
-    const token = openBrokerSecret<Record<string, unknown>>(sealed);
-    const credentials: Mt5UserCredentials = {
-      login: String(token.login ?? ""),
-      password: String(token.password ?? ""),
-      server: String(token.server ?? ""),
-      environment: String(token.environment ?? "demo") === "real" ? "real" : "demo",
-    };
-    return credentials.login && credentials.password && credentials.server
-      ? credentials
-      : null;
-  } catch {
-    return null;
-  }
+function scannerMt5(): Mt5UserCredentials | null {
+  // Dedicated data account only; never borrow another user's trading credentials.
+  const login = process.env.MT5_DATA_LOGIN?.trim() ?? "";
+  const password = process.env.MT5_DATA_PASSWORD ?? "";
+  const server = process.env.MT5_DATA_SERVER?.trim() ?? "";
+  return login && password && server ? {login,password,server,environment:"demo"} : null;
 }
 
 export type CandleLoadResult = {
@@ -146,7 +127,9 @@ export async function loadMarketCandles(
   mode: Mode = "user",
 ): Promise<CandleLoadResult> {
   const id = decodeURIComponent(instrumentId);
-  const cached = await readCachedCandles(id, timeframe, limit);
+  const forex = id.toLowerCase().startsWith("forex:");
+  // Broker-account prices must not leak across tenants via a shared cache.
+  const cached = forex ? [] : await readCachedCandles(id, timeframe, limit);
   if (
     cached.length >= 60 &&
     cacheFresh(cached, Math.min(timeframeMs(timeframe) * 0.8, 180_000))
@@ -169,7 +152,7 @@ export async function loadMarketCandles(
       provider = "mt5";
       const symbol = id.replace(/^forex:/i, "");
       const credentials =
-        mode === "scanner" ? await scannerMt5() : await getConnectedMt5Credentials();
+        mode === "scanner" ? scannerMt5() : await getConnectedMt5Credentials();
       if (!credentials) {
         throw new Error("No connected MT5 account is available for Forex candles");
       }
@@ -271,14 +254,8 @@ export async function loadMarketCandles(
       }
     }
 
-    fresh = fresh
-      .filter(
-        (candle) =>
-          candle.time &&
-          [candle.open, candle.high, candle.low, candle.close].every(Number.isFinite),
-      )
-      .slice(-limit);
-    if (fresh.length) {
+    fresh = normalizeProviderCandles(fresh).slice(-limit);
+    if (fresh.length && !forex) {
       await writeCachedCandles(id, timeframe, provider, fresh);
     }
   } catch (error) {

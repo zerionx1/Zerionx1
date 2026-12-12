@@ -15,7 +15,7 @@ export const TIMEFRAME_MS: Record<Timeframe, number> = {
 
 function toMs(value: string) {
   const parsed = Date.parse(value);
-  return Number.isFinite(parsed) ? parsed : Date.now();
+  return parsed;
 }
 
 export function candleBucket(timestamp: string, timeframe: Timeframe) {
@@ -29,9 +29,10 @@ export function mergeLiveQuoteIntoCandles(
   timeframe: Timeframe,
   limit = 1000,
 ): Candle[] {
-  if (!Number.isFinite(quote.price) || quote.price <= 0) return candles;
+  if (quote.delayed || !Number.isFinite(quote.price) || quote.price <= 0 || !Number.isFinite(Date.parse(quote.timestamp))) return candles;
 
   const bucket = candleBucket(quote.timestamp, timeframe);
+  if (!Number.isFinite(bucket) || bucket > Date.now() + 60_000) return candles;
   const time = new Date(bucket).toISOString();
 
   if (!candles.length) {

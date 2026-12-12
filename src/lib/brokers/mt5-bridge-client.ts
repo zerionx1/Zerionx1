@@ -85,7 +85,7 @@ async function requestOnce<T>(
       status: response.status,
       ok: response.ok,
       contentType: response.headers.get("content-type"),
-      bodyPreview: response.ok ? undefined : rawText.slice(0, 180),
+      // Never log upstream response bodies: they may contain account details.
     });
 
     if (!response.ok) {
@@ -98,6 +98,7 @@ async function requestOnce<T>(
       throw new Mt5BridgeError(message, response.status);
     }
 
+    if (body.ok !== true) throw new Mt5BridgeError("MT5 bridge returned an invalid success payload", 502);
     return body as T;
   } catch (error) {
     if (error instanceof Mt5BridgeError) throw error;
