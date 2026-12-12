@@ -1,3 +1,4 @@
+import { providerQuoteTime,isRecentMarketEvent } from "@/lib/market-data/quote-time";
 import { UPSTOX_CANONICAL_INSTRUMENTS } from "@/lib/market-data/providers/upstox/instrument-map";
 
 export type ZerionRealtimeQuote = {
@@ -112,12 +113,12 @@ function extractDailyOhlc(feed: Feed) {
 export function normalizeUpstoxFeedQuote(
   instrumentKey: string,
   feed: unknown,
-  receivedAt = Date.now(),
+  _receivedAt = Date.now(),
 ): ZerionRealtimeQuote {
   const value = feed as Feed;
   const ltpc = extractLtpc(value);
 
-  if (!ltpc || typeof ltpc.ltp !== "number") {
+  if (!ltpc || typeof ltpc.ltp !== "number" || !Number.isFinite(ltpc.ltp) || ltpc.ltp<=0) {
     throw new Error(`Upstox V3 feed has no LTP for ${instrumentKey}`);
   }
 
@@ -126,8 +127,8 @@ export function normalizeUpstoxFeedQuote(
   const change = ltpc.ltp - previousClose;
   const daily = extractDailyOhlc(value);
   const { bid, ask } = extractBidAsk(value);
-  const eventTime =
-    typeof ltpc.ltt === "number" && ltpc.ltt > 0 ? ltpc.ltt : receivedAt;
+  const eventTime=providerQuoteTime(ltpc.ltt);
+  if(eventTime===null||!isRecentMarketEvent(eventTime))throw new Error("No recent provider event time");
   const volume =
     value.firstLevelWithGreeks?.vtt ??
     value.fullFeed?.marketFF?.vtt ??

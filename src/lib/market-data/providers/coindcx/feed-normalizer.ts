@@ -1,3 +1,4 @@
+import { providerQuoteTime,isRecentMarketEvent } from "@/lib/market-data/quote-time";
 export type CoinDcxRealtimeQuote = {
   provider: "coindcx";
   symbol: string;
@@ -86,9 +87,7 @@ export function normalizeCoinDcxTicker(
   const previousClose =
     changePercent === -100 ? price : price / (1 + changePercent / 100);
   const change = price - previousClose;
-  const timestampRaw = number(row.timestamp, Date.now());
-  const timestamp =
-    timestampRaw < 10_000_000_000 ? timestampRaw * 1000 : timestampRaw;
+  const timestamp=providerQuoteTime(row.timestamp);if(timestamp===null||!isRecentMarketEvent(timestamp))return null;
 
   return {
     provider: "coindcx",
@@ -123,7 +122,7 @@ export function normalizeCoinDcxTrade(
 
   if (!providerPair || !(price > 0)) return null;
 
-  const eventTime = number(row.T, Date.now());
+  const eventTime=providerQuoteTime(row.T);if(eventTime===null||!isRecentMarketEvent(eventTime))return null;
   const previousClose = previous?.previousClose ?? price;
   const change = price - previousClose;
 

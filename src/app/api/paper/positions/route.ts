@@ -1,3 +1,5 @@
+import { executableQuote } from "@/lib/market-data/executable-quote";
+import { protectiveExit } from "@/lib/paper/protective-exit";
 import { paperStore } from "@/lib/paper/paper-store";
 import { quoteStore } from "@/lib/market/quote-store";
 import { emitUserNotification } from "@/lib/notifications/notification-events";
@@ -8,14 +10,12 @@ export async function GET() {
   const marked = [];
   for (const position of positions) {
     if (!position.quantity) { marked.push(position); continue; }
-    const quote = (position.instrumentId ? await quoteStore.get(position.instrumentId).catch(() => null) : null)
-      ?? await quoteStore.get(position.symbol).catch(() => null);
-    if (!quote) { marked.push(position); continue; }
-    const markPrice = quote.price, long = position.quantity > 0;
-    const stopHit = position.stopLoss != null && (long ? markPrice <= position.stopLoss : markPrice >= position.stopLoss);
-    const targetHit = position.targetPrice != null && (long ? markPrice >= position.targetPrice : markPrice <= position.targetPrice);
-    if (stopHit || targetHit) {
-      const exitPrice = stopHit ? Number(position.stopLoss) : Number(position.targetPrice);
+    const quote = await quoteStore.get(position.instrumentId??position.symbol).catch(()=>null);
+    if (!executableQuote(quote,position.instrumentId)) { marked.push(position); continue; }
+    const markPrice=quote.price;
+    const protection=protectiveExit(position,quote);
+    if(protection){
+      const stopHit=protection.reason==="stop-loss",exitPrice=protection.price;
       try {
         const closed = await paperStore.closePosition(position.id, exitPrice);
         await emitUserNotification({

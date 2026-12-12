@@ -412,7 +412,7 @@ function normalizeCoinDcxPriceEvent(
 
   const rawPair = String(row.s ?? "").toUpperCase();
   const price = Number(row.p);
-  const timestamp = Number(row.T ?? Date.now());
+  const timestamp = Number(row.T);
 
   if (!rawPair || !Number.isFinite(price) || price <= 0) {
     return null;

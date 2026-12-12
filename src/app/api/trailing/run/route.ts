@@ -1,3 +1,4 @@
+import { executableQuote } from "@/lib/market-data/executable-quote";
 import { currentUser, select, update } from "@/lib/supabase/rest";
 import { ok, fail } from "@/lib/security/api-response";
 import { quoteStore } from "@/lib/market/quote-store";
@@ -37,7 +38,7 @@ export async function GET() {
   } catch (error) {
     return fail(
       "TRAILING_WATCH_FAILED",
-      error instanceof Error ? error.message : "Unable to load trailing watches",
+      "Unable to load trailing watches",
       400,
     );
   }
@@ -65,10 +66,10 @@ export async function POST() {
       const distance = num(trailing.distance);
       if (!symbol || !entry || !initialStop || !target || !trailing.enabled || !distance) continue;
 
-      const quote =
-        (await quoteStore.get(String(order.instrumentId || symbol)).catch(() => null)) ??
-        (await quoteStore.get(symbol).catch(() => null));
-      const currentFromQuote = num(quote?.price);
+      const instrumentId=String(order.instrumentId??"");
+      const quote=await quoteStore.get(instrumentId||symbol).catch(()=>null);
+      if(!executableQuote(quote,instrumentId||undefined))continue;
+      const currentFromQuote = quote.price;
       let current = currentFromQuote;
       let ticket = 0;
       const broker = String(proposal.broker_key ?? "");
@@ -121,11 +122,11 @@ export async function POST() {
           "paper_positions",
           `owner_id=eq.${user.id}&symbol=eq.${encodeURIComponent(symbol)}&quantity=neq.0&limit=1`,
         );
-        const pos = positions[0];
-        if (pos) {
+        const pos=positions.find(p=>(!instrumentId||String(p.instrument_id??"").toUpperCase()===instrumentId.toUpperCase())&&(side==="buy"?num(p.quantity)>0:num(p.quantity)<0));
+        if (pos && (side==="buy"?nextStop>num(pos.stop_loss):!num(pos.stop_loss)||nextStop<num(pos.stop_loss))) {
           await update(
             "paper_positions",
-            `owner_id=eq.${user.id}&id=eq.${String(pos.id)}`,
+            `owner_id=eq.${user.id}&id=eq.${String(pos.id)}&quantity=neq.0&updated_at=eq.${encodeURIComponent(String(pos.updated_at))}`,
             { stop_loss: nextStop, updated_at: new Date().toISOString() },
           );
           modified = true;
@@ -162,7 +163,7 @@ export async function POST() {
   } catch (error) {
     return fail(
       "TRAILING_EVALUATION_FAILED",
-      error instanceof Error ? error.message : "Unable to evaluate trailing stops",
+      "Unable to evaluate trailing stops",
       400,
     );
   }

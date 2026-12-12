@@ -1,11 +1,11 @@
 import type { MarketQuote } from "@/types/market";
 import type { PaperAccount, PaperOrder, PaperPosition } from "@/types/paper-trading";
 import type { TradingRiskControls } from "@/types/risk-controls";
-import { isRecentMarketEvent } from "@/lib/market-data/quote-time";
+import { executableQuote } from "@/lib/market-data/executable-quote";
 
 export function paperEntryGuard(input:{account:PaperAccount;positions:PaperPosition[];orders:PaperOrder[];quote:MarketQuote;controls:TradingRiskControls;side:"buy"|"sell";quantity:number;stopLoss?:number;target?:number}):string|null{
  const {account,positions,orders,quote,controls,side,quantity,stopLoss,target}=input;
- if(quote.source!=="provider"||quote.delayed||!isRecentMarketEvent(quote.timestamp,20000)||!Number.isFinite(quote.price)||quote.price<=0)return "A recent market price is required. Try again when prices are available.";
+ if(!executableQuote(quote))return "A recent market price is required. Try again when prices are available.";
  if(!Number.isFinite(quantity)||quantity<=0)return "Enter a valid quantity.";
  if(!Number.isFinite(account.equity)||account.equity<=0)return "Your paper balance is insufficient.";
  if(stopLoss!==undefined&&(!Number.isFinite(stopLoss)||stopLoss<=0||(side==="buy"?stopLoss>=quote.price:stopLoss<=quote.price)))return "Stop loss must be on the correct side of the current price.";
