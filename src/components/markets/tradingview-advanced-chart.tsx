@@ -3,6 +3,7 @@
 import { LoaderCircle, RefreshCw } from "lucide-react";
 import { memo, useCallback, useEffect, useMemo, useState } from "react";
 
+import { mergeLiveQuoteIntoCandles } from "@/lib/market-data/live-candle-builder";
 import { ZerionProChart } from "@/components/charts/zerion-pro-chart";
 import { useZerionMarketStream } from "@/hooks/use-zerion-market-stream";
 import type { Candle, MarketInstrument, MarketKind } from "@/types/market";
@@ -189,7 +190,7 @@ function ZerionProviderChartImpl({
       setCandles(nextCandles);
       setQuote(quoteResponse.ok ? (quoteBody.data ?? null) : null);
       setMessage(
-        `${candleBody.data?.provider ?? quoteBody.data?.provider ?? "provider"} · ${nextCandles.length} candles`,
+        `${candleBody.data?.provider ?? quoteBody.data?.provider ?? "provider"} · ${nextCandles.length} candles${candleBody.data?.warning ? ` · ${candleBody.data.warning}` : ""}`,
       );
     } catch (error) {
       setMessage(
@@ -225,23 +226,9 @@ function ZerionProviderChartImpl({
         : null;
 
   const renderedCandles = useMemo(() => {
-    if (!candles.length || livePrice == null) return candles;
-
-    const next = candles.map((candle) => ({ ...candle }));
-    const last = next[next.length - 1];
-
-    if (!last) return next;
-
-    last.close = livePrice;
-    last.high = Math.max(last.high, livePrice);
-    last.low = Math.min(last.low, livePrice);
-
-    if (typeof realtimeQuote?.volume === "number") {
-      last.volume = realtimeQuote.volume;
-    }
-
-    return next;
-  }, [candles, livePrice, realtimeQuote?.volume]);
+    if (!realtimeQuote || !instrument || realtimeQuote.instrumentId.toUpperCase() !== instrument.id.toUpperCase()) return candles;
+    return mergeLiveQuoteIntoCandles(candles, realtimeQuote, timeframe);
+  }, [candles, realtimeQuote, instrument, timeframe]);
 
   if (!renderedCandles.length) {
     return (

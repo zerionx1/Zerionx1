@@ -83,7 +83,7 @@ class Gateway {
       instrumentId,
       symbol,
       providerSymbol: String(raw.providerSymbol ?? instrumentId.replace(/^[^:]+:/, "")),
-      timestamp: String(raw.timestamp ?? new Date().toISOString()),
+      timestamp: String(raw.timestamp ?? ""),
       price,
       change: Number(raw.change ?? 0),
       changePercent: Number(raw.changePercent ?? 0),
@@ -96,6 +96,10 @@ class Gateway {
       ...(Number.isFinite(Number(raw.ask)) ? { ask: Number(raw.ask) } : {}),
       delayed: Boolean(raw.delayed),
     };
+    const timestamp = Date.parse(q.timestamp);
+    if (!Number.isFinite(timestamp) || timestamp > Date.now() + 60_000) return null;
+    const previous = this.quotes.get(norm(q.instrumentId));
+    if (previous && quoteTime(previous) > timestamp) return null;
     for (const alias of aliases(q)) this.quotes.set(alias, q);
     this.lastQuoteAt = Math.max(this.lastQuoteAt, quoteTime(q) || Date.now());
     this.emit();
