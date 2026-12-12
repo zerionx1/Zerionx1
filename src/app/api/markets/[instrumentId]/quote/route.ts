@@ -1,5 +1,5 @@
+import { providerQuoteTime,isRecentMarketEvent } from "@/lib/market-data/quote-time";
 import { upstoxClient } from "@/lib/brokers/upstox-client";
-import { sanitizedUpstoxError } from "@/lib/brokers/upstox-errors";
 import { getCoinDcxFuturesTrades } from "@/lib/brokers/coindcx-core";
 import { getConnectedMt5Credentials } from "@/lib/brokers/connection-store";
 import { mt5BridgeClient } from "@/lib/brokers/mt5-bridge-client";
@@ -23,9 +23,8 @@ function upstoxQuote(payload: unknown, instrumentId: string, symbol: string) {
   const ohlc = (row.ohlc && typeof row.ohlc === "object" ? row.ohlc : {}) as Row;
   const previousClose = Number(ohlc.close ?? row.cp ?? price);
   const change = Number(row.net_change ?? price - previousClose);
-  let ts = Number(row.last_trade_time ?? Date.now());
-  if (ts > 10_000_000_000_000) ts = Math.floor(ts / 1000);
-  else if (ts < 10_000_000_000) ts *= 1000;
+  const ts=providerQuoteTime(row.last_trade_time ?? row.timestamp);
+  if(ts===null)return null;
   return {
     instrumentId, symbol, price, change,
     changePercent: previousClose ? (change / previousClose) * 100 : 0,
@@ -34,7 +33,7 @@ function upstoxQuote(payload: unknown, instrumentId: string, symbol: string) {
     low: Number(ohlc.low ?? Math.min(price, previousClose)),
     previousClose,
     volume: Number.isFinite(Number(row.volume)) ? Number(row.volume) : undefined,
-    timestamp: new Date(ts).toISOString(), direction: direction(change), source: "provider" as const, delayed: false,
+    timestamp: new Date(ts).toISOString(), direction: direction(change), source: "provider" as const, delayed: !isRecentMarketEvent(ts),
   };
 }
 
@@ -50,9 +49,10 @@ export async function GET(_request: Request, { params }: { params: Promise<{ ins
       const bid = Number(tick.bid ?? 0), ask = Number(tick.ask ?? 0), last = Number(tick.last ?? 0);
       const price = last || ((bid && ask) ? (bid + ask) / 2 : bid || ask);
       if (!price) return fail("QUOTE_UNAVAILABLE", `No MT5 tick for ${symbol}`, 503);
-      return ok({ instrumentId: decoded, symbol, price, bid, ask, change: 0, changePercent: 0, open: price, high: price, low: price, previousClose: price, timestamp: new Date(Number(tick.time_msc ?? Date.now())).toISOString(), direction: "flat", source: "provider", delayed: false });
-    } catch (error) {
-      return fail("QUOTE_PROVIDER_ERROR", error instanceof Error ? error.message : "MT5 quote unavailable", 502);
+      const time=providerQuoteTime(tick.time_msc??tick.time);if(time===null)return fail("QUOTE_UNAVAILABLE","Price timestamp is unavailable",503);
+      return ok({ instrumentId: decoded, symbol, price, bid, ask, change: 0, changePercent: 0, open: price, high: price, low: price, previousClose: price, timestamp: new Date(time).toISOString(), direction: "flat", source: "provider", delayed: !isRecentMarketEvent(time) });
+    } catch {
+      return fail("QUOTE_PROVIDER_ERROR","Price is temporarily unavailable",502);
     }
   }
 
@@ -60,11 +60,12 @@ export async function GET(_request: Request, { params }: { params: Promise<{ ins
     const pair = decoded.replace(/^coindcx-futures:/i, "");
     try {
       const rows = await getCoinDcxFuturesTrades(pair);
-      const row = rows[0], price = Number(row?.price ?? 0);
+      const row = [...rows].sort((a,b)=>Number(b.timestamp)-Number(a.timestamp))[0], price = Number(row?.price ?? 0);
+      const time=providerQuoteTime(row?.timestamp);if(time===null)return fail("QUOTE_UNAVAILABLE","Price timestamp is unavailable",503);
       if (!price) return fail("QUOTE_UNAVAILABLE", `No CoinDCX futures trade for ${pair}`, 503);
-      return ok({ instrumentId: decoded, symbol: pair.replace(/^B-/i, "").replace("_", "/"), price, change: 0, changePercent: 0, open: price, high: price, low: price, previousClose: price, timestamp: new Date(Number(row?.timestamp ?? Date.now())).toISOString(), direction: "flat", source: "provider", delayed: false });
-    } catch (error) {
-      return fail("QUOTE_PROVIDER_ERROR", error instanceof Error ? error.message : "CoinDCX futures quote unavailable", 502);
+      return ok({ instrumentId: decoded, symbol: pair.replace(/^B-/i, "").replace("_", "/"), price, change: 0, changePercent: 0, open: price, high: price, low: price, previousClose: price, timestamp: new Date(time).toISOString(), direction: "flat", source: "provider", delayed: !isRecentMarketEvent(time) });
+    } catch {
+      return fail("QUOTE_PROVIDER_ERROR","Price is temporarily unavailable",502);
     }
   }
 
@@ -75,16 +76,15 @@ export async function GET(_request: Request, { params }: { params: Promise<{ ins
       const payload = await upstoxClient.fullQuote(resolved.providerKey);
       const quote = upstoxQuote(payload, resolved.id, resolved.symbol);
       return quote ? ok(quote) : fail("DATA_UNAVAILABLE", `Upstox returned no positive quote for ${resolved.symbol}`, 503, { category: "DATA_UNAVAILABLE" });
-    } catch (error) {
-      const detail = sanitizedUpstoxError(error);
-      return fail("QUOTE_PROVIDER_ERROR", detail.message, detail.status >= 400 && detail.status < 600 ? detail.status : 502, detail);
+    } catch {
+      return fail("QUOTE_PROVIDER_ERROR","Price is temporarily unavailable",502);
     }
   }
 
   try {
     const quote = await quoteStore.get(decoded);
     return quote ? ok(quote) : fail("QUOTE_UNAVAILABLE", "Provider quote unavailable", 404);
-  } catch (error) {
-    return fail("QUOTE_PROVIDER_ERROR", error instanceof Error ? error.message : "Provider quote unavailable", 502);
+  } catch {
+      return fail("QUOTE_PROVIDER_ERROR","Price is temporarily unavailable",502);
   }
 }

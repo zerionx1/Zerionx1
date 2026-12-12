@@ -2,12 +2,11 @@ import "server-only";
 
 import { getCoinDcxFuturesTrades, getCoinDcxTicker } from "@/lib/brokers/coindcx-core";
 import { mt5BridgeClient } from "@/lib/brokers/mt5-bridge-client";
-import type { Mt5UserCredentials } from "@/lib/brokers/connection-store";
-import { openBrokerSecret } from "@/lib/brokers/token-vault";
+import { getConnectedMt5Credentials, type Mt5UserCredentials } from "@/lib/brokers/connection-store";
+import { providerQuoteTime,isRecentMarketEvent } from "@/lib/market-data/quote-time";
 import { upstoxClient } from "@/lib/brokers/upstox-client";
 import { coinDcxPairFor, coinDcxSymbolFor } from "@/lib/market-data/providers/coindcx/feed-normalizer";
 import { resolveIndianInstrument } from "@/lib/market-data/providers/upstox/instrument-resolver";
-import { adminSelect } from "@/lib/supabase/admin-rest";
 import type { MarketQuote } from "@/types/market";
 
 export interface QuoteStore {
@@ -18,7 +17,6 @@ export interface QuoteStore {
 type Resolved = { requested: string; symbol: string; instrumentId: string; provider: "upstox" | "coindcx" | "coindcx-futures" | "forex"; providerKey: string };
 type Row = Record<string, unknown>;
 const resolutionCache = new Map<string, Resolved>();
-let mt5Cache: { credentials: Mt5UserCredentials; expires: number } | null = null;
 const normalize = (value: string) => value.toUpperCase().replace(/[^A-Z0-9]/g, "");
 const direction = (change: number): MarketQuote["direction"] => change > 0 ? "up" : change < 0 ? "down" : "flat";
 const baseUrl = () => (process.env.ZERION_MARKET_DATA_BASE_URL ?? "https://zerionx1.onrender.com").replace(/\/$/, "");
@@ -92,9 +90,10 @@ async function gatewaySnapshot(resolved: Resolved[]) {
   const map = new Map<string, MarketQuote>();
   for (const row of payload.data ?? []) {
     if (!Number.isFinite(Number(row.price))) continue;
-    const quote = row as unknown as MarketQuote;
+    const timestamp=providerQuoteTime(row.timestamp);
+    if(timestamp===null||!isRecentMarketEvent(timestamp)||row.delayed===true)continue;
+    const quote = {...row,timestamp:new Date(timestamp).toISOString(),source:"provider",delayed:false} as unknown as MarketQuote;
     map.set(String(row.instrumentId ?? "").toUpperCase(), quote);
-    map.set(String(row.symbol ?? "").toUpperCase(), quote);
   }
   return map;
 }
@@ -103,11 +102,8 @@ function upstoxQuote(row: Row, resolved: Resolved): MarketQuote | null {
   const price = Number(row.last_price ?? row.ltp); if (!(price > 0)) return null;
   const ohlc = (row.ohlc && typeof row.ohlc === "object" ? row.ohlc : {}) as Row;
   const previousClose = Number(ohlc.close ?? row.cp ?? price), change = Number(row.net_change ?? price - previousClose);
-  const timestampRaw = Number(row.last_trade_time ?? Date.now());
-  let timestamp = Number.isFinite(timestampRaw) && timestampRaw > 0 ? timestampRaw : Date.now();
-  if (timestamp > 10_000_000_000_000) timestamp = Math.floor(timestamp / 1000);
-  else if (timestamp < 10_000_000_000) timestamp *= 1000;
-  return { instrumentId: resolved.instrumentId, symbol: resolved.symbol, price, change, changePercent: previousClose ? change / previousClose * 100 : 0, open: Number(ohlc.open ?? previousClose), high: Number(ohlc.high ?? Math.max(price, previousClose)), low: Number(ohlc.low ?? Math.min(price, previousClose)), previousClose, volume: Number.isFinite(Number(row.volume)) ? Number(row.volume) : undefined, timestamp: new Date(timestamp).toISOString(), direction: direction(change), source: "provider", delayed: false };
+  const timestamp=providerQuoteTime(row.last_trade_time??row.timestamp);if(timestamp===null)return null;
+  return { instrumentId: resolved.instrumentId, symbol: resolved.symbol, price, change, changePercent: previousClose ? change / previousClose * 100 : 0, open: Number(ohlc.open ?? previousClose), high: Number(ohlc.high ?? Math.max(price, previousClose)), low: Number(ohlc.low ?? Math.min(price, previousClose)), previousClose, volume: Number.isFinite(Number(row.volume)) ? Number(row.volume) : undefined, timestamp: new Date(timestamp).toISOString(), direction: direction(change), source: "provider", delayed: !isRecentMarketEvent(timestamp) };
 }
 
 async function batchUpstox(resolved: Resolved[]) {
@@ -133,11 +129,8 @@ async function batchCoinDcx(resolved: Resolved[]) {
       if (!row) continue;
       const price = Number(row.last_price); if (!(price > 0)) continue;
       const pct = Number(row.change_24_hour ?? 0), previousClose = pct === -100 ? price : price / (1 + pct / 100), change = price - previousClose;
-      const timestampRaw = Number(row.timestamp ?? Date.now());
-      const timestamp = Number.isFinite(timestampRaw) && timestampRaw > 0
-        ? (timestampRaw < 10_000_000_000 ? timestampRaw * 1000 : timestampRaw)
-        : Date.now();
-      map.set(item.instrumentId.toUpperCase(), { instrumentId: item.instrumentId, symbol: item.symbol, price, change, changePercent: pct, open: previousClose, high: Number(row.high ?? price), low: Number(row.low ?? price), previousClose, volume: Number(row.volume ?? 0), timestamp: new Date(timestamp).toISOString(), direction: direction(change), source: "provider", delayed: false });
+      const timestamp=providerQuoteTime(row.timestamp);if(timestamp===null)continue;
+      map.set(item.instrumentId.toUpperCase(), { instrumentId: item.instrumentId, symbol: item.symbol, price, change, changePercent: pct, open: previousClose, high: Number(row.high ?? price), low: Number(row.low ?? price), previousClose, volume: Number(row.volume ?? 0), timestamp: new Date(timestamp).toISOString(), direction: direction(change), source: "provider", delayed: !isRecentMarketEvent(timestamp) });
     }
   } catch {}
   return map;
@@ -155,27 +148,17 @@ async function batchCoinDcxFutures(resolved: Resolved[]) {
       const price = Number(latest.price); if (!(price > 0)) return;
       const previousClose = Number(sorted[1]?.price ?? price), change = price - previousClose;
       const prices = sorted.slice(0, 50).map((trade) => Number(trade.price)).filter((value) => Number.isFinite(value) && value > 0);
-      let timestamp = Number(latest.timestamp ?? Date.now());
-      if (timestamp > 10_000_000_000_000) timestamp = Math.floor(timestamp / 1000);
-      else if (timestamp < 10_000_000_000) timestamp *= 1000;
-      map.set(item.instrumentId.toUpperCase(), { instrumentId: item.instrumentId, symbol: item.symbol, price, change, changePercent: previousClose ? change / previousClose * 100 : 0, open: previousClose, high: prices.length ? Math.max(...prices) : price, low: prices.length ? Math.min(...prices) : price, previousClose, volume: sorted.slice(0, 50).reduce((sum, trade) => sum + Number(trade.quantity ?? 0), 0), timestamp: new Date(timestamp).toISOString(), direction: direction(change), source: "provider", delayed: false });
+      const timestamp=providerQuoteTime(latest.timestamp);if(timestamp===null)return;
+      map.set(item.instrumentId.toUpperCase(), { instrumentId: item.instrumentId, symbol: item.symbol, price, change, changePercent: previousClose ? change / previousClose * 100 : 0, open: previousClose, high: prices.length ? Math.max(...prices) : price, low: prices.length ? Math.min(...prices) : price, previousClose, volume: sorted.slice(0, 50).reduce((sum, trade) => sum + Number(trade.quantity ?? 0), 0), timestamp: new Date(timestamp).toISOString(), direction: direction(change), source: "provider", delayed: !isRecentMarketEvent(timestamp) });
     } catch {}
   }));
   return map;
 }
 
-async function scannerMt5Credentials() {
-  if (mt5Cache && mt5Cache.expires > Date.now()) return mt5Cache.credentials;
-  const row = (await adminSelect("broker_connections", "broker_key=eq.exness-mt5&status=eq.connected&select=metadata&order=updated_at.desc&limit=1").catch(() => []))[0];
-  const metadata = (row?.metadata ?? {}) as Row, sealed = String(metadata.token_envelope ?? ""); if (!sealed) return null;
-  try {
-    const token = openBrokerSecret<Record<string, unknown>>(sealed);
-    const credentials: Mt5UserCredentials = { login: String(token.login ?? ""), password: String(token.password ?? ""), server: String(token.server ?? ""), environment: String(token.environment ?? "demo").toLowerCase() === "real" ? "real" : "demo" };
-    if (!credentials.login || !credentials.password || !credentials.server) return null;
-    mt5Cache = { credentials, expires: Date.now() + 60_000 }; return credentials;
-  } catch {
-    return null;
-  }
+async function scannerMt5Credentials():Promise<Mt5UserCredentials|null>{
+ // Never use another customer's trading account as a platform data feed.
+ const login=process.env.MT5_DATA_LOGIN?.trim()??"",password=process.env.MT5_DATA_PASSWORD??"",server=process.env.MT5_DATA_SERVER?.trim()??"";
+ return login&&password&&server?{login,password,server,environment:"demo"}:null;
 }
 
 async function mt5Quote(resolved: Resolved, credentials: Mt5UserCredentials): Promise<MarketQuote | null> {
@@ -184,8 +167,9 @@ async function mt5Quote(resolved: Resolved, credentials: Mt5UserCredentials): Pr
     const tick = tickPayload as Row, candles = Array.isArray((candlePayload as { candles?: unknown[] }).candles) ? (candlePayload as { candles: Row[] }).candles : [];
     const latest = candles.at(-1) ?? {}, previous = candles.at(-2) ?? latest;
     const bid = Number(tick.bid ?? 0), ask = Number(tick.ask ?? 0), last = Number(tick.last ?? tick.price ?? 0), price = last > 0 ? last : bid > 0 && ask > 0 ? (bid + ask) / 2 : Number(latest.close ?? 0); if (!(price > 0)) return null;
+    const timestamp=providerQuoteTime(tick.time_msc??tick.time);if(timestamp===null)return null;
     const previousClose = Number(previous.close ?? latest.open ?? price), change = price - previousClose;
-    return { instrumentId: resolved.instrumentId, symbol: resolved.symbol, price, change, changePercent: previousClose ? change / previousClose * 100 : 0, open: Number(latest.open ?? previousClose), high: Math.max(Number(latest.high ?? price), price), low: Math.min(Number(latest.low ?? price), price), previousClose, volume: Number(latest.volume ?? 0), timestamp: new Date().toISOString(), direction: direction(change), source: "provider", delayed: false };
+    return { instrumentId: resolved.instrumentId, symbol: resolved.symbol, price, change, changePercent: previousClose ? change / previousClose * 100 : 0, open: Number(latest.open ?? previousClose), high: Math.max(Number(latest.high ?? price), price), low: Math.min(Number(latest.low ?? price), price), previousClose, volume: Number(latest.volume ?? 0), timestamp: new Date(timestamp).toISOString(), direction: direction(change), source: "provider", delayed: !isRecentMarketEvent(timestamp) };
   } catch { return null; }
 }
 
@@ -194,11 +178,11 @@ class LiveQuoteStore implements QuoteStore {
     const resolved = await resolveMany([...new Set(symbols.map((symbol) => symbol.trim()).filter(Boolean))]);
     await warmScannerSubscriptions(resolved);
     const gateway = await gatewaySnapshot(resolved);
-    const missing = resolved.filter((item) => !gateway.has(item.instrumentId.toUpperCase()) && !gateway.has(item.symbol.toUpperCase()));
-    const [upstox, coindcx, coindcxFutures, mt5Credentials] = await Promise.all([batchUpstox(missing), batchCoinDcx(missing), batchCoinDcxFutures(missing), scannerMt5Credentials()]);
+    const missing = resolved.filter((item) => !gateway.has(item.instrumentId.toUpperCase()));
+    const [upstox, coindcx, coindcxFutures, mt5Credentials] = await Promise.all([batchUpstox(missing), batchCoinDcx(missing), batchCoinDcxFutures(missing), missing.some(item=>item.provider==="forex")?getConnectedMt5Credentials().catch(()=>scannerMt5Credentials()):Promise.resolve(null)]);
     const forexRows = mt5Credentials ? await Promise.all(missing.filter((row) => row.provider === "forex").map((row) => mt5Quote(row, mt5Credentials))) : [];
     const forex = new Map(forexRows.filter((row): row is MarketQuote => Boolean(row)).map((row) => [row.instrumentId.toUpperCase(), row]));
-    return resolved.map((item) => gateway.get(item.instrumentId.toUpperCase()) ?? gateway.get(item.symbol.toUpperCase()) ?? upstox.get(item.instrumentId.toUpperCase()) ?? coindcx.get(item.instrumentId.toUpperCase()) ?? coindcxFutures.get(item.instrumentId.toUpperCase()) ?? forex.get(item.instrumentId.toUpperCase()) ?? null).filter((row): row is MarketQuote => Boolean(row));
+    return resolved.map((item) => gateway.get(item.instrumentId.toUpperCase()) ?? upstox.get(item.instrumentId.toUpperCase()) ?? coindcx.get(item.instrumentId.toUpperCase()) ?? coindcxFutures.get(item.instrumentId.toUpperCase()) ?? forex.get(item.instrumentId.toUpperCase()) ?? null).filter((row): row is MarketQuote => Boolean(row));
   }
   async get(instrumentId: string) { return (await this.list([instrumentId]))[0] ?? null; }
 }

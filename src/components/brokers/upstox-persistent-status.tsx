@@ -26,7 +26,7 @@ export function UpstoxPersistentStatus() {
     }
     const details = body.error?.details;
     setState(details ?? { state: "degraded", persisted: true });
-    setMessage(body.error?.message ?? "Upstox health check failed");
+    setMessage("Unable to verify your connection. Try reconnecting.");
   }, []);
 
   useEffect(() => { void load(); }, [load]);
@@ -42,22 +42,21 @@ export function UpstoxPersistentStatus() {
       <div className="panel-header">
         <div>
           <p className="eyebrow">UPSTOX CONNECTION</p>
-          <h2>{state.state === "connected" ? "Connected" : state.state}</h2>
+          <h2>{state.state === "connected" ? "Connected" : state.state==="auth-required" ? "Reconnect required" : "Not connected"}</h2>
         </div>
         <button className="zx-secondary-action" onClick={() => void load()}>
-          <RefreshCw className="mr-2 h-4 w-4" /> Refresh health
+          <RefreshCw className="mr-2 h-4 w-4" /> Refresh connection
         </button>
       </div>
       <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <div className="luxury-stat"><span>Account</span><strong>{name}</strong></div>
-        <div className="luxury-stat"><span>Token health</span><strong>{state.tokenHealth ?? "unknown"}</strong></div>
-        <div className="luxury-stat"><span>Feed health</span><strong>{state.feedHealth ?? "unknown"}</strong></div>
+        <div className="luxury-stat"><span>Authorization</span><strong>{state.tokenHealth==="valid"?"Active":state.tokenHealth==="auth-required"?"Reconnect":"Unavailable"}</strong></div>
+        <div className="luxury-stat"><span>Market updates</span><strong>{state.feedHealth==="available"?"Available":"Unavailable"}</strong></div>
         <div className="luxury-stat"><span>Last sync</span><strong>{state.lastSync ? new Date(state.lastSync).toLocaleString() : "—"}</strong></div>
       </div>
       {state.state === "auth-required" ? (
         <p className="mt-4 text-sm">
-          Stored connection exists, but Upstox authorization must be renewed.
-          Use Reconnect/Link existing account below.
+          Please reconnect your Upstox account to enable trading.
         </p>
       ) : null}
       {message ? <div className="zx-error-banner mt-4">{message}</div> : null}
