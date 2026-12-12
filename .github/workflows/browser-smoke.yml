@@ -1,0 +1,46 @@
+name: Browser smoke
+on:
+  pull_request:
+  push:
+    branches: [zerion/terminal-redesign-v2]
+permissions:
+  contents: read
+jobs:
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - name: Install isolated browser test tools
+        run: |
+          npm install --prefix "$RUNNER_TEMP/zerion-browser" --ignore-scripts --no-audit playwright@1.56.1
+          "$RUNNER_TEMP/zerion-browser/node_modules/.bin/playwright" install --with-deps chromium
+      - name: Create CI-only chart fixture (never deployed)
+        run: |
+          mkdir -p src/app/ci-chart-preview
+          cat > src/app/ci-chart-preview/page.tsx <<'EOF'
+          import { ZerionProChart } from "@/components/charts/zerion-pro-chart";
+          export default function Page(){
+            const candles=Array.from({length:140},(_,i)=>{const open=100+i*.1+Math.sin(i)*2;return {time:new Date(Date.UTC(2025,0,1,0,i*5)).toISOString(),open,high:open+1,low:open-1,close:open+Math.sin(i/2)*.8,volume:100+i};});
+            return <main className="dashboard-page"><h1>CI chart fixture — simulated data</h1><ZerionProChart candles={candles} symbol="TEST" timeframe="5m" height={640}/></main>;
+          }
+          EOF
+      - run: npm run build
+      - name: Launch isolated build and exercise the real browser
+        env:
+          PLAYWRIGHT_MODULE: ${{ runner.temp }}/zerion-browser/node_modules/playwright
+        run: |
+          npm run start -- --hostname 127.0.0.1 --port 3100 > "$RUNNER_TEMP/zerion-browser-server.log" 2>&1 &
+          pid=$!
+          trap 'kill "$pid" || true' EXIT
+          for i in $(seq 1 60); do if curl -fsS http://127.0.0.1:3100/ >/dev/null; then break; fi; sleep 1; done
+          node scripts/browser-smoke.cjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: terminal-browser-screenshots
+          path: browser-smoke-output/
