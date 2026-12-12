@@ -1,4 +1,3 @@
-import { getConnectedBrokerConnection } from "@/lib/brokers/connection-store";
 import { upstoxClient, upstoxMarketCredentialStatus } from "@/lib/brokers/upstox-client";
 import { sanitizedUpstoxError } from "@/lib/brokers/upstox-errors";
 import { ok } from "@/lib/security/api-response";
@@ -21,14 +20,6 @@ async function probe(fn: () => Promise<unknown>): Promise<Check> {
 export async function GET() {
   if (healthCache && Date.now() - healthCache.at < HEALTH_CACHE_MS) return ok(healthCache.value);
   const credential = upstoxMarketCredentialStatus();
-  let tradingOAuth: Check = { status: "disconnected", lastSuccessAt: null };
-  try {
-    await getConnectedBrokerConnection("upstox");
-    tradingOAuth = await probe(() => upstoxClient.profile());
-  } catch (error) {
-    tradingOAuth = { status: "disconnected", lastSuccessAt: null, error: sanitizedUpstoxError(error) };
-  }
-
   const [search, quote, candles, optionContracts] = await Promise.all([
     probe(() => upstoxClient.instrumentSearch("NIFTY 50", "page_number=1&records=1&exchanges=NSE&segments=INDEX")),
     probe(() => upstoxClient.fullQuote(NIFTY)),
@@ -67,7 +58,7 @@ export async function GET() {
       status: process.env.UPSTOX_CLIENT_ID && process.env.UPSTOX_CLIENT_SECRET ? "healthy" : "missing",
       configured: Boolean(process.env.UPSTOX_CLIENT_ID && process.env.UPSTOX_CLIENT_SECRET),
     },
-    tradingOAuth,
+    tradingOAuth: { status: "unknown", lastSuccessAt: null },
     analyticsToken: {
       status: credential.analyticsConfigured ? "healthy" : "missing",
       configured: credential.analyticsConfigured,
@@ -81,6 +72,7 @@ export async function GET() {
     optionContracts,
     optionChain,
   };
-  healthCache = { at: Date.now(), value };
-  return ok(value);
+  const publicValue = Object.fromEntries(Object.entries(value).map(([key,check])=>[key,{status:check.status,...("lastSuccessAt" in check?{lastSuccessAt:check.lastSuccessAt}:{}),...("configured" in check?{configured:check.configured}:{})}]));
+  healthCache = { at: Date.now(), value:publicValue };
+  return ok(publicValue);
 }

@@ -129,7 +129,7 @@ export async function loadMarketCandles(
   const id = decodeURIComponent(instrumentId);
   const forex = id.toLowerCase().startsWith("forex:");
   // Broker-account prices must not leak across tenants via a shared cache.
-  const cached = forex ? [] : await readCachedCandles(id, timeframe, limit);
+  const cached = forex ? [] : normalizeProviderCandles(await readCachedCandles(id, timeframe, limit));
   if (
     cached.length >= 60 &&
     cacheFresh(cached, Math.min(timeframeMs(timeframe) * 0.8, 180_000))
@@ -237,17 +237,18 @@ export async function loadMarketCandles(
             intradayError = error;
           }
         }
-        if (!source.length) {
+        if (source.length < limit) {
           try {
             const payload = (await upstoxClient.historicalV3(
               key, tf.unit, tf.interval, indiaDate(), indiaDate(-lookback(timeframe)),
             )) as { data?: { candles?: unknown[][] } };
-            source = payload.data?.candles ?? [];
+            source = [...(payload.data?.candles ?? []), ...source];
           } catch (historicalError) {
-            if (intradayError) {
+            if (source.length) { /* Keep real intraday rows if the history request fails. */ }
+            else if (intradayError) {
               throw new Error(`Upstox intraday and historical candle requests failed: ${intradayError instanceof Error ? intradayError.message : "intraday failed"}; ${historicalError instanceof Error ? historicalError.message : "historical failed"}`);
             }
-            throw historicalError;
+            else throw historicalError;
           }
         }
         fresh = normalizeUpstoxCandles(source, limit);
