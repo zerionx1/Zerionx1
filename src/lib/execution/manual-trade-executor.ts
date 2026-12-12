@@ -1,3 +1,4 @@
+import { executableQuote } from "@/lib/market-data/executable-quote";
 import "server-only";
 import { paperEntryGuard } from "@/lib/risk/paper-entry-guard";
 import { getRiskControls } from "@/lib/risk/trading-risk-controls";
@@ -48,8 +49,8 @@ function paperMarket(market: MarketKind): MarketKind {
 
 async function executePaper(plan: ManualTradePlan) {
   const account = await paperStore.getAccount();
-  const quote = (await quoteStore.get(plan.instrumentId).catch(() => null)) ?? (await quoteStore.get(plan.symbol).catch(() => null));
-  if (!quote) throw new Error(`No fresh provider quote for ${plan.symbol}`);
+  const quote=await quoteStore.get(plan.instrumentId).catch(()=>null);
+  if (!executableQuote(quote,plan.instrumentId)) throw new Error(`No fresh provider quote for ${plan.symbol}`);
   const [controls,positions,orders]=await Promise.all([getRiskControls("paper"),paperStore.listPositions(),paperStore.listOrders()]);
   const blocked=paperEntryGuard({account,positions,orders,quote,controls,side:plan.side,quantity:plan.quantity,stopLoss:plan.stopLoss??undefined,target:plan.takeProfit??undefined});if(blocked)throw new EntryBlockedError(blocked);
   const now = new Date().toISOString();
@@ -57,7 +58,7 @@ async function executePaper(plan: ManualTradePlan) {
     id: crypto.randomUUID(),
     accountId: account.id,
     instrumentId: plan.instrumentId,
-    symbol: plan.symbol,
+    symbol: quote.symbol,
     market: paperMarket(plan.market),
     side: plan.side,
     type: "market",
@@ -74,9 +75,8 @@ async function executePaper(plan: ManualTradePlan) {
   if (!result.accepted && result.reason === "risk_confirmation_required" && result.guard) {
     throw new ManualRiskConfirmationRequiredError({ ...result.guard, quantity: plan.quantity, symbol: plan.symbol });
   }
-  await paperStore.addOrder(result.order);
-  if (!result.accepted || !result.order.averageFillPrice) throw new Error(result.order.rejectionReason ?? result.reason ?? "Paper order rejected");
-  await paperStore.applyFill(result.order, result.order.averageFillPrice, result.fees);
+  if (!result.accepted || !result.order.averageFillPrice) {await paperStore.addOrder(result.order);throw new Error(result.order.rejectionReason ?? result.reason ?? "Paper order rejected");}
+  await paperStore.applyFill(result.order, result.order.averageFillPrice, result.fees,account);
   return { broker: "paper", executed: true, order: result.order, quantity: plan.quantity, stopLoss: plan.stopLoss ?? null, takeProfit: plan.takeProfit ?? null };
 }
 

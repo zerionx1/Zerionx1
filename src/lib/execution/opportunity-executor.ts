@@ -1,3 +1,4 @@
+import { executableQuote } from "@/lib/market-data/executable-quote";
 import "server-only";
 import { paperEntryGuard } from "@/lib/risk/paper-entry-guard";
 import { EntryBlockedError,assertNewEntryAllowed } from "@/lib/risk/entry-safety";
@@ -77,12 +78,10 @@ function baseSymbol(symbol: string) {
 async function executePaper(plan: ApprovedTradePlan) {
   const account = await paperStore.getAccount();
   const controls = await getRiskControls("paper");
-  const quote =
-    (await quoteStore.get(plan.instrumentId || plan.symbol).catch(() => null)) ??
-    (await quoteStore.get(plan.symbol).catch(() => null));
-  if (!quote) throw new Error(`No fresh provider quote for ${plan.symbol}`);
+  const quote=await quoteStore.get(plan.instrumentId||plan.symbol).catch(()=>null);
+  if (!executableQuote(quote,plan.instrumentId||undefined)) throw new Error(`No fresh provider quote for ${plan.symbol}`);
 
-  const perUnitRisk = Math.abs(plan.entry - plan.stopLoss);
+  const perUnitRisk = Math.abs(quote.price - plan.stopLoss);
   if (!(perUnitRisk > 0)) throw new Error("Invalid trade risk distance");
   const budget = riskBudget(account.equity, controls);
   const automaticQuantity = Math.max(0.000001, budget / perUnitRisk);
@@ -96,7 +95,8 @@ async function executePaper(plan: ApprovedTradePlan) {
   const order: PaperOrder = {
     id: crypto.randomUUID(),
     accountId: account.id,
-    symbol: plan.symbol,
+    symbol: quote.symbol,
+    instrumentId:quote.instrumentId,
     market: paperMarket(plan.market),
     side: plan.side,
     type: "market",
@@ -128,11 +128,11 @@ async function executePaper(plan: ApprovedTradePlan) {
     });
   }
 
-  await paperStore.addOrder(result.order);
   if (!result.accepted || !result.order.averageFillPrice) {
+    await paperStore.addOrder(result.order);
     throw new Error(result.order.rejectionReason ?? result.reason ?? "Paper order rejected");
   }
-  await paperStore.applyFill(result.order, result.order.averageFillPrice, result.fees);
+  await paperStore.applyFill(result.order, result.order.averageFillPrice, result.fees,account);
 
   return {
     broker: "paper",

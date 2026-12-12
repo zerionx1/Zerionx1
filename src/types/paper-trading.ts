@@ -20,5 +20,5 @@ export interface PaperAccount {
   id: string; userId: string; name: string; currency: string;
   startingBalance: number; cashBalance: number; equity: number;
   buyingPower: number; dailyPnl: number; totalPnl: number;
-  createdAt: string; resetAt?: string;
+  createdAt: string; updatedAt?: string; resetAt?: string;
 }
