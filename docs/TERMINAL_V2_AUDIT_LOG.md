@@ -19,3 +19,5 @@ Scope: draft PR #3; production main unchanged. Repository inventory includes 2,1
 ## December 13 continuation — paper reset and positions
 - Reviewed account reset, paper store, order API and paper workspace. Added service-only atomic reset/capital change with account lock and expected revision; isolated database tests cover stale and wrong-owner requests and open-position capital changes. Pending CI verification for this commit.
 - Paper positions now subscribe by persisted instrument ID instead of search/symbol fallback, ignore delayed/stale/mismatched ticks, reduce polling frequency, and report unconfirmed requests. Non-market order options removed from the main paper workspace until supported. Atomic mark updates, daily rollover, HTTP retry idempotency, and actual provider tests remain open.
+
+- Atomic reset regression passed on commit ccaa0b6c (GitHub Actions run 49053512335). Next commit adds atomic position marking/equity RPC, requiring recent event timestamps, exact instrument IDs and matching persisted position revisions. Pending verification. Daily P&L rollover and cross-request idempotency remain open.

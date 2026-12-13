@@ -1,10 +1,10 @@
 import "server-only";
 import { adminRest } from "@/lib/supabase/admin-rest";
 import type { PaperAccount, PaperOrder, PaperPosition } from "@/types/paper-trading";
-import { currentUser, insert, select, update } from "@/lib/supabase/rest";
+import { currentUser, insert, select } from "@/lib/supabase/rest";
 type Row=Record<string,unknown>;const n=(v:unknown)=>Number(v??0);
 function accountFrom(r:Row):PaperAccount{return{id:String(r.id),userId:String(r.owner_id),name:String(r.name),currency:String(r.currency),startingBalance:n(r.starting_balance),cashBalance:n(r.cash_balance),equity:n(r.equity),buyingPower:n(r.buying_power),dailyPnl:n(r.daily_pnl),totalPnl:n(r.total_pnl),createdAt:String(r.created_at),updatedAt:String(r.updated_at),resetAt:r.reset_at?String(r.reset_at):undefined}}
-function positionFrom(r:Row):PaperPosition{return{id:String(r.id),accountId:String(r.account_id),instrumentId:r.instrument_id?String(r.instrument_id):undefined,symbol:String(r.symbol),market:r.market as PaperPosition["market"],quantity:n(r.quantity),averagePrice:n(r.average_price),markPrice:n(r.mark_price),unrealizedPnl:n(r.unrealized_pnl),realizedPnl:n(r.realized_pnl),openedAt:String(r.opened_at),stopLoss:r.stop_loss==null?undefined:n(r.stop_loss),targetPrice:r.target_price==null?undefined:n(r.target_price)}}
+function positionFrom(r:Row):PaperPosition{return{id:String(r.id),accountId:String(r.account_id),instrumentId:r.instrument_id?String(r.instrument_id):undefined,symbol:String(r.symbol),market:r.market as PaperPosition["market"],quantity:n(r.quantity),averagePrice:n(r.average_price),markPrice:n(r.mark_price),unrealizedPnl:n(r.unrealized_pnl),realizedPnl:n(r.realized_pnl),openedAt:String(r.opened_at),updatedAt:String(r.updated_at),stopLoss:r.stop_loss==null?undefined:n(r.stop_loss),targetPrice:r.target_price==null?undefined:n(r.target_price)}}
 export const paperStore={
  async getAccount(){const user=await currentUser();let rows=await select("paper_accounts",`owner_id=eq.${user.id}&limit=1`);if(!rows[0])rows=await insert<Row>("paper_accounts",{owner_id:user.id});return accountFrom(rows[0]!)},
  async setStartingBalance(amount:number){return this.changeCapital(amount,false)},
@@ -19,8 +19,14 @@ export const paperStore={
  async listPositions(){const user=await currentUser();const rows=await select("paper_positions",`owner_id=eq.${user.id}&order=opened_at.desc`);return rows.map(positionFrom)},
  async getPosition(id:string){const user=await currentUser();const row=(await select("paper_positions",`owner_id=eq.${user.id}&id=eq.${encodeURIComponent(id)}&limit=1`))[0];return row?positionFrom(row):undefined},
  async addOrder(order:PaperOrder){if(order.status==="filled")throw new Error("Filled orders require atomic ledger recording");const user=await currentUser();await insert("paper_orders",{id:order.id,owner_id:user.id,account_id:order.accountId,client_order_id:order.clientOrderId,status:order.status,order_data:order,created_at:order.createdAt,updated_at:order.updatedAt});return order},
- async syncEquity(){const user=await currentUser();const account=await this.getAccount();const positions=await this.listPositions();const marketValue=positions.reduce((sum,p)=>sum+p.quantity*p.markPrice,0),unrealized=positions.reduce((sum,p)=>sum+p.unrealizedPnl,0),equity=account.cashBalance+marketValue;if(account.updatedAt&&(equity!==account.equity||Math.max(0,account.cashBalance)!==account.buyingPower))await update("paper_accounts",`owner_id=eq.${user.id}&id=eq.${account.id}&updated_at=eq.${encodeURIComponent(account.updatedAt)}`,{equity,buying_power:Math.max(0,account.cashBalance),updated_at:new Date().toISOString()});return{equity,unrealized}},
- async markPositions(marked:PaperPosition[]){const user=await currentUser();for(const p of marked)await update("paper_positions",`owner_id=eq.${user.id}&id=eq.${encodeURIComponent(p.id)}&quantity=eq.${p.quantity}&average_price=eq.${p.averagePrice}`,{mark_price:p.markPrice,unrealized_pnl:p.unrealizedPnl,updated_at:new Date().toISOString()}).catch(()=>{});return this.syncEquity()},
+ async syncEquity(){return this.markPositions([])},
+ async markPositions(marked:{id:string;instrumentId:string;price:number;observedAt:string;expectedUpdatedAt:string}[]){
+  const user=await currentUser(),account=await this.getAccount();
+  if(account.userId!==user.id)throw new Error("Paper account unavailable");
+  const rows=await adminRest<{equity:number;unrealized:number}[]>("rpc/mark_paper_ledger",{method:"POST",body:JSON.stringify({p_owner_id:user.id,p_account_id:account.id,p_marks:marked})});
+  if(!rows[0])throw new Error("Unable to verify equity");
+  return {equity:n(rows[0].equity),unrealized:n(rows[0].unrealized)};
+ },
  async applyFill(order:PaperOrder,fillPrice:number,fees=0,expectedAccount?:PaperAccount){
   const user=await currentUser();
   if(!expectedAccount?.updatedAt||expectedAccount.id!==order.accountId||expectedAccount.userId!==user.id||order.averageFillPrice!==fillPrice)throw new Error("Paper account state could not be verified");

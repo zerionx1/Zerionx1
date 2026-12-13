@@ -13,7 +13,7 @@ export interface PaperOrder {
 export interface PaperPosition {
   id: string; accountId: string; instrumentId?: string; symbol: string; market: MarketKind;
   quantity: number; averagePrice: number; markPrice: number;
-  unrealizedPnl: number; realizedPnl: number; openedAt: string;
+  unrealizedPnl: number; realizedPnl: number; openedAt: string; updatedAt?: string;
   stopLoss?: number; targetPrice?: number;
 }
 export interface PaperAccount {

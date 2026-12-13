@@ -3,15 +3,15 @@ import { protectiveExit } from "@/lib/paper/protective-exit";
 import { paperStore } from "@/lib/paper/paper-store";
 import { quoteStore } from "@/lib/market/quote-store";
 import { emitUserNotification } from "@/lib/notifications/notification-events";
-import { ok } from "@/lib/security/api-response";
+import { fail,ok } from "@/lib/security/api-response";
 
 export async function GET() {
   const positions = await paperStore.listPositions();
-  const marked = [];
+  const marks:{id:string;instrumentId:string;price:number;observedAt:string;expectedUpdatedAt:string}[]=[];
   for (const position of positions) {
-    if (!position.quantity) { marked.push(position); continue; }
+    if (!position.quantity || !position.instrumentId || !position.updatedAt) continue;
     const quote = await quoteStore.get(position.instrumentId??position.symbol).catch(()=>null);
-    if (!executableQuote(quote,position.instrumentId)) { marked.push(position); continue; }
+    if (!executableQuote(quote,position.instrumentId)) continue;
     const markPrice=quote.price;
     const protection=protectiveExit(position,quote);
     if(protection){
@@ -26,11 +26,11 @@ export async function GET() {
           actionUrl: "/dashboard/positions",
           data: { positionId: position.id, symbol: position.symbol, exitPrice, realizedPnl: closed.realizedDelta, reason: stopHit ? "stop-loss" : "target" },
         }).catch(() => {});
-        marked.push(closed); continue;
-      } catch {}
+        continue;
+      } catch { continue; }
     }
-    marked.push({ ...position, markPrice, unrealizedPnl: (markPrice - position.averagePrice) * position.quantity });
+    marks.push({id:position.id,instrumentId:position.instrumentId,price:markPrice,observedAt:quote.timestamp,expectedUpdatedAt:position.updatedAt});
   }
-  await paperStore.markPositions(marked.filter((p) => p.quantity !== 0)).catch(() => {});
-  return ok(marked);
+  try{await paperStore.markPositions(marks);return ok(await paperStore.listPositions());}
+  catch{return fail("POSITIONS_UNAVAILABLE","Unable to refresh positions. Try again.",503);}
 }
