@@ -1,7 +1,7 @@
 "use client";
 
 import { Pause, Play, RefreshCw, Trash2 } from "lucide-react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 
 type Deployment = {
   id: string;
@@ -22,15 +22,12 @@ export function ActiveStrategyRuntime({ symbol }: { symbol?: string }) {
   const [rows, setRows] = useState<Deployment[]>([]);
   const [busy, setBusy] = useState<string | null>(null);
   const [message, setMessage] = useState("");
-  const currentRows=useRef<Deployment[]>([]);
-  const evaluating=useRef(false);
 
   const load = useCallback(async () => {
     const response = await fetch("/api/algo/deployments", { cache: "no-store" });
     const body = await response.json();
     const deployments = (body.data?.deployments ?? []) as Deployment[];
     if(!response.ok)throw new Error("Unable to load strategies");
-    currentRows.current=deployments;
     setRows(
       symbol
         ? deployments.filter(
@@ -42,30 +39,12 @@ export function ActiveStrategyRuntime({ symbol }: { symbol?: string }) {
     );
   }, [symbol]);
 
-  const evaluate = useCallback(async (deployment: Deployment) => {
-    if (deployment.status !== "active") return;
-    await fetch(`/api/algo/deployments/${deployment.id}/evaluate`, {
-      method: "POST",
-      cache: "no-store",
-    }).catch(() => {});
-  }, []);
-
   useEffect(() => {
-    void load().catch(()=>setMessage("Unable to load strategies. Try again."));
-  }, [load]);
-
-  useEffect(() => {
-    const run = async () => {
-      if(evaluating.current||document.hidden)return;
-      evaluating.current=true;
-      try{await Promise.all(currentRows.current.filter(row=>row.status==="active").map(evaluate));await load();}
-      catch{setMessage("Unable to refresh strategies. Try again.");}
-      finally{evaluating.current=false;}
-    };
-    void run();
-    const timer = window.setInterval(() => void run(), 30_000);
-    return () => window.clearInterval(timer);
-  }, [evaluate, load]);
+    const run=()=>{if(!document.hidden)void load().catch(()=>setMessage("Unable to refresh strategies. Try again."));};
+    run();
+    const timer=window.setInterval(run,30000);
+    return ()=>window.clearInterval(timer);
+  },[load]);
 
   async function setStatus(
     deployment: Deployment,
@@ -119,7 +98,7 @@ export function ActiveStrategyRuntime({ symbol }: { symbol?: string }) {
   return (
     <section className="rounded-2xl border border-[#E6D8C3] bg-[#F7F4ED] p-4">
       <div className="mb-3 flex items-center justify-between">
-        <strong className="text-sm">Installed strategies</strong>
+        <strong className="text-sm">Installed strategies · signal preview only</strong>
         <button className="zx-secondary-action" onClick={() => void load()}>
           <RefreshCw className="mr-1 h-3.5 w-3.5" /> Refresh
         </button>
@@ -144,7 +123,7 @@ export function ActiveStrategyRuntime({ symbol }: { symbol?: string }) {
             <div className="mt-3 grid gap-2 text-xs sm:grid-cols-4">
               <span>Last evaluation: {deployment.last_evaluation_at ? new Date(deployment.last_evaluation_at).toLocaleString() : "Never"}</span>
               <span>Signal: {deployment.last_signal ?? "—"}</span>
-              <span>Action: {deployment.last_action ?? "—"}</span>
+              <span>Action: {deployment.last_action==="signal-preview-only"?"Preview only — no order":deployment.last_action ?? "—"}</span>
               <span className={deployment.runtime_error ? "negative" : ""}>
                 {deployment.runtime_error ?? "No reported error"}
               </span>

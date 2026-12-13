@@ -132,6 +132,7 @@ export async function getCoinDcxCandles(
   pair: string,
   interval: string,
   limit = 500,
+  signal?: AbortSignal,
 ) {
   const query = new URLSearchParams({
     pair,
@@ -140,6 +141,7 @@ export async function getCoinDcxCandles(
   });
   const response = await fetch(`${PUBLIC}/market_data/candles?${query}`, {
     cache: "no-store",
+    signal,
   });
   return (await jsonOrThrow(response)) as Array<{
     open: number;

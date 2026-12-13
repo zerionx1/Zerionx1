@@ -2,6 +2,8 @@ const DEFAULT_SCAN_INTERVAL_MS = 30_000;
 const MIN_SCAN_INTERVAL_MS = 30_000;
 const DEFAULT_SETTLEMENT_INTERVAL_MS = 5_000;
 const MIN_SETTLEMENT_INTERVAL_MS = 2_000;
+let strategyTimer: ReturnType<typeof setInterval> | null = null;
+let strategyRunning=false;
 let scanTimer: ReturnType<typeof setInterval> | null = null;
 let settlementTimer: ReturnType<typeof setInterval> | null = null;
 let scanRunning = false;
@@ -47,7 +49,16 @@ async function settlementTick() {
   }
 }
 
+async function strategyTick(){
+ if(strategyRunning)return;
+ strategyRunning=true;
+ try{await callInternal("/api/automation/strategy-signals",55000);}finally{strategyRunning=false;}
+}
 export function startBackgroundAiLoop() {
+ if(!strategyTimer){
+  void strategyTick();
+  strategyTimer=setInterval(()=>void strategyTick(),60000);
+ }
   if (!scanTimer) {
     const scanInterval = bounded(
       process.env.ZERION_SCAN_INTERVAL_MS ?? process.env.ZERION_AI_SCAN_INTERVAL_MS,
@@ -71,6 +82,8 @@ export function startBackgroundAiLoop() {
 }
 
 export function stopBackgroundAiLoop() {
+  if (strategyTimer) clearInterval(strategyTimer);
+  strategyTimer=null;
   if (scanTimer) clearInterval(scanTimer);
   if (settlementTimer) clearInterval(settlementTimer);
   scanTimer = null;
