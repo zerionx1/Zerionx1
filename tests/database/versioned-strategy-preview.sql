@@ -20,3 +20,15 @@ begin
  if not exists(select 1 from public.strategy_signal_jobs where deployment_id=did and last_strategy_checksum=repeat('b',64)) then raise exception 'Missing checksum';end if;
  if exists(select 1 from public.paper_orders where owner_id=u) then raise exception 'Preview placed an order';end if;
 end $$;
+
+-- Changing execution-relevant settings directly must invalidate a leased result.
+do $$
+declare u uuid:=gen_random_uuid();sid uuid;did uuid;rev timestamptz;t uuid;bar timestamptz:=clock_timestamp()-interval '1 minute';snap jsonb:='{}';
+begin
+ insert into auth.users(id) values(u);
+ insert into public.strategies(owner_id,name,status,definition) values(u,'Edit','paper-ready',snap) returning id,updated_at into sid,rev;
+ insert into public.algo_deployments(owner_id,name,strategy_id,mode,market,symbol,capital,status) values(u,'Edit',sid,'paper','crypto','BTC/USDT',1000,'active') returning id into did;
+ select token into t from public.claim_strategy_signal(u,did);
+ update public.algo_deployments set capital=2000 where id=did;
+ if public.finish_versioned_strategy_signal(did,u,t,rev,1,snap,repeat('a',64),bar,'long',100,'evaluated') then raise exception 'Edited deployment accepted old result';end if;
+end $$;
