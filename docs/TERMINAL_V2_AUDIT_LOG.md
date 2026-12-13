@@ -15,3 +15,7 @@ Scope: draft PR #3; production main unchanged. Repository inventory includes 2,1
 - Browser-based strategy evaluation is not a 24/7 execution worker; live entry remains disabled. Professional chart and whole-app UI parity, complete audit of remaining modules and real-money certification are pending.
 
 - MT5 gateway and worker: corrected the historical request minimum, rejected wrong-account sessions and undersized risk volume, prevented mutation replay on worker timeout and scoped in-process order references/trailing state by account. Python tests exercise retry behavior without a real MT5 terminal. Durable gateway idempotency and actual bridge connectivity still need staging validation.
+
+## December 13 continuation — paper reset and positions
+- Reviewed account reset, paper store, order API and paper workspace. Added service-only atomic reset/capital change with account lock and expected revision; isolated database tests cover stale and wrong-owner requests and open-position capital changes. Pending CI verification for this commit.
+- Paper positions now subscribe by persisted instrument ID instead of search/symbol fallback, ignore delayed/stale/mismatched ticks, reduce polling frequency, and report unconfirmed requests. Non-market order options removed from the main paper workspace until supported. Atomic mark updates, daily rollover, HTTP retry idempotency, and actual provider tests remain open.

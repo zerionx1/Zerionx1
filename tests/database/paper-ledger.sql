@@ -37,3 +37,34 @@ begin
  if has_function_privilege('authenticated','public.record_paper_fill(uuid,jsonb,numeric,timestamptz)','EXECUTE') then raise exception 'Public fill privilege';end if;
  if has_function_privilege('anon','public.settle_paper_position(uuid,numeric,text)','EXECUTE') then raise exception 'Public exit privilege';end if;
 end $$;
+
+-- Verify reset privileges, account locking preconditions and owner isolation.
+do $$
+declare owner_a uuid:=gen_random_uuid();owner_b uuid:=gen_random_uuid();a public.paper_accounts%rowtype;
+ other_account public.paper_accounts%rowtype;order_a jsonb;stamp timestamptz;
+begin
+ insert into auth.users(id) values(owner_a),(owner_b);
+ select * into a from public.paper_accounts where owner_id=owner_a;
+ select * into other_account from public.paper_accounts where owner_id=owner_b;
+ order_a:=jsonb_build_object('id',gen_random_uuid(),'accountId',a.id,'clientOrderId','reset-fill-1','symbol','TEST','market','indian-equity','instrumentId','upstox:NSE_EQ|TEST','side','buy','status','filled','type','market','filledQuantity',10,'averageFillPrice',100,'stopLoss',95,'targetPrice',110);
+ perform public.record_paper_fill(owner_a,order_a,1,a.updated_at);
+ select updated_at into stamp from public.paper_accounts where id=a.id;
+ begin
+  perform public.reset_paper_ledger(owner_a,a.id,25000,false,stamp);
+  raise exception 'open position capital change accepted';
+ exception when others then if sqlerrm='open position capital change accepted' then raise;end if;end;
+ begin
+  perform public.reset_paper_ledger(owner_b,a.id,25000,true,stamp);
+  raise exception 'cross-owner reset accepted';
+ exception when others then if sqlerrm='cross-owner reset accepted' then raise;end if;end;
+ begin
+  perform public.reset_paper_ledger(owner_a,a.id,25000,true,a.updated_at);
+  raise exception 'stale reset accepted';
+ exception when others then if sqlerrm='stale reset accepted' then raise;end if;end;
+ if (select count(*) from public.paper_orders where account_id=a.id)<>1 then raise exception 'failed reset modified ledger';end if;
+ perform public.reset_paper_ledger(owner_a,a.id,25000,true,stamp);
+ if exists(select 1 from public.paper_orders where account_id=a.id) or exists(select 1 from public.paper_positions where account_id=a.id) then raise exception 'reset left ledger rows';end if;
+ if not exists(select 1 from public.paper_accounts where id=a.id and cash_balance=25000 and equity=25000 and daily_pnl=0) then raise exception 'reset capital wrong';end if;
+ if not exists(select 1 from public.paper_accounts where id=other_account.id and cash_balance=other_account.cash_balance) then raise exception 'other account modified';end if;
+ if has_function_privilege('authenticated','public.reset_paper_ledger(uuid,uuid,numeric,boolean,timestamptz)','EXECUTE') then raise exception 'Public reset privilege';end if;
+end $$;

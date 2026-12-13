@@ -2,19 +2,19 @@ import { fail, ok } from "@/lib/security/api-response";
 import { paperStore } from "@/lib/paper/paper-store";
 
 export async function GET() {
-  return ok(await paperStore.getAccount());
+  try { return ok(await paperStore.getAccount()); } catch { return fail("ACCOUNT_UNAVAILABLE","Unable to load your paper account. Try again.",503); }
 }
 
 export async function PATCH(request: Request) {
   const body = (await request.json().catch(() => null)) as { startingBalance?: unknown } | null;
   const amount = Number(body?.startingBalance);
   if (!Number.isFinite(amount) || amount < 1000 || amount > 100_000_000) {
-    return fail("VALIDATION_ERROR", "startingBalance must be between 1,000 and 100,000,000", 400);
+    return fail("VALIDATION_ERROR", "Enter paper capital between 1,000 and 100,000,000.", 400);
   }
   try {
     return ok(await paperStore.setStartingBalance(amount));
-  } catch (error) {
-    return fail("PAPER_ACCOUNT_UPDATE_FAILED", error instanceof Error ? error.message : "Update failed", 409);
+  } catch {
+    return fail("PAPER_ACCOUNT_UPDATE_FAILED", "Unable to change capital. Close open positions and refresh your account before trying again.", 409);
   }
 }
 
@@ -25,5 +25,5 @@ export async function DELETE(request: Request) {
   if (amount !== undefined && (!Number.isFinite(amount) || amount < 1000 || amount > 100_000_000)) {
     return fail("VALIDATION_ERROR", "Invalid reset capital", 400);
   }
-  return ok(await paperStore.resetAccount(amount));
+  try { return ok(await paperStore.resetAccount(amount)); } catch { return fail("PAPER_RESET_UNCONFIRMED","Unable to confirm the reset. Refresh your account before trying again.",409); }
 }

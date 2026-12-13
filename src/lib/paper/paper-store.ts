@@ -1,14 +1,20 @@
 import "server-only";
 import { adminRest } from "@/lib/supabase/admin-rest";
 import type { PaperAccount, PaperOrder, PaperPosition } from "@/types/paper-trading";
-import { currentUser, insert, remove, select, update } from "@/lib/supabase/rest";
+import { currentUser, insert, select, update } from "@/lib/supabase/rest";
 type Row=Record<string,unknown>;const n=(v:unknown)=>Number(v??0);
 function accountFrom(r:Row):PaperAccount{return{id:String(r.id),userId:String(r.owner_id),name:String(r.name),currency:String(r.currency),startingBalance:n(r.starting_balance),cashBalance:n(r.cash_balance),equity:n(r.equity),buyingPower:n(r.buying_power),dailyPnl:n(r.daily_pnl),totalPnl:n(r.total_pnl),createdAt:String(r.created_at),updatedAt:String(r.updated_at),resetAt:r.reset_at?String(r.reset_at):undefined}}
 function positionFrom(r:Row):PaperPosition{return{id:String(r.id),accountId:String(r.account_id),instrumentId:r.instrument_id?String(r.instrument_id):undefined,symbol:String(r.symbol),market:r.market as PaperPosition["market"],quantity:n(r.quantity),averagePrice:n(r.average_price),markPrice:n(r.mark_price),unrealizedPnl:n(r.unrealized_pnl),realizedPnl:n(r.realized_pnl),openedAt:String(r.opened_at),stopLoss:r.stop_loss==null?undefined:n(r.stop_loss),targetPrice:r.target_price==null?undefined:n(r.target_price)}}
 export const paperStore={
  async getAccount(){const user=await currentUser();let rows=await select("paper_accounts",`owner_id=eq.${user.id}&limit=1`);if(!rows[0])rows=await insert<Row>("paper_accounts",{owner_id:user.id});return accountFrom(rows[0]!)},
- async setStartingBalance(amount:number){const user=await currentUser();const account=await this.getAccount();const open=(await this.listPositions()).some(p=>p.quantity!==0);if(open)throw new Error("Close all paper positions before changing starting capital");await update("paper_accounts",`owner_id=eq.${user.id}&id=eq.${account.id}`,{starting_balance:amount,cash_balance:amount,equity:amount,buying_power:amount,daily_pnl:0,total_pnl:0,reset_at:new Date().toISOString(),updated_at:new Date().toISOString()});return this.getAccount()},
- async resetAccount(amount?:number){const user=await currentUser();const account=await this.getAccount();const capital=amount&&amount>0?amount:account.startingBalance;await remove("paper_trade_closures",`owner_id=eq.${user.id}&account_id=eq.${account.id}`);await remove("paper_orders",`owner_id=eq.${user.id}&account_id=eq.${account.id}`);await remove("paper_positions",`owner_id=eq.${user.id}&account_id=eq.${account.id}`);await update("paper_accounts",`owner_id=eq.${user.id}&id=eq.${account.id}`,{starting_balance:capital,cash_balance:capital,equity:capital,buying_power:capital,daily_pnl:0,total_pnl:0,reset_at:new Date().toISOString(),updated_at:new Date().toISOString()});return this.getAccount()},
+ async setStartingBalance(amount:number){return this.changeCapital(amount,false)},
+ async resetAccount(amount?:number){return this.changeCapital(amount,true)},
+ async changeCapital(amount:number|undefined,clearHistory:boolean){
+  const user=await currentUser(),account=await this.getAccount();
+  if(!account.updatedAt||account.userId!==user.id)throw new Error("Paper account unavailable");
+  await adminRest("rpc/reset_paper_ledger",{method:"POST",body:JSON.stringify({p_owner_id:user.id,p_account_id:account.id,p_capital:amount??null,p_clear_history:clearHistory,p_expected_updated_at:account.updatedAt})});
+  return this.getAccount();
+ },
  async listOrders(){const user=await currentUser();const rows=await select("paper_orders",`owner_id=eq.${user.id}&order=created_at.desc`);return rows.map(r=>r.order_data as PaperOrder)},
  async listPositions(){const user=await currentUser();const rows=await select("paper_positions",`owner_id=eq.${user.id}&order=opened_at.desc`);return rows.map(positionFrom)},
  async getPosition(id:string){const user=await currentUser();const row=(await select("paper_positions",`owner_id=eq.${user.id}&id=eq.${encodeURIComponent(id)}&limit=1`))[0];return row?positionFrom(row):undefined},
