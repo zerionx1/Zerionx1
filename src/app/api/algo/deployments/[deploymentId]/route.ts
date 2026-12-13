@@ -1,3 +1,4 @@
+import { executionPolicy } from "@/config/execution";
 import { getActivePlan } from "@/lib/billing/plan-service";
 import { currentUser, remove, select, update } from "@/lib/supabase/rest";
 import { fail, ok } from "@/lib/security/api-response";
@@ -16,6 +17,9 @@ export async function PATCH(
     return fail("VALIDATION_ERROR", "Invalid deployment status", 400);
 
   if (body.status === "active") {
+    const deployment=(await select("algo_deployments",`owner_id=eq.${user.id}&id=eq.${encodeURIComponent(deploymentId)}&limit=1`))[0];
+    if(!deployment)return fail("NOT_FOUND","Deployment not found",404);
+    if(deployment.mode==="live"&&!executionPolicy.allowLiveExecution)return fail("LIVE_UNAVAILABLE","Live strategy execution is not available.",403);
     const { plan } = await getActivePlan();
     const active = await select(
       "algo_deployments",
