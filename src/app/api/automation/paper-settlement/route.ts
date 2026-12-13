@@ -1,3 +1,4 @@
+import { executableQuote } from "@/lib/market-data/executable-quote";
 import { quoteStore } from "@/lib/market/quote-store";
 import { adminInsert, adminRest, adminSelect } from "@/lib/supabase/admin-rest";
 import { fail, ok } from "@/lib/security/api-response";
@@ -12,11 +13,11 @@ function trigger(row: Row, price: number) {
   const qty = n(row.quantity), sl = n(row.stop_loss), tp = n(row.target_price);
   if (!qty || !price) return null;
   if (qty > 0) {
-    if (sl > 0 && price <= sl) return { reason: "stop-loss", price: sl };
-    if (tp > 0 && price >= tp) return { reason: "target", price: tp };
+    if (sl > 0 && price <= sl) return { reason: "stop-loss", price };
+    if (tp > 0 && price >= tp) return { reason: "target", price };
   } else {
-    if (sl > 0 && price >= sl) return { reason: "stop-loss", price: sl };
-    if (tp > 0 && price <= tp) return { reason: "target", price: tp };
+    if (sl > 0 && price >= sl) return { reason: "stop-loss", price };
+    if (tp > 0 && price <= tp) return { reason: "target", price };
   }
   return null;
 }
@@ -30,13 +31,14 @@ async function run(request: Request) {
     const cache = new Map<string, Awaited<ReturnType<typeof quoteStore.get>>>();
     for (const row of rows) {
       const instrument = String(row.instrument_id ?? row.symbol ?? "").trim();
-      if (!instrument) continue;
+      // Account-specific FX prices cannot be shared across owners by this scanner.
+      if (!instrument || row.market==="forex") continue;
       let quote = cache.get(instrument);
       if (quote === undefined) {
         quote = await quoteStore.get(instrument).catch(() => null);
         cache.set(instrument, quote);
       }
-      if (!quote?.price) continue;
+      if (!executableQuote(quote, row.instrument_id?instrument:undefined)) continue;
       quotes += 1;
       const hit = trigger(row, Number(quote.price));
       if (!hit) continue;
@@ -59,12 +61,12 @@ async function run(request: Request) {
           event_data: { positionId: row.id, symbol: row.symbol, reason: hit.reason, exitPrice: hit.price, realizedPnl: done.realized_pnl ?? null },
         }, "return=minimal").catch(() => []);
       } catch (error) {
-        errors.push(`${String(row.symbol)}: ${error instanceof Error ? error.message : "settlement failed"}`);
+        errors.push(`${String(row.symbol)}: settlement unavailable`);
       }
     }
     return ok({ checked: rows.length, quotes, settled, errors: errors.slice(0, 10), settledAt: new Date().toISOString() });
   } catch (error) {
-    return fail("PAPER_SETTLEMENT_FAILED", error instanceof Error ? error.message : "Paper settlement failed", 500);
+    return fail("PAPER_SETTLEMENT_FAILED", "Paper settlement temporarily unavailable", 500);
   }
 }
 export const GET = run;

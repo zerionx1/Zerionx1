@@ -30,8 +30,8 @@ export async function GET() {
     await mark(user.id, "upstox", "connected", up, { healthy: true });
   } catch (error) {
     const message = error instanceof Error ? error.message : "Upstox health failed", reauth = authLike(message);
-    if (reauth) await mark(user.id, "upstox", "degraded", up, { healthy: false, error: message, reconnectRequired: true });
-    out.upstox = { state: reauth ? "auth-required" : "degraded", healthy: false, reconnectRequired: reauth, error: message };
+    if (reauth) await mark(user.id, "upstox", "degraded", up, { healthy: false, error: "Reconnect required", reconnectRequired: true });
+    out.upstox = { state: reauth ? "auth-required" : "degraded", healthy: false, reconnectRequired: reauth, error: reauth?"Reconnect your account":"Connection temporarily unavailable" };
   }
 
   const coin = byKey.get("coindcx");
@@ -44,8 +44,8 @@ export async function GET() {
     await mark(user.id, "coindcx", "connected", coin, { healthy: true });
   } catch (error) {
     const message = error instanceof Error ? error.message : "CoinDCX health failed", reauth = authLike(message);
-    if (reauth) await mark(user.id, "coindcx", "degraded", coin, { healthy: false, error: message, reconnectRequired: true });
-    out.coindcx = { state: reauth ? "auth-required" : "degraded", healthy: false, reconnectRequired: reauth, error: message };
+    if (reauth) await mark(user.id, "coindcx", "degraded", coin, { healthy: false, error: "Reconnect required", reconnectRequired: true });
+    out.coindcx = { state: reauth ? "auth-required" : "degraded", healthy: false, reconnectRequired: reauth, error: reauth?"Reconnect your account":"Connection temporarily unavailable" };
   }
 
   const mt = byKey.get("exness-mt5");
@@ -53,9 +53,9 @@ export async function GET() {
   else if (String(mt.status) === "authorizing") {
     try {
       const result = await verifyStagedMt5Connection(user.id);
-      out["exness-mt5"] = { ...result, healthy: result.state === "connected", reconnectRequired: result.state === "missing-credentials" };
-    } catch (error) {
-      out["exness-mt5"] = { state: "auth-required", healthy: false, reconnectRequired: true, error: error instanceof Error ? error.message : "MT5 verification failed" };
+      out["exness-mt5"] = { state:result.state, healthy: result.state === "connected", reconnectRequired: result.state === "missing-credentials" };
+    } catch {
+      out["exness-mt5"] = { state: "auth-required", healthy: false, reconnectRequired: true, error: "Account verification unavailable" };
     }
   } else if (String(mt.status) !== "connected") out["exness-mt5"] = { state: String(mt.status), healthy: false, reconnectRequired: String(mt.status) === "degraded" };
   else try {
@@ -70,8 +70,8 @@ export async function GET() {
     const message = error instanceof Error ? error.message : "MT5 health failed";
     const transient = error instanceof Mt5BridgeError && [502, 503, 504].includes(error.status);
     const reauth = !transient && authLike(message);
-    if (reauth) await mark(user.id, "exness-mt5", "degraded", mt, { healthy: false, error: message, reconnectRequired: true });
-    out["exness-mt5"] = { state: transient ? "temporarily-unavailable" : reauth ? "auth-required" : "degraded", healthy: false, reconnectRequired: reauth, error: message };
+    if (reauth) await mark(user.id, "exness-mt5", "degraded", mt, { healthy: false, error: "Reconnect required", reconnectRequired: true });
+    out["exness-mt5"] = { state: transient ? "temporarily-unavailable" : reauth ? "auth-required" : "degraded", healthy: false, reconnectRequired: reauth, error: reauth?"Reconnect your account":"Connection temporarily unavailable" };
   }
 
   return ok({ checkedAt: new Date().toISOString(), brokers: out });

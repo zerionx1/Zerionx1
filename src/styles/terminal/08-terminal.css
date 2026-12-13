@@ -46,10 +46,7 @@ body {
   font-weight:500;
   line-height:1.5;
 }
-body, button, input, select, textarea {
-  letter-spacing:0 !important;
-  font-family:inherit !important;
-}
+button,input,select,textarea{font:inherit;letter-spacing:normal}
 ::selection {
   background:var(--zx-deep) !important;
   color:var(--zx-paper) !important;

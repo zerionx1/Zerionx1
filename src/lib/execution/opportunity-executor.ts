@@ -1,4 +1,7 @@
+import { executableQuote } from "@/lib/market-data/executable-quote";
 import "server-only";
+import { paperEntryGuard } from "@/lib/risk/paper-entry-guard";
+import { EntryBlockedError,assertNewEntryAllowed } from "@/lib/risk/entry-safety";
 
 import { getConnectedBrokerConnection, getConnectedMt5Credentials } from "@/lib/brokers/connection-store";
 import { getConnectedCoinDcxCredentials } from "@/lib/brokers/coindcx-client";
@@ -75,24 +78,25 @@ function baseSymbol(symbol: string) {
 async function executePaper(plan: ApprovedTradePlan) {
   const account = await paperStore.getAccount();
   const controls = await getRiskControls("paper");
-  const quote =
-    (await quoteStore.get(plan.instrumentId || plan.symbol).catch(() => null)) ??
-    (await quoteStore.get(plan.symbol).catch(() => null));
-  if (!quote) throw new Error(`No fresh provider quote for ${plan.symbol}`);
+  const quote=await quoteStore.get(plan.instrumentId||plan.symbol).catch(()=>null);
+  if (!executableQuote(quote,plan.instrumentId||undefined)) throw new Error(`No fresh provider quote for ${plan.symbol}`);
 
-  const perUnitRisk = Math.abs(plan.entry - plan.stopLoss);
+  const perUnitRisk = Math.abs(quote.price - plan.stopLoss);
   if (!(perUnitRisk > 0)) throw new Error("Invalid trade risk distance");
   const budget = riskBudget(account.equity, controls);
   const automaticQuantity = Math.max(0.000001, budget / perUnitRisk);
   const quantity = plan.quantity != null ? Number(plan.quantity) : automaticQuantity;
   if (!Number.isFinite(quantity) || quantity <= 0) throw new Error("Quantity must be greater than zero");
+  const [positions,orders]=await Promise.all([paperStore.listPositions(),paperStore.listOrders()]);
+  const blocked=paperEntryGuard({account,positions,orders,quote,controls,side:plan.side,quantity,stopLoss:plan.stopLoss,target:plan.takeProfit});if(blocked)throw new EntryBlockedError(blocked);
   const requestedLoss = quantity * perUnitRisk;
   if (plan.quantity != null && requestedLoss > budget && !plan.riskOverrideConfirmed) throw new RiskConfirmationRequiredError({ proposedNotional: quantity * plan.entry, defaultGuardNotional: budget, defaultGuardPercent: controls.riskPerTradePct || 1, userRiskBudget: budget, quantity, symbol: plan.symbol });
   const now = new Date().toISOString();
   const order: PaperOrder = {
     id: crypto.randomUUID(),
     accountId: account.id,
-    symbol: plan.symbol,
+    symbol: quote.symbol,
+    instrumentId:quote.instrumentId,
     market: paperMarket(plan.market),
     side: plan.side,
     type: "market",
@@ -124,11 +128,11 @@ async function executePaper(plan: ApprovedTradePlan) {
     });
   }
 
-  await paperStore.addOrder(result.order);
   if (!result.accepted || !result.order.averageFillPrice) {
+    await paperStore.addOrder(result.order);
     throw new Error(result.order.rejectionReason ?? result.reason ?? "Paper order rejected");
   }
-  await paperStore.applyFill(result.order, result.order.averageFillPrice, result.fees);
+  await paperStore.applyFill(result.order, result.order.averageFillPrice, result.fees,account);
 
   return {
     broker: "paper",
@@ -332,6 +336,7 @@ async function executeMt5(plan: ApprovedTradePlan) {
 }
 
 export async function executeApprovedOpportunity(mode: "paper" | "live", plan: ApprovedTradePlan) {
+  await assertNewEntryAllowed(mode);
   if (!Number.isFinite(plan.riskReward) || plan.riskReward <= 0) throw new Error("Execution blocked: invalid risk/reward geometry");
   if (mode === "paper") return executePaper(plan);
   if (plan.market === "forex") return executeMt5(plan);

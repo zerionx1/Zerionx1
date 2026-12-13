@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { chartGeometry, chartPriceRange, chartViewport } from "@/lib/charts/chart-viewport";
 import type { Candle } from "@/types/market";
 import { TIMEFRAME_MS } from "@/lib/market-data/live-candle-builder";
 import type { Timeframe } from "@/types/market";
@@ -36,7 +37,7 @@ type Indicator =
   | "supertrend";
 
 type Tool = "cursor" | "trend" | "hline" | "vline" | "ray" | "rect" | "fib" | "text" | "erase";
-type Anchor = { index: number; price: number };
+type Anchor = { index: number; price: number; time?: string };
 type Drawing = { id: string; tool: Exclude<Tool, "cursor" | "erase">; a: Anchor; b?: Anchor; text?: string };
 
 type Props = {
@@ -143,6 +144,12 @@ export function ZerionProChart({
 }: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
+  const wrapperRef = useRef<HTMLDivElement>(null);
+  const [size, setSize] = useState({width:0,height:0});
+  const [showAnalysis, setShowAnalysis] = useState(false);
+  const pinch = useRef<{distance:number;count:number} | null>(null);
+  const [drawingsLoaded, setDrawingsLoaded] = useState(false);
+  const [drawingRevision, setDrawingRevision] = useState(0);
   const pointers = useRef(new Map<number, { x: number; y: number }>());
   const drag = useRef<{ x: number; pan: number } | null>(null);
   const [visibleCount, setVisibleCount] = useState(72);
@@ -153,14 +160,17 @@ export function ZerionProChart({
   const [drawings, setDrawings] = useState<Drawing[]>([]);
   const [history, setHistory] = useState<Drawing[][]>([]);
   const [redo, setRedo] = useState<Drawing[][]>([]);
-  const [indicators, setIndicators] = useState<Set<Indicator>>(new Set(["volume"]));
+  const [indicators, setIndicators] = useState<Set<Indicator>>(new Set());
 
-  const visible = useMemo(() => {
-    const count = Math.max(20, Math.min(300, visibleCount));
-    const end = Math.max(count, Math.min(candles.length, candles.length - Math.round(pan)));
-    return candles.slice(Math.max(0, end - count), end);
-  }, [candles, pan, visibleCount]);
-
+  const viewport = useMemo(() => chartViewport(candles.length, visibleCount, pan), [candles.length, visibleCount, pan]);
+  const visible = useMemo(() => candles.slice(viewport.start, viewport.end), [candles, viewport]);
+  const lines = useMemo(() => priceLines.filter(line => line.exit || (showAnalysis && line.kind !== "fib") || (!line.id.startsWith("ai-") && (line.kind === "stop" || line.kind === "target"))), [priceLines, showAnalysis]);
+  useEffect(() => {
+    const stage = stageRef.current; if (!stage) return;
+    const update = () => { const rect = stage.getBoundingClientRect(); setSize({width:rect.width,height:rect.height}); };
+    update(); const observer = new ResizeObserver(update); observer.observe(stage);
+    return () => observer.disconnect();
+  }, []);
   const autoTrend = useMemo(() => {
     if (visible.length < 8) return null;
     const count = Math.min(48, visible.length);
@@ -175,28 +185,25 @@ export function ZerionProChart({
     return { startIndex, endIndex: visible.length - 1, startPrice: intercept, endPrice: intercept + slope * (count - 1), direction: slope >= 0 ? "UP" : "DOWN" };
   }, [visible]);
 
-  const series = useMemo(() => ({
-    sma: sma(visible, 20),
-    ema: ema(visible, 20),
-    vwap: vwap(visible),
-    bb: bollinger(visible),
-    atr: atr(visible),
-    rsi: rsi(visible),
-    macd: macd(visible),
-    supertrend: supertrend(visible),
-  }), [visible]);
+  const series = useMemo(() => {
+    const slice = <T,>(values:T[])=>values.slice(viewport.start,viewport.end);
+    const m=macd(candles);
+    return {sma:slice(sma(candles,20)),ema:slice(ema(candles,20)),vwap:slice(vwap(candles)),bb:slice(bollinger(candles)),atr:slice(atr(candles)),rsi:slice(rsi(candles)),macd:{line:slice(m.line),signal:slice(m.signal),hist:slice(m.hist)},supertrend:slice(supertrend(candles))};
+  }, [candles,viewport]);
 
   useEffect(() => {
     const controller = new AbortController();
+    setDrawingsLoaded(false); setDrawingRevision(0); setDrawings([]); setHistory([]); setRedo([]); setPending(null);
     void fetch(`/api/chart/drawings?instrument=${encodeURIComponent(instrumentId)}&timeframe=${encodeURIComponent(timeframe)}`, {
       cache: "no-store", signal: controller.signal,
     }).then((r) => r.ok ? r.json() : null).then((body) => {
-      if (body?.data && Array.isArray(body.data)) setDrawings(body.data as Drawing[]);
+      if (!controller.signal.aborted && body?.data && Array.isArray(body.data)) { setDrawings(body.data as Drawing[]); setDrawingsLoaded(true); }
     }).catch(() => {});
     return () => controller.abort();
   }, [instrumentId, timeframe]);
 
   useEffect(() => {
+    if (!drawingsLoaded || drawingRevision === 0) return;
     const timer = window.setTimeout(() => {
       void fetch(`/api/chart/drawings?instrument=${encodeURIComponent(instrumentId)}&timeframe=${encodeURIComponent(timeframe)}`, {
         method: "PUT",
@@ -205,56 +212,50 @@ export function ZerionProChart({
       }).catch(() => {});
     }, 500);
     return () => clearTimeout(timer);
-  }, [drawings, instrumentId, timeframe]);
+  }, [drawings, instrumentId, timeframe, drawingsLoaded, drawingRevision]);
 
   function commit(next: Drawing[]) {
     setHistory((h) => [...h.slice(-30), drawings]);
     setRedo([]);
-    setDrawings(next);
+    setDrawings(next); setDrawingRevision(v=>v+1);
   }
 
   function undo() {
     const previous = history.at(-1);
     if (!previous) return;
     setRedo((r) => [drawings, ...r].slice(0, 30));
-    setDrawings(previous);
+    setDrawings(previous); setDrawingRevision(v=>v+1);
     setHistory((h) => h.slice(0, -1));
   }
   function redoOnce() {
     const next = redo[0];
     if (!next) return;
     setHistory((h) => [...h, drawings]);
-    setDrawings(next);
+    setDrawings(next); setDrawingRevision(v=>v+1);
     setRedo((r) => r.slice(1));
   }
 
   useEffect(() => {
     const canvas = canvasRef.current, stage = stageRef.current;
-    if (!canvas || !stage || !visible.length) return;
+    if (!canvas || !stage || !visible.length || !size.width || !size.height) return;
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    const rect = stage.getBoundingClientRect();
-    const width = Math.max(320, rect.width);
+    const width = size.width, height = size.height;
     canvas.width = width*dpr; canvas.height=height*dpr; canvas.style.width=`${width}px`; canvas.style.height=`${height}px`;
     const raw=canvas.getContext("2d"); if(!raw)return; const ctx=raw; ctx.scale(dpr,dpr);
 
-    const right=Math.max(118,Math.min(170,width*.16)),left=12,top=28;
-    const rsiH=indicators.has("rsi")?85:0, macdH=indicators.has("macd")?85:0, volumeH=indicators.has("volume")?82:0;
-    const bottom=38+rsiH+macdH+volumeH, chartW=width-left-right, plotW=chartW*.91, chartH=Math.max(180,height-top-bottom);
-    const lows=visible.map(c=>c.low), highs=visible.map(c=>c.high);
-    if(livePrice!=null){lows.push(livePrice);highs.push(livePrice)}
-    priceLines.forEach(l=>{lows.push(l.price);highs.push(l.price)});
-    const min=Math.min(...lows),max=Math.max(...highs),pad=Math.max((max-min)*.1,Math.abs(max)*.0005,.01),lo=min-pad,hi=max+pad,range=hi-lo||1;
+    const {right,left,top,plotW,chartH,rsiH,macdH,volumeH,atrH}=chartGeometry(width,height,indicators);
+    const {lo,hi,range}=chartPriceRange(visible);
     const x=(i:number)=>left+((i+.5)/visible.length)*plotW;
     const y=(p:number)=>top+((hi-p)/range)*chartH;
 
-    ctx.fillStyle="#05070B";ctx.fillRect(0,0,width,height);ctx.font="14px Inter, system-ui";ctx.lineWidth=1;
-    for(let i=0;i<=6;i++){const yy=top+chartH*i/6;ctx.strokeStyle="#263544";ctx.beginPath();ctx.moveTo(left,yy);ctx.lineTo(width-right,yy);ctx.stroke();ctx.fillStyle="#CBD7E3";ctx.fillText(fmt(hi-range*i/6),width-right+6,yy+4)}
-    const timeLines=Math.min(7,visible.length);
-    for(let i=0;i<timeLines;i++){const idx=Math.round(i*(visible.length-1)/Math.max(1,timeLines-1)),xx=x(idx);ctx.strokeStyle="#263544";ctx.beginPath();ctx.moveTo(xx,top);ctx.lineTo(xx,top+chartH);ctx.stroke();ctx.fillStyle="#CBD7E3";ctx.fillText(new Date(visible[idx]!.time).toLocaleTimeString([],{hour:"2-digit",minute:"2-digit"}),Math.max(left,xx-25),height-10)}
-    const slot=plotW/visible.length,bodyW=Math.max(3,Math.min(15,slot*.72));
-    visible.forEach((c,i)=>{const xx=x(i),color=c.close>=c.open?"#16C784":"#8B1E2D";ctx.strokeStyle=color;ctx.fillStyle=color;ctx.beginPath();ctx.moveTo(xx,y(c.high));ctx.lineTo(xx,y(c.low));ctx.stroke();const y1=y(c.open),y2=y(c.close);ctx.fillRect(xx-bodyW/2,Math.min(y1,y2),bodyW,Math.max(1.5,Math.abs(y2-y1)))});
+    ctx.fillStyle="#101817";ctx.fillRect(0,0,width,height);ctx.font="11px Arial, sans-serif";ctx.lineWidth=1;
+    for(let i=0;i<=6;i++){const yy=top+chartH*i/6;ctx.strokeStyle="#34413e";ctx.beginPath();ctx.moveTo(left,yy);ctx.lineTo(width-right,yy);ctx.stroke();ctx.fillStyle="#CBD7E3";ctx.fillText(fmt(hi-range*i/6),width-right+6,yy+4)}
+    const timeLines=Math.min(width<480?4:7,visible.length);
+    for(let i=0;i<timeLines;i++){const idx=Math.round(i*(visible.length-1)/Math.max(1,timeLines-1)),xx=x(idx);ctx.strokeStyle="#34413e";ctx.beginPath();ctx.moveTo(xx,top);ctx.lineTo(xx,top+chartH);ctx.stroke();ctx.fillStyle="#CBD7E3";ctx.fillText(new Date(visible[idx]!.time).toLocaleString([],{month:"short",day:"numeric",...(timeframe==="1d"||timeframe==="1w"?{}:{hour:"2-digit",minute:"2-digit"})}),Math.max(left,xx-25),height-10)}
+    const slot=plotW/visible.length,bodyW=Math.max(1,Math.min(18,slot*.72));
+    visible.forEach((c,i)=>{const xx=x(i),color=c.close>=c.open?"#16C784":"#ef7777";ctx.strokeStyle=color;ctx.fillStyle=color;ctx.beginPath();ctx.moveTo(xx,y(c.high));ctx.lineTo(xx,y(c.low));ctx.stroke();const y1=y(c.open),y2=y(c.close);ctx.fillRect(xx-bodyW/2,Math.min(y1,y2),bodyW,Math.max(1.5,Math.abs(y2-y1)))});
 
-    if(autoTrend){ctx.setLineDash([7,4]);ctx.strokeStyle=autoTrend.direction==="UP"?"#16C784":"#8B1E2D";ctx.lineWidth=1.6;ctx.beginPath();ctx.moveTo(x(autoTrend.startIndex),y(autoTrend.startPrice));ctx.lineTo(x(autoTrend.endIndex),y(autoTrend.endPrice));ctx.stroke();ctx.setLineDash([]);ctx.fillStyle=ctx.strokeStyle;ctx.fillText(`Auto trend ${autoTrend.direction}`,x(autoTrend.startIndex)+6,y(autoTrend.startPrice)-8);ctx.lineWidth=1;}
+    if(showAnalysis&&autoTrend){ctx.setLineDash([7,4]);ctx.strokeStyle=autoTrend.direction==="UP"?"#16C784":"#ef7777";ctx.lineWidth=1.6;ctx.beginPath();ctx.moveTo(x(autoTrend.startIndex),y(autoTrend.startPrice));ctx.lineTo(x(autoTrend.endIndex),y(autoTrend.endPrice));ctx.stroke();ctx.setLineDash([]);ctx.fillStyle=ctx.strokeStyle;ctx.fillText(`Auto trend ${autoTrend.direction}`,x(autoTrend.startIndex)+6,y(autoTrend.startPrice)-8);ctx.lineWidth=1;}
 
     const line=(values:Array<number|null>,color:string,width=1.25)=>{ctx.strokeStyle=color;ctx.lineWidth=width;ctx.beginPath();let started=false;values.forEach((v,i)=>{if(v==null||!Number.isFinite(v))return;started?ctx.lineTo(x(i),y(v)):ctx.moveTo(x(i),y(v));started=true});if(started)ctx.stroke();ctx.lineWidth=1};
     if(indicators.has("sma"))line(series.sma,"#CBD7E3");
@@ -264,8 +265,8 @@ export function ZerionProChart({
     if(indicators.has("bb")){line(series.bb.map(v=>v?.upper??null),"#CBD7E3");line(series.bb.map(v=>v?.mid??null),"#CBD7E3");line(series.bb.map(v=>v?.lower??null),"#CBD7E3")}
 
     if(indicators.has("volume")){
-      const vTop=top+chartH+12,vBottom=vTop+60,maxV=Math.max(...visible.map(c=>Number(c.volume??0)),1);
-      visible.forEach((c,i)=>{const h=Number(c.volume??0)/maxV*55;ctx.fillStyle=c.close>=c.open?"#16C784":"#8B1E2D";ctx.fillRect(x(i)-bodyW/2,vBottom-h,bodyW,h)});
+      const vTop=top+chartH+8,vBottom=vTop+48,maxV=Math.max(...visible.map(c=>Number(c.volume??0)),1);
+      visible.forEach((c,i)=>{const h=Number(c.volume??0)/maxV*43;ctx.fillStyle=c.close>=c.open?"#16C784":"#ef7777";ctx.fillRect(x(i)-bodyW/2,vBottom-h,bodyW,h)});
       ctx.fillStyle="#CBD7E3";ctx.fillText("VOL",left+4,vTop+10);
     }
 
@@ -278,14 +279,15 @@ export function ZerionProChart({
     if(indicators.has("macd")){
       const topM=panelTop,bottomM=topM+70,maxAbs=Math.max(...series.macd.hist.map(Math.abs),...series.macd.line.map(Math.abs),1e-9),my=(v:number)=>(topM+bottomM)/2-v/maxAbs*(bottomM-topM)/2*.85;
       ctx.strokeStyle="#CBD7E3";ctx.beginPath();ctx.moveTo(left,my(0));ctx.lineTo(width-right,my(0));ctx.stroke();
-      series.macd.hist.forEach((v,i)=>{ctx.fillStyle=v>=0?"#CBD7E3":"#CBD7E3";ctx.fillRect(x(i)-bodyW/2,Math.min(my(v),my(0)),bodyW,Math.max(1,Math.abs(my(v)-my(0))))});
-      const ml=(vals:number[],color:string)=>{ctx.strokeStyle=color;ctx.beginPath();vals.forEach((v,i)=>i?ctx.lineTo(x(i),my(v)):ctx.moveTo(x(i),my(v)));ctx.stroke()};ml(series.macd.line,"#CBD7E3");ml(series.macd.signal,"#CBD7E3");ctx.fillStyle="#CBD7E3";ctx.fillText("MACD",left+4,topM+10);
+      series.macd.hist.forEach((v,i)=>{ctx.fillStyle=v>=0?"#16C784":"#ef7777";ctx.fillRect(x(i)-bodyW/2,Math.min(my(v),my(0)),bodyW,Math.max(1,Math.abs(my(v)-my(0))))});
+      const ml=(vals:number[],color:string)=>{ctx.strokeStyle=color;ctx.beginPath();vals.forEach((v,i)=>i?ctx.lineTo(x(i),my(v)):ctx.moveTo(x(i),my(v)));ctx.stroke()};ml(series.macd.line,"#CBD7E3");ml(series.macd.signal,"#b18b53");ctx.fillStyle="#CBD7E3";ctx.fillText("MACD",left+4,topM+10);
     }
 
     if(livePrice!=null&&livePrice>=lo&&livePrice<=hi){const yy=y(livePrice);ctx.setLineDash([5,4]);ctx.strokeStyle="#CBD7E3";ctx.beginPath();ctx.moveTo(left,yy);ctx.lineTo(width-right,yy);ctx.stroke();ctx.setLineDash([]);ctx.fillStyle="#CBD7E3";ctx.fillRect(width-right,yy-10,right,20);ctx.fillStyle="#05070B";ctx.fillText(fmt(livePrice),width-right+5,yy+4)}
 
     const lineColor:Record<ChartPriceLine["kind"],string>={entry:"#F6B94A",stop:"#DF4B60",target:"#16C784",support:"#18D1B5",resistance:"#FF8A4C",fib:"#4BA8FF"};
-    priceLines.forEach(pl=>{
+    const labelRows:number[]=[];
+    lines.forEach(pl=>{
       if(pl.price<lo||pl.price>hi)return;
       const yy=y(pl.price);
       ctx.setLineDash(pl.kind==="entry"?[]:[4,4]);
@@ -300,21 +302,12 @@ export function ZerionProChart({
       const pnlText=typeof pl.pnl==="number"?` ${pl.pnl>=0?"+":""}${fmt(pl.pnl)}`:"";
       const label=`${pl.label}${pnlText}`;
       ctx.fillStyle=lineColor[pl.kind];
-      ctx.fillText(label,left+8,yy-6);
-      if(pl.kind==="entry"&&pl.exit){
-        const bx=width-right-28,by=yy-12;
-        ctx.fillStyle=exitBusyId===pl.id?"#CBD7E3":"#CBD7E3";
-        ctx.fillRect(bx,by,24,24);
-        ctx.strokeStyle=lineColor.entry;
-        ctx.strokeRect(bx,by,24,24);
-        ctx.fillStyle="#F1F7FC";
-        ctx.font="bold 15px system-ui";
-        ctx.fillText("×",bx+7,by+17);
-        ctx.font="13px system-ui";
-      }
+      if(!labelRows.some(row=>Math.abs(row-yy)<14)){ctx.fillText(label,left+8,yy-6);labelRows.push(yy);}
+
     });
 
-    function ax(a:Anchor){return x(Math.max(0,Math.min(visible.length-1,a.index)))} function ay(a:Anchor){return y(a.price)}
+    function ax(a:Anchor){const index=a.time?candles.findIndex(c=>c.time===a.time):a.index;return x(index-viewport.start)} function ay(a:Anchor){return y(a.price)}
+    ctx.save();ctx.beginPath();ctx.rect(left,top,plotW,chartH);ctx.clip();
     drawings.forEach(d=>{ctx.strokeStyle="#CBD7E3";ctx.fillStyle="#CBD7E3";ctx.lineWidth=1.2;const aX=ax(d.a),aY=ay(d.a),b=d.b,bX=b?ax(b):aX,bY=b?ay(b):aY;
       if(d.tool==="hline"){ctx.beginPath();ctx.moveTo(left,aY);ctx.lineTo(width-right,aY);ctx.stroke()}
       else if(d.tool==="vline"){ctx.beginPath();ctx.moveTo(aX,top);ctx.lineTo(aX,top+chartH);ctx.stroke()}
@@ -324,48 +317,27 @@ export function ZerionProChart({
       else if(d.tool==="text"){ctx.fillText(d.text??"Note",aX,aY)}
     });
 
+    ctx.restore();
+    if(indicators.has("atr")){const aTop=panelTop+macdH,aBottom=aTop+45;const maxAtr=Math.max(...series.atr.map(v=>v??0),1e-9);ctx.strokeStyle="#b18b53";ctx.beginPath();let started=false;series.atr.forEach((v,i)=>{if(v==null)return;const yy=aBottom-v/maxAtr*40;started?ctx.lineTo(x(i),yy):ctx.moveTo(x(i),yy);started=true});if(started)ctx.stroke();ctx.fillStyle="#CBD7E3";ctx.fillText("ATR",left+4,aTop+10);}
+    void atrH;
     if(hoverIndex!=null&&visible[hoverIndex]){const xx=x(hoverIndex),yy=y(visible[hoverIndex]!.close);ctx.setLineDash([3,3]);ctx.strokeStyle="#CBD7E3";ctx.beginPath();ctx.moveTo(xx,top);ctx.lineTo(xx,top+chartH);ctx.moveTo(left,yy);ctx.lineTo(width-right,yy);ctx.stroke();ctx.setLineDash([])}
-  }, [autoTrend,drawings,exitBusyId,height,hoverIndex,indicators,livePrice,priceLines,series,visible]);
+  }, [autoTrend,drawings,hoverIndex,indicators,livePrice,lines,series,visible,size,showAnalysis,viewport.start,candles,timeframe]);
 
   const hovered = hoverIndex != null ? visible[hoverIndex] : visible.at(-1);
-  const remaining = useMemo(() => {
-    const last = candles.at(-1); if (!last) return 0;
-    const size = TIMEFRAME_MS[timeframe];
-    const end = Math.floor(Date.parse(last.time)/size)*size + size;
-    return Math.max(0, end-Date.now());
-  }, [candles,timeframe]);
   const [clock,setClock]=useState(0);
-  useEffect(()=>{const t=setInterval(()=>setClock(v=>v+1),1000);return()=>clearInterval(t)},[]);
-  void clock;
-
-  function exitLineFromEvent(event: React.PointerEvent<HTMLDivElement>) {
-    if (!onExitPriceLine || !visible.length) return null;
-    const rect=event.currentTarget.getBoundingClientRect();
-    const width=rect.width;
-    const right=Math.max(118,Math.min(170,width*.16)),left=12,top=28;
-    const rsiH=indicators.has("rsi")?85:0,macdH=indicators.has("macd")?85:0,volumeH=indicators.has("volume")?82:0;
-    const bottom=38+rsiH+macdH+volumeH,chartH=Math.max(180,height-top-bottom);
-    const lows=visible.map(c=>c.low),highs=visible.map(c=>c.high);
-    if(livePrice!=null){lows.push(livePrice);highs.push(livePrice)}
-    priceLines.forEach(line=>{lows.push(line.price);highs.push(line.price)});
-    const min=Math.min(...lows),max=Math.max(...highs),pad=Math.max((max-min)*.1,Math.abs(max)*.0005,.01),lo=min-pad,hi=max+pad,range=hi-lo||1;
-    const y=(price:number)=>top+((hi-price)/range)*chartH;
-    const px=event.clientX-rect.left,py=event.clientY-rect.top;
-    if(px<width-right-38||px>width-right+4)return null;
-    return priceLines.find(line=>line.kind==="entry"&&line.exit&&Math.abs(py-y(line.price))<=16)??null;
-  }
+  useEffect(()=>{const t=setInterval(()=>setClock(Date.now()),1000);return()=>clearInterval(t)},[]);
+  const remaining = Math.max(0, (candles.length ? Date.parse(candles.at(-1)!.time) + TIMEFRAME_MS[timeframe] : 0) - (clock || Date.now()));
 
   function anchorFromEvent(event: React.PointerEvent<HTMLDivElement>): Anchor | null {
-    if (!visible.length) return null;
-    const rect=event.currentTarget.getBoundingClientRect(),right=Math.max(118,Math.min(170,rect.width*.16)),left=12,top=28,chartW=(rect.width-left-right)*.91;
-    const idx=Math.max(0,Math.min(visible.length-1,Math.floor((event.clientX-rect.left-left)/Math.max(1,chartW)*visible.length)));
-    const lows=visible.map(c=>c.low),highs=visible.map(c=>c.high);if(livePrice!=null){lows.push(livePrice);highs.push(livePrice)}
-    priceLines.forEach(line=>{lows.push(line.price);highs.push(line.price)});
-    const min=Math.min(...lows),max=Math.max(...highs),pad=Math.max((max-min)*.1,Math.abs(max)*.0005,.01),lo=min-pad,hi=max+pad,chartH=Math.max(180,height-top-38-(indicators.has("volume")?82:0)-(indicators.has("rsi")?85:0)-(indicators.has("macd")?85:0));
-    const yy=event.clientY-rect.top; const price=hi-((yy-top)/chartH)*(hi-lo);
-    return {index:idx,price};
+    if(!visible.length)return null;
+    const rect=event.currentTarget.getBoundingClientRect();
+    const {left,top,plotW,chartH}=chartGeometry(rect.width,rect.height,indicators);
+    const {lo,hi,range}=chartPriceRange(visible);
+    const px=event.clientX-rect.left, py=event.clientY-rect.top;
+    if(px<left||px>left+plotW||py<top||py>top+chartH)return null;
+    const index=Math.max(0,Math.min(visible.length-1,Math.floor((px-left)/plotW*visible.length)));
+    return {index:viewport.start+index,time:visible[index]?.time,price:Math.max(lo,Math.min(hi,hi-(py-top)/chartH*range))};
   }
-
   function applyTool(event: React.PointerEvent<HTMLDivElement>) {
     const a=anchorFromEvent(event); if(!a||tool==="cursor")return;
     if(tool==="erase"){
@@ -384,45 +356,53 @@ export function ZerionProChart({
 
   const toggle=(key:Indicator)=>setIndicators(cur=>{const n=new Set(cur);n.has(key)?n.delete(key):n.add(key);return n});
 
-  return <div className="overflow-hidden rounded-2xl border border-[#CBD7E3] bg-[#05070B]">
-    <div className="flex flex-wrap items-center gap-1.5 border-b border-[#CBD7E3] p-2 text-xs">
+  return <div ref={wrapperRef} className="zx-terminal-canvas">
+    <div className="zx-chart-toolbar">
       <strong className="mr-1">{symbol}</strong><span className="rounded border border-[#CBD7E3] px-2 py-1">{timeframe}</span>
-      {(["sma","ema","vwap","volume","rsi","macd","bb","atr","supertrend"] as Indicator[]).map(k=><button key={k} onClick={()=>toggle(k)} className={`rounded border px-2 py-1 ${indicators.has(k)?"border-[#CBD7E3] bg-[#F1F7FC]":"border-[#CBD7E3]"}`}>{k.toUpperCase()}</button>)}
-      <button onClick={()=>setVisibleCount(v=>Math.max(20,v-12))} className="rounded border border-[#CBD7E3] px-2 py-1">Zoom +</button>
-      <button onClick={()=>setVisibleCount(v=>Math.min(300,v+12))} className="rounded border border-[#CBD7E3] px-2 py-1">Zoom -</button>
+      {(["sma","ema","vwap","volume","rsi","macd","bb","atr","supertrend"] as Indicator[]).map(k=><button key={k} onClick={()=>toggle(k)} aria-pressed={indicators.has(k)} className={`rounded border px-2 py-1 ${indicators.has(k)?"border-[#CBD7E3] bg-[#F1F7FC]":"border-[#CBD7E3]"}`}>{k.toUpperCase()}</button>)}
+      <button onClick={()=>setVisibleCount(v=>Math.max(10,Math.round(v*.8)))} className="rounded border border-[#CBD7E3] px-2 py-1" aria-label="Zoom in">Zoom +</button>
+      <button onClick={()=>setVisibleCount(v=>Math.min(300,Math.round(v*1.25)))} className="rounded border border-[#CBD7E3] px-2 py-1" aria-label="Zoom out">Zoom -</button>
       <button onClick={()=>{setVisibleCount(72);setPan(0)}} className="rounded border border-[#CBD7E3] px-2 py-1">Fit</button>
-      <button onClick={()=>void stageRef.current?.requestFullscreen()} className="rounded border border-[#CBD7E3] px-2 py-1">Fullscreen</button>
+      <button onClick={()=>{if(document.fullscreenElement)void document.exitFullscreen().catch(()=>{});else void wrapperRef.current?.requestFullscreen?.().catch(()=>{});}} className="rounded border border-[#CBD7E3] px-2 py-1">Fullscreen</button>
+      <button aria-pressed={showAnalysis} onClick={()=>setShowAnalysis(v=>!v)}>Analysis</button>
+      <button onClick={()=>setPan(viewport.pan+Math.max(1,Math.round(viewport.count/3)))} disabled={viewport.pan>=candles.length-viewport.count} aria-label="Earlier candles">←</button>
+      <button onClick={()=>setPan(Math.max(0,viewport.pan-Math.max(1,Math.round(viewport.count/3))))} disabled={viewport.pan===0} aria-label="Later candles">→</button>
+      <button onClick={()=>setPan(0)}>Latest</button>
     </div>
-    <div className="flex flex-wrap gap-1 border-b border-[#CBD7E3] p-2 text-xs">
-      {(["cursor","trend","hline","vline","ray","rect","fib","text","erase"] as Tool[]).map(k=><button key={k} onClick={()=>{setTool(k);setPending(null)}} className={`rounded border px-2 py-1 ${tool===k?"border-[#CBD7E3] bg-[#F1F7FC]":"border-[#CBD7E3]"}`}>{k}</button>)}
+    <div className="zx-chart-toolbar">
+      {(["cursor","trend","hline","vline","ray","rect","fib","text","erase"] as Tool[]).map(k=><button key={k} onClick={()=>{setTool(k);setPending(null)}} aria-pressed={tool===k} className={`rounded border px-2 py-1 ${tool===k?"border-[#CBD7E3] bg-[#F1F7FC]":"border-[#CBD7E3]"}`}>{k}</button>)}
       <button onClick={undo} className="rounded border border-[#CBD7E3] px-2 py-1">Undo</button>
       <button onClick={redoOnce} className="rounded border border-[#CBD7E3] px-2 py-1">Redo</button>
-      <button onClick={()=>commit([])} className="rounded border border-[#CBD7E3] px-2 py-1">Clear</button>
+      <button onClick={()=>{if(drawings.length&&window.confirm("Clear all drawings for this chart?"))commit([])}} className="rounded border border-[#CBD7E3] px-2 py-1">Clear</button>
       {pending?<span className="px-2 py-1 text-[#05070B]">Select second point…</span>:null}
     </div>
-    <div className="flex flex-wrap gap-3 border-b border-[#CBD7E3] px-3 py-1.5 text-[11px] text-[#05070B]">
+    <div className="zx-chart-ohlc" data-visible-count={viewport.count} data-history-offset={viewport.pan}>
       {hovered?<><span>{new Date(hovered.time).toLocaleString()}</span><span>O {fmt(hovered.open)}</span><span>H {fmt(hovered.high)}</span><span>L {fmt(hovered.low)}</span><span>C {fmt(hovered.close)}</span><span>V {fmt(Number(hovered.volume??0))}</span></>:<span>No candles</span>}
       <span className="ml-auto">Candle {Math.floor(remaining/60000).toString().padStart(2,"0")}:{Math.floor((remaining%60000)/1000).toString().padStart(2,"0")}</span>
     </div>
-    <div ref={stageRef} className="zx-pro-chart-stage relative w-full touch-none select-none" style={{height}}
-      onWheel={e=>{e.preventDefault();setVisibleCount(v=>Math.max(20,Math.min(300,v+(e.deltaY>0?8:-8))))}}
+    <div ref={stageRef} className="zx-pro-chart-stage relative w-full touch-none select-none" style={{height:`max(${Math.min(height, 410 + (indicators.has("volume")?64:0) + (indicators.has("rsi")?75:0) + (indicators.has("macd")?75:0) + (indicators.has("atr")?65:0))}px, 55dvh)`}}
+      onWheel={e=>{setVisibleCount(v=>Math.max(10,Math.min(300,Math.round(v*(e.deltaY>0?1.15:.87)))));}}
       onPointerDown={e=>{
-        const exitLine=tool==="cursor"?exitLineFromEvent(e):null;
-        if(exitLine){
-          e.preventDefault();
-          onExitPriceLine?.(exitLine);
-          return;
-        }
         pointers.current.set(e.pointerId,{x:e.clientX,y:e.clientY});
-        if(tool!=="cursor"){applyTool(e);return}
-        drag.current={x:e.clientX,pan};
-        e.currentTarget.setPointerCapture(e.pointerId)
+        e.currentTarget.setPointerCapture(e.pointerId);
+        if(pointers.current.size===2){const pts=[...pointers.current.values()];pinch.current={distance:Math.max(1,Math.hypot(pts[0]!.x-pts[1]!.x,pts[0]!.y-pts[1]!.y)),count:viewport.count};drag.current=null;return;}
+        if(tool!=="cursor"){applyTool(e);return;}
+        drag.current={x:e.clientX,pan:viewport.pan};
       }}
-      onPointerMove={e=>{const rect=e.currentTarget.getBoundingClientRect();const idx=Math.max(0,Math.min(visible.length-1,Math.floor((e.clientX-rect.left)/rect.width*visible.length)));setHoverIndex(idx);pointers.current.set(e.pointerId,{x:e.clientX,y:e.clientY});if(pointers.current.size===2){const pts=[...pointers.current.values()];const d=Math.abs(pts[0]!.x-pts[1]!.x);const last=(e.currentTarget.dataset.pinch?Number(e.currentTarget.dataset.pinch):d);if(Math.abs(d-last)>8){setVisibleCount(v=>Math.max(20,Math.min(300,v+(d>last?-6:6))));e.currentTarget.dataset.pinch=String(d)}return}if(drag.current){const slot=Math.max(1,rect.width/Math.max(20,visible.length));setPan(drag.current.pan+Math.round((drag.current.x-e.clientX)/slot))}}}
-      onPointerUp={e=>{pointers.current.delete(e.pointerId);drag.current=null;delete e.currentTarget.dataset.pinch;try{e.currentTarget.releasePointerCapture(e.pointerId)}catch{}}}
-      onPointerCancel={e=>{pointers.current.delete(e.pointerId);drag.current=null}}
-      onPointerLeave={()=>{setHoverIndex(null);if(!pointers.current.size)drag.current=null}}>
-      <canvas ref={canvasRef} className="absolute inset-0"/>
+      onPointerMove={e=>{
+        const rect=e.currentTarget.getBoundingClientRect(),g=chartGeometry(rect.width,rect.height,indicators);
+        const idx=Math.floor((e.clientX-rect.left-g.left)/g.plotW*visible.length);
+        setHoverIndex(idx>=0&&idx<visible.length?idx:null);
+        if(!pointers.current.has(e.pointerId))return;
+        pointers.current.set(e.pointerId,{x:e.clientX,y:e.clientY});
+        if(pointers.current.size===2&&pinch.current){const pts=[...pointers.current.values()];const d=Math.max(1,Math.hypot(pts[0]!.x-pts[1]!.x,pts[0]!.y-pts[1]!.y));setVisibleCount(Math.max(10,Math.min(300,Math.round(pinch.current.count*pinch.current.distance/d))));return;}
+        if(drag.current){const slot=Math.max(1,g.plotW/Math.max(1,visible.length));setPan(chartViewport(candles.length,visibleCount,drag.current.pan+Math.round((e.clientX-drag.current.x)/slot)).pan);}
+      }}
+      onPointerUp={e=>{pointers.current.delete(e.pointerId);drag.current=null;pinch.current=null;}}
+      onPointerCancel={e=>{pointers.current.delete(e.pointerId);drag.current=null;pinch.current=null;}}
+      onPointerLeave={()=>setHoverIndex(null)}>
+      <canvas ref={canvasRef} className="absolute inset-0" aria-label={`${symbol} candlestick chart`}/>
     </div>
+    {priceLines.filter(line=>line.exit).map(line=><div key={line.id} className="zx-chart-toolbar"><span>{line.label} · {fmt(line.price)}</span><button disabled={exitBusyId===line.id} onClick={()=>onExitPriceLine?.(line)}>Review exit</button></div>)}
   </div>;
 }

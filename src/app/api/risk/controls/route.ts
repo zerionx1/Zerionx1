@@ -48,6 +48,9 @@ export async function PUT(request: Request) {
   };
 
   if (
+    ![input.riskPerTradePct,input.maxOpenPositions,input.maxTradesPerDay,input.minRiskReward].every(Number.isFinite) ||
+    [input.dailyProfitTarget,input.dailyMaxLoss,input.maxLossPerTrade,input.maxTotalExposure,input.defaultStopLossPct,input.defaultTakeProfitPct,input.trailingStopPct].some(v=>v!==null&&(!Number.isFinite(v)||v<=0)) ||
+    [input.defaultStopLossPct,input.trailingStopPct].some(v=>v!==null&&v>=100) ||
     input.riskPerTradePct <= 0 ||
     input.riskPerTradePct > 100 ||
     input.maxOpenPositions < 1 ||

@@ -9,8 +9,7 @@ export default function BrokersPage() {
           <p className="eyebrow">Connect your trading account</p>
           <h1>Trading Connections</h1>
           <p>
-            Persisted broker state is recognized automatically on reload.
-            Refresh is only a health check.
+            Link and manage your trading accounts in one place.
           </p>
         </div>
         <span className="status-pill">User-authorized access</span>

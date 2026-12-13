@@ -1,0 +1,10 @@
+# Terminal V2 release checklist
+
+This is a staged repair, not a completed platform rewrite. The source review targeted the screenshot regressions, chart and market-data pipelines, broker status, and known order-entry paths. No real orders or production merge were performed.
+
+- UI: replace conflicting legacy type/contrast rules, rebuild landing and navigation, improve mobile spacing. Existing feature layouts remain in place outside the targeted pages.
+- Charts: candle-only scaling, responsive viewport, drag/pinch/wheel and history buttons; manual drawing tools remain, automatic overlays optional. TradingView feature parity is not claimed.
+- Data: preserve provider instrument IDs and timestamps; never manufacture history from missing data; distinguish REST marks and live ticks. Verify Indian session boundaries and provider data against licensed references.
+- Risk: account-level entry pause uses a new RLS-protected Supabase table. Apply migration 20261213000000_account_kill_switch.sql to staging first. Missing migration or database error deliberately blocks new entries. Existing positions and broker-native pending orders are not automatically cancelled. The known manual, paper, opportunity and live proposal entry paths use the gate. Paper entries require recent provider data and a stop loss; live entries remain disabled under the existing execution policy until certified.
+- Remaining safety work: transactional order/fill processing and idempotency; durable broker/account reconciliation; real account balances and contract multipliers; strategy worker runtime and cross-process safety; full endpoint authorization and response review; provider-specific market-session and order lifecycle verification.
+- Verification: review all latest CI results and browser screenshot artifacts at phone and desktop sizes. CI chart fixtures use simulated data only. Authenticated dashboard, actual broker data and demo execution need staging credentials and deployment infrastructure, not credentials in Git. Do not merge until migration and staging validation are ready.

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import hmac
 import os
 import selectors
 import subprocess
@@ -77,7 +78,8 @@ class PersistentExecutor:
         timeout = timeout or EXEC_TIMEOUT
         with self.lock:
             last_error: Exception | None = None
-            for attempt in range(2):
+            attempts = 2 if payload.get("operation") in {"verify","account","positions","market_symbols","market_tick","market_candles"} else 1
+            for attempt in range(attempts):
                 try:
                     self.start()
                     proc = self.proc
@@ -118,7 +120,7 @@ class PersistentExecutor:
                 except (BrokenPipeError, RuntimeError, TimeoutError) as exc:
                     last_error = exc
                     self.stop()
-                    if attempt == 0:
+                    if attempt + 1 < attempts:
                         time.sleep(1.0)
                         continue
                     raise
@@ -149,7 +151,7 @@ class Handler(BaseHTTPRequestHandler):
     def authorized(self):
         return bool(
             TOKEN
-            and self.headers.get("authorization") == f"Bearer {TOKEN}"
+            and hmac.compare_digest(self.headers.get("authorization") or "", f"Bearer {TOKEN}")
         )
 
     def do_HEAD(self):
@@ -199,34 +201,27 @@ class Handler(BaseHTTPRequestHandler):
             status = int(data.pop("_status", 200))
             self.send_json(status, data)
         except TimeoutError:
-            executor.stop()
             self.send_json(
                 504,
-                {"detail": "MT5 worker timeout after automatic executor restart"},
+                {"detail": "Account request timed out. Check order status before retrying."},
             )
         except Exception as exc:
-            executor.stop()
             self.send_json(
                 502,
                 {
-                    "detail": (
-                        "MT5 executor failure after automatic restart: "
-                        f"{type(exc).__name__}: {exc}"
-                    )
+                    "detail": "Account request could not be completed. Check order status before retrying."
                 },
             )
 
 
-if not TOKEN:
-    raise RuntimeError("MT5_BRIDGE_TOKEN is not configured")
+def serve():
+    if not TOKEN:
+        raise RuntimeError("MT5_BRIDGE_TOKEN is not configured")
+    server = ThreadingHTTPServer(("0.0.0.0", PORT), Handler)
+    try:
+        server.serve_forever()
+    finally:
+        executor.stop()
 
-server = ThreadingHTTPServer(("0.0.0.0", PORT), Handler)
-print(
-    f"Zerion MT5 worker listening on 0.0.0.0:{PORT} "
-    f"(persistent executor, script={EXEC_SCRIPT})",
-    flush=True,
-)
-try:
-    server.serve_forever()
-finally:
-    executor.stop()
+if __name__ == "__main__":
+    serve()

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import hashlib
+import hmac
 import json
 import os
 import threading
@@ -23,7 +24,7 @@ seen_lock = threading.Lock()
 def auth(authorization: str | None = Header(default=None)):
     if not BRIDGE_TOKEN:
         raise HTTPException(503, "MT5_BRIDGE_TOKEN is not configured")
-    if authorization != f"Bearer {BRIDGE_TOKEN}":
+    if not hmac.compare_digest(authorization or "", f"Bearer {BRIDGE_TOKEN}"):
         raise HTTPException(401, "Unauthorized")
 
 
@@ -225,17 +226,27 @@ def order_place(
 ):
     if not x_idempotency_key:
         raise HTTPException(400, "x-idempotency-key is required")
-    key = hashlib.sha256(x_idempotency_key.encode()).hexdigest()
+    if len(x_idempotency_key) > 180:
+        raise HTTPException(400, "Invalid order reference")
+    scope = json.dumps([payload.credentials.login, payload.credentials.server.casefold(), payload.credentials.environment, x_idempotency_key])
+    key = hashlib.sha256(scope.encode()).hexdigest()
+    fingerprint = hashlib.sha256(json.dumps(payload.order.model_dump(), sort_keys=True).encode()).hexdigest()
     with seen_lock:
-        if key in seen:
-            return seen[key]
-    result = worker_call(
-        "order_place",
-        payload.credentials,
-        {"order": payload.order.model_dump()},
-    )
+        record = seen.get(key)
+        if record:
+            if record["fingerprint"] != fingerprint:
+                raise HTTPException(409, "Order reference already used")
+            if record["state"] == "complete":
+                return record["result"]
+            raise HTTPException(409, "Order status is not confirmed. Check positions before retrying.")
+        if len(seen) >= 10000:
+            raise HTTPException(503, "Order reconciliation is required")
+        seen[key] = {"fingerprint": fingerprint, "state": "pending"}
+    # Never resubmit an uncertain mutation in this process. Durable broker
+    # reconciliation across process restarts remains a release requirement.
+    result = worker_call("order_place", payload.credentials, {"order": payload.order.model_dump()})
     with seen_lock:
-        seen[key] = result
+        seen[key] = {"fingerprint": fingerprint, "state": "complete", "result": result}
     return result
 
 

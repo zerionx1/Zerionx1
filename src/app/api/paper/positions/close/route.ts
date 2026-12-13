@@ -1,3 +1,4 @@
+import { executableQuote } from "@/lib/market-data/executable-quote";
 import { fail, ok } from "@/lib/security/api-response";
 import { paperStore } from "@/lib/paper/paper-store";
 import { quoteStore } from "@/lib/market/quote-store";
@@ -11,13 +12,14 @@ export async function POST(request: Request) {
     const p = await paperStore.getPosition(body.positionId);
     if (!p)
       return fail("PAPER_POSITION_NOT_FOUND", "Paper position not found", 404);
-    const quote = await quoteStore.get(p.symbol);
-    const exitPrice = quote?.price ?? p.markPrice ?? p.averagePrice;
+    const quote=await quoteStore.get(p.instrumentId??p.symbol).catch(()=>null);
+    if(!executableQuote(quote,p.instrumentId))return fail("QUOTE_UNAVAILABLE","A recent market price is unavailable. Try again when updates resume.",409);
+    const exitPrice=quote.price;
     return ok(await paperStore.closePosition(body.positionId, exitPrice));
-  } catch (e) {
+  } catch {
     return fail(
       "PAPER_EXIT_FAILED",
-      e instanceof Error ? e.message : "Could not close paper position",
+      "Unable to confirm the exit. Review your positions before retrying.",
       400,
     );
   }

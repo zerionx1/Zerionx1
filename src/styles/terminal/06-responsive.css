@@ -122,9 +122,7 @@ body{
   border-color:var(--terminal-sand)!important;
 }
 
-.dashboard-page :is(h1,h2,h3,h4,h5,h6,strong,label,p,span,small,li,a,button,input,select,textarea):not(.page-heading *):not(.x1-page-heading *):not(.x1-hero-panel *):not(.x1-sidebar *):not(.x1-mobile-nav__item.is-active *):not(.zx-mobile-nav-item.is-active *):not(.zx-tv-canvas):not(.zx-tv-canvas *){
-  color:#172321!important;
-}
+/* Removed global text-color override: semantic components set their own contrast. */
 
 .dashboard-page h1,.dashboard-page h2,.dashboard-page h3,.dashboard-page h4{
   font-family:Georgia,"Times New Roman",serif!important;
