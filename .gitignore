@@ -12,3 +12,5 @@ tsconfig.tsbuildinfo
 
 __pycache__/
 *.pyc
+
+.phase-backups/
