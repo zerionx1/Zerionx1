@@ -50,3 +50,5 @@ Baseline main 313e4fee61ad28128ec1da9044ef226aeaa918d2: PRs 1–5 merged; four m
 40. Release checklist and evidence-based production readiness.
 
 Batch 1 is a signal-preview foundation, not a complete graph engine or 24/7 deployment. The existing heuristic evaluator does not faithfully execute arbitrary strategy graphs. Only configured CoinDCX spot pairs and supported timeframes are accepted in this first scheduler. The existing browser-only route is replaced by the same leased preview path. No real orders or production migration. Infrastructure and authenticated staging remain unverified.
+
+Batch 1 database CI applies the actual combined deployment schema and scheduler migration; isolated tests cover cross-owner claim/finish, live exclusion, duplicate claim, lease recovery, stale token, repeated candle and pause. No actual parallel database-session load test or deployed worker verification yet.
