@@ -21,7 +21,7 @@ export async function POST(request:Request){
  async function priorResponse(){
   if(!identity)return null;
   const order=await paperStore.getOrderByClientId(identity.clientOrderId);
-  if(!order)return null;
+  if(!order)return await paperStore.hasUsedOrderReference(identity.clientOrderId)?fail("ORDER_ALREADY_RECORDED","This reference was used previously. The original order is no longer in your history. Do not retry it.",409):null;
   if(order.requestFingerprint!==identity.fingerprint)return fail("ORDER_REFERENCE_CONFLICT","This order reference is already used for different details.",409);
   if(order.status==="filled")return ok({accepted:true,order,replayed:true});
   return fail("ORDER_ALREADY_RECORDED","This order has already been recorded. Review your order history.",409,order);

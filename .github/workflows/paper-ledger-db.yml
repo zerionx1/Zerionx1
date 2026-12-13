@@ -40,7 +40,7 @@ jobs:
           create table public.subscriptions(owner_id uuid);
           create table public.trade_proposals(id uuid primary key, owner_id uuid, broker_key text, created_at timestamptz);
           SQL
-          for file in 20260806_production_core.sql 20260806_zip2_to_zip4_combined.sql 20260818_final_paper_closures.sql 20260820_pack1_charts_paper_controls.sql 20260820_pack2_strategy_risk_runtime_rls.sql 20260905_phase5_runtime_broker_integrity.sql 20261213000000_account_kill_switch.sql 20261213000100_atomic_paper_fill.sql 20261213000200_atomic_paper_reset.sql 20261213000300_atomic_paper_marks.sql 20261213000400_paper_daily_pnl.sql 20261213000500_paper_transaction_risk.sql 20261213000600_strategy_signal_scheduler.sql; do
+          for file in 20260806_production_core.sql 20260806_zip2_to_zip4_combined.sql 20260818_final_paper_closures.sql 20260820_pack1_charts_paper_controls.sql 20260820_pack2_strategy_risk_runtime_rls.sql 20260905_phase5_runtime_broker_integrity.sql 20261213000000_account_kill_switch.sql 20261213000100_atomic_paper_fill.sql 20261213000200_atomic_paper_reset.sql 20261213000300_atomic_paper_marks.sql 20261213000400_paper_daily_pnl.sql 20261213000500_paper_transaction_risk.sql 20261213000600_strategy_signal_scheduler.sql 20261213000700_paper_request_tombstones.sql 20261213000800_versioned_strategy_preview.sql 20261213000900_strategy_lease_race_guard.sql; do
             psql -v ON_ERROR_STOP=1 -f "supabase/migrations/$file"
           done
       - name: Verify fill, rollback, ownership, duplicate prevention and stop settlement
@@ -48,3 +48,12 @@ jobs:
 
       - name: Verify strategy scheduler claims and stale results
         run: psql -v ON_ERROR_STOP=1 -f tests/database/strategy-scheduler.sql
+
+      - name: Verify paper request references survive reset
+        run: psql -v ON_ERROR_STOP=1 -f tests/database/paper-request-tombstones.sql
+
+      - name: Verify instrument binding and exact strategy snapshot
+        run: psql -v ON_ERROR_STOP=1 -f tests/database/versioned-strategy-preview.sql
+
+      - name: Verify concurrent fill and lease in separate database sessions
+        run: bash tests/database/concurrent-paper-runtime.sh
