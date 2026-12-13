@@ -2,9 +2,11 @@ import fs from "node:fs";
 
 const required = [
   ["src/components/markets/chart-execution-panel.tsx", "/api/chart/trade"],
-  ["src/app/api/chart/trade/route.ts", "executeApprovedOpportunity"],
+  ["src/app/api/chart/trade/route.ts", "executeManualTrade"],
+  ["src/app/api/chart/trade/route.ts", "assertNewEntryAllowed"],
   ["src/components/markets/market-chart-terminal.tsx", "ChartExecutionPanel"],
-  ["src/components/markets/zerion-provider-chart.tsx", "autoStructureLines"],
+  ["src/components/markets/zerion-provider-chart.tsx", "normalizeProviderCandles"],
+  ["src/components/charts/zerion-pro-chart.tsx", "showAnalysis"],
   ["src/components/charts/zerion-pro-chart.tsx", "autoTrend"],
   ["src/app/api/automation/market-scan/route.ts", "export const POST=run"],
   ["src/workers/background-ai-loop.ts", "AbortSignal.timeout(55_000)"],
@@ -22,7 +24,8 @@ const required = [
   ["src/lib/brokers/upstox-client.ts", "gttOrders"],
   ["supabase/migrations/20260828_scanner_lifecycle_hardening.sql", "agent_developing_setups"],
   ["supabase/migrations/20260828_scanner_lifecycle_hardening.sql", "broker_lifecycle_state"],
-  ["src/app/layout.tsx", "zerion-v4-completion.css"],
+  ["src/app/layout.tsx", "./globals.css"],
+  ["src/app/globals.css", "../styles/terminal/10-marketing.css"],
 ];
 
 let failed = false;

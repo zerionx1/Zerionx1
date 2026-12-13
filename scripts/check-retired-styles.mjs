@@ -36,14 +36,14 @@ const retired=[
   "APPLY_PHASE_19.sh"
 ];
 const names=retired.map(path=>basename(path));
+const violations=[];
 async function scan(dir){
  for(const entry of await readdir(dir,{withFileTypes:true})){
   const path=join(dir,entry.name);
   if(entry.isDirectory())await scan(path);
   else if(/\.(ts|tsx|js|jsx|mjs|cjs|css|json|yml|yaml|sh|py)$/.test(path)&&!path.endsWith("check-retired-styles.mjs")){
    const content=await readFile(path,"utf8");
-   const hit=names.find(name=>content.includes(name));
-   if(hit)throw new Error("Retired file reference: "+path+" -> "+hit);
+   for(const hit of names.filter(name=>content.includes(name)))violations.push(path+" -> "+hit);
   }
  }
 }
@@ -52,4 +52,5 @@ for(const path of retired){
  if(exists)throw new Error("Retired file still tracked: "+path);
 }
 for(const dir of ["src","scripts",".github/workflows"])await scan(dir);
+if(violations.length)throw new Error("Retired file references:\n"+violations.join("\n"));
 console.log("Retired styles and patch installers are absent; no references in application, scripts or workflows.");
