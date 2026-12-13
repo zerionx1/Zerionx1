@@ -3,10 +3,19 @@ import { adminRest } from "@/lib/supabase/admin-rest";
 import type { PaperAccount, PaperOrder, PaperPosition } from "@/types/paper-trading";
 import { currentUser, insert, select } from "@/lib/supabase/rest";
 type Row=Record<string,unknown>;const n=(v:unknown)=>Number(v??0);
-function accountFrom(r:Row):PaperAccount{return{id:String(r.id),userId:String(r.owner_id),name:String(r.name),currency:String(r.currency),startingBalance:n(r.starting_balance),cashBalance:n(r.cash_balance),equity:n(r.equity),buyingPower:n(r.buying_power),dailyPnl:n(r.daily_pnl),totalPnl:n(r.total_pnl),createdAt:String(r.created_at),updatedAt:String(r.updated_at),resetAt:r.reset_at?String(r.reset_at):undefined}}
+function accountFrom(r:Row):PaperAccount{return{id:String(r.id),userId:String(r.owner_id),name:String(r.name),currency:String(r.currency),startingBalance:n(r.starting_balance),cashBalance:n(r.cash_balance),equity:n(r.equity),buyingPower:n(r.buying_power),dailyPnl:n(r.daily_pnl),dailyPnlDay:String(r.daily_pnl_day??""),totalPnl:n(r.total_pnl),createdAt:String(r.created_at),updatedAt:String(r.updated_at),resetAt:r.reset_at?String(r.reset_at):undefined}}
 function positionFrom(r:Row):PaperPosition{return{id:String(r.id),accountId:String(r.account_id),instrumentId:r.instrument_id?String(r.instrument_id):undefined,symbol:String(r.symbol),market:r.market as PaperPosition["market"],quantity:n(r.quantity),averagePrice:n(r.average_price),markPrice:n(r.mark_price),unrealizedPnl:n(r.unrealized_pnl),realizedPnl:n(r.realized_pnl),openedAt:String(r.opened_at),updatedAt:String(r.updated_at),stopLoss:r.stop_loss==null?undefined:n(r.stop_loss),targetPrice:r.target_price==null?undefined:n(r.target_price)}}
 export const paperStore={
- async getAccount(){const user=await currentUser();let rows=await select("paper_accounts",`owner_id=eq.${user.id}&limit=1`);if(!rows[0])rows=await insert<Row>("paper_accounts",{owner_id:user.id});return accountFrom(rows[0]!)},
+ async getAccount(){
+  const user=await currentUser();
+  let rows=await select("paper_accounts",`owner_id=eq.${user.id}&limit=1`);
+  if(!rows[0])rows=await insert<Row>("paper_accounts",{owner_id:user.id});
+  const account=rows[0];if(!account||String(account.owner_id)!==user.id)throw new Error("Paper account unavailable");
+  if(account.daily_pnl_day===new Date().toISOString().slice(0,10))return accountFrom(account);
+  const refreshed=await adminRest<Row[]>("rpc/refresh_paper_trading_day",{method:"POST",body:JSON.stringify({p_owner_id:user.id,p_account_id:account.id})});
+  if(!refreshed[0]||String(refreshed[0].owner_id)!==user.id)throw new Error("Unable to verify trading day");
+  return accountFrom(refreshed[0]);
+ },
  async setStartingBalance(amount:number){return this.changeCapital(amount,false)},
  async resetAccount(amount?:number){return this.changeCapital(amount,true)},
  async changeCapital(amount:number|undefined,clearHistory:boolean){
