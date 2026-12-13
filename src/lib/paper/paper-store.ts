@@ -15,6 +15,11 @@ export const paperStore={
   await adminRest("rpc/reset_paper_ledger",{method:"POST",body:JSON.stringify({p_owner_id:user.id,p_account_id:account.id,p_capital:amount??null,p_clear_history:clearHistory,p_expected_updated_at:account.updatedAt})});
   return this.getAccount();
  },
+ async getOrderByClientId(clientOrderId:string){
+  const user=await currentUser();
+  const row=(await select("paper_orders",`owner_id=eq.${user.id}&client_order_id=eq.${encodeURIComponent(clientOrderId)}&limit=1`))[0];
+  return row?row.order_data as PaperOrder:undefined;
+ },
  async listOrders(){const user=await currentUser();const rows=await select("paper_orders",`owner_id=eq.${user.id}&order=created_at.desc`);return rows.map(r=>r.order_data as PaperOrder)},
  async listPositions(){const user=await currentUser();const rows=await select("paper_positions",`owner_id=eq.${user.id}&order=opened_at.desc`);return rows.map(positionFrom)},
  async getPosition(id:string){const user=await currentUser();const row=(await select("paper_positions",`owner_id=eq.${user.id}&id=eq.${encodeURIComponent(id)}&limit=1`))[0];return row?positionFrom(row):undefined},

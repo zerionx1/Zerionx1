@@ -1,0 +1,16 @@
+# Release hardening after PR #3
+Base: verified merged PR #3, commit d7ecb4fd199612fb21925e1d6d7d5be88b99b645. Cleanup PR #4 is separate; do not overwrite or merge it here.
+
+## First incremental phase
+Paper order HTTP retries: optional UUID request key on the main paper-order route; deterministic request identity and payload fingerprint, authenticated lookup of recorded order before risk checks, replay of previously filled order, conflict for changed payload and retry lookup after uncertain persistence. Existing unique owner/client-order-ID constraint and transactional fill remain authoritative. Main paper order UI uses the same key for retry and risk-confirmation and prevents double clicks; successful submission clears the key. Notification failure cannot change the order result. Added request-identity unit tests.
+
+Limits: this does not yet cover chart/manual/agent/legacy order paths, cross-tab or reload persistence, reset deleting order history, rejected responses across all codes, or live broker reconciliation. A missing key remains supported for legacy callers. CI and authenticated staging integration still required.
+
+## Next phases
+1. Finish HTTP retry protection on remaining paths and integration tests including duplicate concurrent requests.
+2. Define trading-day boundary and daily realized P&L rollover; database-backed risk and kill-switch serialization.
+3. Durable paper-only strategy worker, scheduling, leases, idempotent signals, safe restart, execution tests.
+4. Broker isolation and reconciled order state; MT5 demo infrastructure and real provider data verification.
+5. Whole-app UI accessibility, chart interaction and source audit; final integrated staging evidence.
+
+Do not deploy or enable unverified real-money execution. Apply migrations and test only in an explicitly authorized staging environment. Keep credentials outside code. No claim of full completion without evidence.
