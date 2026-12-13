@@ -14,3 +14,6 @@ Limits: this does not yet cover chart/manual/agent/legacy order paths, cross-tab
 5. Whole-app UI accessibility, chart interaction and source audit; final integrated staging evidence.
 
 Do not deploy or enable unverified real-money execution. Apply migrations and test only in an explicitly authorized staging environment. Keep credentials outside code. No claim of full completion without evidence.
+
+## Reload-safe paper order references
+Persist an unresolved request reference by paper account in browser storage before sending. Retain it on uncertain responses; block different payloads and reset epochs until reviewed. Same payload can retry using the same ID after reload. A confirmed response clears only its own reference. Users can explicitly clear the reference after reviewing history, with a duplicate-risk warning. Storage failure blocks submission. Four regression tests added. Does not provide atomic cross-tab coordination or durable server tombstones after account reset; chart and agent paths still pending. CI pending.
