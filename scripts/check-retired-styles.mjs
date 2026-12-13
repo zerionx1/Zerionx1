@@ -35,7 +35,7 @@ const retired=[
   "APPLY_PHASE_18.sh",
   "APPLY_PHASE_19.sh"
 ];
-const names=retired.map(basename);
+const names=retired.map(path=>basename(path));
 async function scan(dir){
  for(const entry of await readdir(dir,{withFileTypes:true})){
   const path=join(dir,entry.name);
