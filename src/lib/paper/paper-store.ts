@@ -29,6 +29,11 @@ export const paperStore={
   const row=(await select("paper_orders",`owner_id=eq.${user.id}&client_order_id=eq.${encodeURIComponent(clientOrderId)}&limit=1`))[0];
   return row?row.order_data as PaperOrder:undefined;
  },
+ async hasUsedOrderReference(clientOrderId:string){
+  const user=await currentUser();
+  const rows=await adminRest<Row[]>(`paper_used_order_refs?owner_id=eq.${encodeURIComponent(user.id)}&client_order_id=eq.${encodeURIComponent(clientOrderId)}&select=client_order_id&limit=1`);
+  return rows.length>0;
+ },
  async listOrders(){const user=await currentUser();const rows=await select("paper_orders",`owner_id=eq.${user.id}&order=created_at.desc`);return rows.map(r=>r.order_data as PaperOrder)},
  async listPositions(){const user=await currentUser();const rows=await select("paper_positions",`owner_id=eq.${user.id}&order=opened_at.desc`);return rows.map(positionFrom)},
  async getPosition(id:string){const user=await currentUser();const row=(await select("paper_positions",`owner_id=eq.${user.id}&id=eq.${encodeURIComponent(id)}&limit=1`))[0];return row?positionFrom(row):undefined},

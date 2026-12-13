@@ -52,3 +52,6 @@ Baseline main 313e4fee61ad28128ec1da9044ef226aeaa918d2: PRs 1–5 merged; four m
 Batch 1 is a signal-preview foundation, not a complete graph engine or 24/7 deployment. The existing heuristic evaluator does not faithfully execute arbitrary strategy graphs. Only configured CoinDCX spot pairs and supported timeframes are accepted in this first scheduler. The existing browser-only route is replaced by the same leased preview path. No real orders or production migration. Infrastructure and authenticated staging remain unverified.
 
 Batch 1 database CI applies the actual combined deployment schema and scheduler migration; isolated tests cover cross-owner claim/finish, live exclusion, duplicate claim, lease recovery, stale token, repeated candle and pause. No actual parallel database-session load test or deployed worker verification yet.
+
+## Batch 2 progress
+- Point 18: implemented durable owner-scoped used order references, including migration backfill and atomic insertion trigger. Reset deletes visible history but preserves minimal used reference. Historical orders removed before this migration cannot be reconstructed. Direct ledger write permissions remain a separate pending item. API recognizes retired references and rejects retry. PostgreSQL tests exercise rollback, reset, and owner scope. CI pending.
