@@ -26,5 +26,6 @@ export function evaluatePreviewGraph(graph:PreviewGraph,candles:Candle[]){
  const indicator=(rows:number[])=>graph.indicator==="sma"?rows.slice(-graph.period).reduce((a,b)=>a+b,0)/graph.period:rows.slice(graph.period).reduce((a,b)=>a+(b-a)*2/(graph.period+1),rows.slice(0,graph.period).reduce((a,b)=>a+b,0)/graph.period);
  const price=values.at(-1)!,prev=values.at(-2)!,current=indicator(values),prior=indicator(values.slice(0,-1));
  const matches=graph.operator==="gt"?price>current:graph.operator==="lt"?price<current:graph.operator==="crosses-above"?prev<=prior&&price>current:prev>=prior&&price<current;
+ if(!finite(current)||!finite(prior))throw Error("Non-finite indicator");
  return {signal:matches?graph.side:"flat" as const,price,reason:matches?"Explicit graph condition matched":"Explicit graph condition not met"};
 }
