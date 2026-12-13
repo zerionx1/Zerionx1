@@ -8,7 +8,7 @@ export interface PaperOrder {
   limitPrice?: number; stopPrice?: number; stopLoss?: number; targetPrice?: number;
   maxLoss?: number; maxProfit?: number; averageFillPrice?: number;
   filledQuantity: number; status: PaperOrderStatus; createdAt: string; updatedAt: string;
-  clientOrderId: string; rejectionReason?: string;
+  clientOrderId: string; requestFingerprint?: string; rejectionReason?: string;
 }
 export interface PaperPosition {
   id: string; accountId: string; instrumentId?: string; symbol: string; market: MarketKind;
@@ -19,6 +19,6 @@ export interface PaperPosition {
 export interface PaperAccount {
   id: string; userId: string; name: string; currency: string;
   startingBalance: number; cashBalance: number; equity: number;
-  buyingPower: number; dailyPnl: number; totalPnl: number;
+  buyingPower: number; dailyPnl: number; totalPnl: number; dailyPnlDay?: string;
   createdAt: string; updatedAt?: string; resetAt?: string;
 }

@@ -12,7 +12,7 @@ function modeOf(value: string | null): TradingMode {
 function optionalNumber(value: unknown) {
   if (value === null || value === "" || value === undefined) return null;
   const number = Number(value);
-  return Number.isFinite(number) ? number : null;
+  return number;
 }
 
 export async function GET(request: Request) {
