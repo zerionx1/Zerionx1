@@ -58,16 +58,18 @@ export function AccountCommandCenter({
         </div>
       </section>
 
-      <div className="x1-metric-grid">
+      <section className="x1-luxury-panel"><div className="x1-panel-heading"><div><span className="x1-kicker">Simulation only</span><h3>Paper account</h3></div><Link href="/dashboard/paper">Open paper workspace</Link></div><div className="x1-metric-grid">
         {cards.map(([label, value]) => (
           <article className="x1-metric-card" key={label}>
             <span>{label}</span>
             <strong>{value}</strong>
-            <small>Recorded paper balance</small>
+            <small>Simulated ledger balance</small>
           </article>
         ))}
       </div>
 
+      </section>
+      <section className="x1-luxury-panel"><div className="x1-panel-heading"><div><span className="x1-kicker">Broker accounts</span><h3>Live trading</h3></div><Link href="/dashboard/live-trading">Open live workspace</Link></div><p>Live balances and positions are shown in the connected broker workspace, separately from simulation.</p><div className="x1-metric-grid">{[["Indian market","/dashboard/markets"],["Forex","/dashboard/markets/forex"],["Crypto","/dashboard/markets?market=crypto"],["Broker connections","/dashboard/brokers"]].map(([label,href])=><Link className="x1-metric-card" key={label} href={href}><strong>{label}</strong><span>Open workspace</span></Link>)}</div></section>
       <div className="zx-home-two-column">
         <section className="x1-luxury-panel">
           <div className="x1-panel-heading">
@@ -98,7 +100,7 @@ export function AccountCommandCenter({
             <WalletCards />
           </div>
           <div className="x1-summary-list">
-            <div><span>Open positions</span><strong>{positions?.length??"Unavailable"}</strong></div>
+            <div><span>Open paper positions</span><strong>{positions?.length??"Unavailable"}</strong></div>
             <div><span>Saved strategies</span><strong>{strategies?.length??"Unavailable"}</strong></div>
             <div><span>Active alerts</span><strong>{alerts??"Unavailable"}</strong></div>
             <div><span>Watched instruments</span><strong>{watchlistCount??"Unavailable"}</strong></div>
