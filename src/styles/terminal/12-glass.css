@@ -133,3 +133,7 @@ body .marketing-page .zx-pricing-card :is(button,a) *{color:var(--zx-obsidian)!i
 body .zx-lux-site .zx-site-menu-toggle:focus-visible,body .zx-lux-site a:focus-visible,body .zx-lux-site button:focus-visible,body .zx-lux-site summary:focus-visible{outline:2px solid var(--zx-gold)!important;outline-offset:4px}
 body .zx-lux-site .zx-hero-media{z-index:0}
 body .zx-lux-site .zx-video-control{z-index:4}
+
+/* Explicit opt-in, outside utility layers; retain opaque fallback for browsers without backdrop support. */
+html body .zx-site.zx-lux-site .glass-panel{ -webkit-backdrop-filter:blur(14px)!important;backdrop-filter:blur(14px)!important; }
+@supports not (backdrop-filter:blur(1px)){html body .zx-site.zx-lux-site .glass-panel{background:linear-gradient(145deg,#252421,#19191C)!important}}

@@ -15,8 +15,8 @@
 html {font-family:var(--terminal-font)!important;font-size:16px!important;background:var(--terminal-paper)!important}
 body {margin:0;background:var(--terminal-paper)!important;color:var(--terminal-ink)!important;font-family:var(--terminal-font)!important;font-weight:400!important;line-height:1.5}
 body :is(h1,h2,h3,h4,h5,h6,p,span,small,strong,label,li,a,button,input,select,textarea,td,th) {font-family:var(--terminal-font)!important;letter-spacing:normal!important;text-shadow:none!important}
-body *,body *::before,body *::after {backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
-body :is(.x1-app-shell,.marketing-page,.dashboard-page){background-image:none!important}
+/* Backdrop filters are explicitly enabled on glass surfaces, not globally reset. */
+body .dashboard-page{background-image:none!important}
 .x1-app-shell::before,.x1-app-shell::after,.cinematic-background,.zx-luxury-hero::before,.zx-luxury-hero::after {display:none!important}
 body :is(h1,h2,h3,h4) {font-weight:650!important;letter-spacing:-.035em!important;line-height:1.18!important}
 body :is(.eyebrow,.x1-kicker){font-size:11px!important;font-weight:700!important;letter-spacing:.075em!important;text-transform:uppercase}
