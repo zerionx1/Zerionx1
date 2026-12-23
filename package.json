@@ -77,6 +77,10 @@
     },
     "minimatch@3.x": {
       "brace-expansion": "^1.1.21"
-    }
+    },
+    "jsdom": {
+      "parse5": "8.1.1"
+    },
+    "semver@^6.0.0": "6.3.2"
   }
 }
