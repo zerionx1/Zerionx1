@@ -4,11 +4,13 @@ import type { MarketInstrument, MarketKind, MarketOverviewItem } from "@/types/m
 
 export function searchMarketCatalog(query:string, market?:MarketKind):MarketInstrument[]{
   const normalized=query.trim().toLowerCase();
+  const compact=(value:string)=>value.toLowerCase().replace(/[^a-z0-9]/g,"");
+  const key=compact(normalized);
   return marketUniverse.filter((instrument)=>{
     if(market&&instrument.market!==market)return false;
     if(!normalized)return true;
     const haystack=[instrument.symbol,instrument.displayName,instrument.exchange,instrument.sector,instrument.market].join(" ").toLowerCase();
-    return haystack.includes(normalized);
+    return haystack.includes(normalized) || (key.length>0 && [instrument.symbol,instrument.displayName,instrument.id].some(value=>compact(value).includes(key)));
   }).slice(0,50);
 }
 
