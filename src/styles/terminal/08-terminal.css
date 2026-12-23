@@ -1,10 +1,10 @@
 /* Migrated component geometry and themed declarations. */
 
 :root {
-  --zx-ink:#101014;
-  --zx-deep:#101014;
+  --zx-ink:var(--brand-ink);
+  --zx-deep:var(--brand-ink);
   --zx-accent:var(--terminal-sand);
-  --zx-paper:#F5F0E8;
+  --zx-paper:var(--brand-paper);
 
   --zx-bg:var(--zx-paper);
   --zx-bg-elevated:var(--zx-paper);
@@ -22,8 +22,8 @@
   --zx-warning:var(--zx-ink);
 
   
-  --zx-chart-bg:#101014;
-  --zx-chart-grid:#101014;
+  --zx-chart-bg:var(--brand-ink);
+  --zx-chart-grid:var(--brand-ink);
   --zx-chart-text:var(--terminal-sand);
   --zx-chart-bull:#16C784;
   --zx-chart-bear:#8B1E2D;
@@ -56,7 +56,6 @@ button,input,select,textarea{font:inherit;letter-spacing:normal}
 .x1-app-shell,
 .dashboard-page,
 .x1-page-enter,
-main,
 .x1-main-content {
   background:var(--zx-paper) !important;
   color:var(--zx-ink) !important;

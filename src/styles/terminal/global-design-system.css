@@ -1,0 +1,94 @@
+/* Canonical brand, typography and surface roles. First-layer important rules beat legacy overrides. */
+:root{
+ --brand-ink:#173A36!important;--brand-paper:#F3F6F2!important;--brand-accent:#86602A!important;
+ --brand-ink-rgb:23,58,54!important;--brand-paper-rgb:243,246,242!important;--brand-accent-rgb:134,96,42!important;
+ --brand-border:#173A3629!important;--brand-soft:#173A360D!important;--brand-frost:#F3F6F2F5!important;
+ --brand-heading:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif!important;
+ --brand-body:Arial,Helvetica,sans-serif!important;
+ --brand-number:ui-monospace,"SFMono-Regular",Consolas,monospace!important;
+ --terminal-ink:var(--brand-ink)!important;--terminal-paper:var(--brand-paper)!important;--terminal-accent:var(--brand-accent)!important;
+ --terminal-sand:#173A361A!important;--terminal-border:var(--brand-border)!important;--terminal-soft:var(--brand-soft)!important;--terminal-muted:var(--brand-ink)!important;--terminal-font:var(--brand-body)!important;
+ --zx-obsidian:var(--brand-ink)!important;--zx-ivory:var(--brand-paper)!important;--zx-gold:var(--brand-accent)!important;
+ --zx-bg:var(--brand-paper)!important;--zx-paper:var(--brand-paper)!important;--zx-bg-elevated:var(--brand-paper)!important;--zx-surface:var(--brand-paper)!important;--zx-surface-soft:var(--brand-soft)!important;--zx-surface-2:var(--brand-soft)!important;--zx-surface-3:var(--brand-soft)!important;--zx-ink:var(--brand-ink)!important;--zx-deep:var(--brand-ink)!important;--zx-text:var(--brand-ink)!important;--zx-muted:var(--brand-ink)!important;--zx-accent:var(--brand-accent)!important;--zx-border:var(--brand-border)!important;--zx-border-strong:var(--brand-ink)!important;--zx-primary:var(--brand-ink)!important;--zx-primary-strong:var(--brand-ink)!important;--border:var(--brand-border)!important;--foreground:var(--brand-ink)!important;--muted:var(--brand-ink)!important;
+ color-scheme:light!important;
+}
+html,body#zerion-app{background:var(--brand-paper)!important;color:var(--brand-ink)!important;font-family:var(--brand-body)!important;font-size:16px!important;line-height:1.55!important;min-width:0!important}
+body#zerion-app :is(h1,h2,h3,h4,h5,h6){font-family:var(--brand-heading)!important;letter-spacing:-.025em!important;line-height:1.2!important;font-weight:700!important;overflow-wrap:anywhere}
+body#zerion-app :is(p,a,span,small,strong,button,input,textarea,select,label,li,summary,td,th){font-family:var(--brand-body)!important;letter-spacing:normal!important;text-shadow:none!important;overflow-wrap:anywhere}
+body#zerion-app :is(.x1-metric-card strong,.x1-hero-value strong,.zx-plan-price,.x1-summary-list strong,td[data-numeric]){font-family:var(--brand-number)!important;font-variant-numeric:tabular-nums!important;letter-spacing:-.035em!important}
+body#zerion-app :is(.eyebrow,.x1-kicker,.zx-eyebrow){font-size:12px!important;letter-spacing:.075em!important;font-weight:700!important;line-height:1.45!important}
+body#zerion-app :is(.x1-app-shell,.dashboard-page,.zx-site,.zx-site-main,.marketing-page,.content-page,.zx-pricing-page,.legal-document,.auth-card){background-color:var(--brand-paper)!important;color:var(--brand-ink)!important}
+body#zerion-app :is(.x1-app-shell,.dashboard-page,.zx-site,.zx-site-main,.marketing-page,.content-page,.zx-pricing-page){background-image:none!important}
+body#zerion-app :is(.dashboard-page,.zx-site-main,.content-page,.zx-pricing-page,.legal-document){min-width:0!important;max-width:100%!important}
+body#zerion-app .dashboard-page{width:min(100%,1600px)!important;margin-inline:auto!important;padding:clamp(14px,2.5vw,30px)!important;padding-bottom:96px!important}
+body#zerion-app .dashboard-page :is(h1,h2,h3,h4,h5,h6,p,span,small,strong,label,li,summary,td,th,a){color:var(--brand-ink)!important;opacity:1!important}
+body#zerion-app :is(.dashboard-page,.zx-site-main,.content-page,.zx-pricing-page,.legal-document,.auth-card) :is(.eyebrow,.x1-kicker,.zx-eyebrow){color:var(--brand-accent)!important}
+body#zerion-app :is(.panel,.x1-luxury-panel,.x1-metric-card,.x1-card,.x1-menu-group,.x1-profile-card,.zx-provider-intro,.zx-broker-card,.zx-strategy-card,.zx-intel-card,.zx-intel-news,.zx-agent-inbox,.zx-agent-notification,.zx-position-card,.zx-position-summary,.zx-trade-card,.zx-chart-commandbar,.zx-chart-stage,.zx-chart-execution,.zx-live-panel,.zx-terminal-shell,.zx-billing-summary,.zx-pricing-card,.quote-card,.signal-card,.order-ticket,.glass-panel,.faq-card,.content-page__grid>section){background-color:var(--brand-frost)!important;background-image:none!important;color:var(--brand-ink)!important;border:1px solid var(--brand-border)!important;border-radius:14px!important;box-shadow:0 6px 22px #173A360B!important;backdrop-filter:blur(12px)!important;-webkit-backdrop-filter:blur(12px)!important;min-width:0!important}
+body#zerion-app :is(.zx-editorial-section,.zx-final-cta,.zx-trust-line,.zx-product,.zx-plan,.zx-capability,.zx-market-feature,.zx-faq-list,.content-page,.zx-pricing-page,.legal-document) :is(h1,h2,h3,h4,p,a,span,small,strong,li,summary,label,button){color:var(--brand-ink)!important;opacity:1!important}
+body#zerion-app :is(.zx-editorial-section,.zx-final-cta,.zx-trust-line,.zx-product,.zx-plan,.zx-capability,.zx-market-feature,.zx-faq-list,.content-page,.zx-pricing-page) :is(.zx-eyebrow,.eyebrow,.zx-market-number,.zx-capability-top>span,.zx-plan-name>span,.zx-process-grid article>span,.zx-text-link,.zx-product-copy>a,.zx-capability>a,.zx-faq-list summary>span){color:var(--brand-accent)!important}
+body#zerion-app :is(.zx-product-tabs button,.x1-setup-row,.x1-summary-list>div,.x1-position-list>div){background-color:var(--brand-paper)!important;color:var(--brand-ink)!important;border-color:var(--brand-border)!important}
+body#zerion-app :is(.x1-setup-row,.x1-summary-list,.x1-position-list,.x1-panel-heading,.x1-metric-card) :is(a,p,span,small,strong,h3){color:var(--brand-ink)!important;opacity:1!important}
+body#zerion-app .x1-setup-row{grid-template-columns:20px minmax(0,1fr) 18px!important;min-height:48px!important}
+body#zerion-app :is(.x1-summary-list>div,.x1-position-list>div){gap:12px!important;flex-wrap:wrap!important}
+body#zerion-app .x1-metric-grid{display:grid!important;grid-template-columns:repeat(4,minmax(0,1fr))!important;gap:12px!important}
+body#zerion-app .x1-metric-card{padding:18px!important;min-width:0!important}
+body#zerion-app .x1-metric-card strong{font-size:clamp(17px,2vw,26px)!important;overflow-wrap:anywhere}
+body#zerion-app .zx-home-two-column{gap:16px!important}
+body#zerion-app .x1-progress{background:var(--brand-soft)!important}body#zerion-app .x1-progress>span{background:var(--brand-accent)!important}
+body#zerion-app :is(.page-heading,.x1-page-heading,.x1-hero-panel){background:var(--brand-paper)!important;color:var(--brand-ink)!important;border-color:var(--brand-border)!important}
+body#zerion-app :is(.x1-hero-value,.zx-product-graph,.zx-site-hero,.zx-site-header,.zx-premium-footer,.x1-sidebar,.zx-terminal-canvas,.zx-pro-chart-stage){background-color:var(--brand-ink)!important;color:var(--brand-paper)!important}
+body#zerion-app :is(.x1-hero-value,.zx-product-graph,.zx-site-hero,.zx-site-header,.zx-premium-footer,.x1-sidebar,.zx-terminal-canvas) :is(h1,h2,h3,h4,p,span,small,strong,a,label,button,li){color:var(--brand-paper)!important;opacity:1!important}
+body#zerion-app .x1-hero-value{min-width:0!important;max-width:100%!important;border-radius:14px!important;padding:18px!important}
+body#zerion-app .x1-hero-value strong{font-size:clamp(22px,3vw,36px)!important}
+body#zerion-app .zx-product-graph svg{color:var(--brand-paper)!important}
+body#zerion-app .zx-product-tabs button[aria-pressed=true]{background:var(--brand-ink)!important;color:var(--brand-paper)!important;border-color:var(--brand-ink)!important}
+body#zerion-app .zx-site-main{max-width:1320px!important;margin-inline:auto!important}
+body#zerion-app .zx-site-hero .zx-hero-shade{background:linear-gradient(90deg,#173A36F7,#173A36D9 40%,#173A3644)!important}
+body#zerion-app .zx-site-header{background:var(--brand-ink)!important;backdrop-filter:blur(18px)!important}
+body#zerion-app .zx-site-menu{background:var(--brand-ink)!important}
+body#zerion-app .zx-site-menu :is(a,strong,small){color:var(--brand-paper)!important}
+body#zerion-app :is(.zx-site-button,.zx-primary-action,.x1-primary-link,.zx-auth-submit,.zx-exit-action,.zx-position-exit){background:var(--brand-ink)!important;color:var(--brand-paper)!important;border:1px solid var(--brand-ink)!important;min-height:44px!important;border-radius:9px!important;font-size:14px!important;font-weight:700!important}
+body#zerion-app :is(.zx-site-button,.zx-primary-action,.x1-primary-link,.zx-auth-submit,.zx-exit-action,.zx-position-exit) *{color:inherit!important}
+body#zerion-app :is(.zx-site-header,.zx-site-hero,.zx-premium-footer) .zx-site-button:not(.secondary){background:var(--brand-paper)!important;color:var(--brand-ink)!important;border-color:var(--brand-paper)!important}
+body#zerion-app :is(.zx-secondary-action,.zx-google-button,.zx-site-button.secondary){background:var(--brand-paper)!important;color:var(--brand-ink)!important;border:1px solid var(--brand-border)!important;min-height:44px!important;border-radius:9px!important}
+body#zerion-app :is(.zx-site-header,.zx-site-hero) .zx-site-button.secondary{background:#F3F6F21A!important;color:var(--brand-paper)!important;border-color:#F3F6F299!important}
+body#zerion-app :is(.zx-site-header,.zx-site-hero) .zx-site-button *{color:inherit!important}
+body#zerion-app :is(.x1-sidebar-link.is-active,.x1-sidebar-link:hover,.x1-mobile-nav__item.is-active){background:var(--brand-paper)!important;color:var(--brand-ink)!important}
+body#zerion-app :is(.x1-sidebar-link.is-active,.x1-sidebar-link:hover,.x1-mobile-nav__item.is-active) *{color:inherit!important}
+body#zerion-app :is(.x1-mobile-header,.x1-mobile-nav,.x1-topbar){background:var(--brand-paper)!important;color:var(--brand-ink)!important;border-color:var(--brand-border)!important}
+body#zerion-app :is(.x1-mobile-header,.x1-mobile-nav,.x1-topbar) :is(a,span,strong,button,small){color:var(--brand-ink)!important}
+body#zerion-app .x1-mobile-header{min-height:60px!important;padding-right:62px!important;gap:8px!important}
+body#zerion-app .x1-mobile-nav__item.is-active{background:var(--brand-soft)!important}
+body#zerion-app :is(.zx-notification-bell,.zx-notification-count){background:var(--brand-ink)!important;color:var(--brand-paper)!important}
+body#zerion-app .zx-notification-dock{position:fixed!important;top:8px!important;right:12px!important;bottom:auto!important;z-index:120!important}
+body#zerion-app .zx-notification-popover{position:absolute!important;inset:52px 0 auto auto!important;height:auto!important;max-height:min(70dvh,520px)!important;width:min(420px,calc(100vw - 24px))!important;overflow:auto!important;background:var(--brand-paper)!important;color:var(--brand-ink)!important;border:1px solid var(--brand-border)!important;box-shadow:0 14px 40px #173A3633!important}
+body#zerion-app .zx-notification-popover :is(p,a,span,small,strong,button){color:var(--brand-ink)!important;opacity:1!important}
+body#zerion-app .zx-notification-popover__head{flex-wrap:wrap!important;gap:10px!important}
+body#zerion-app .zx-notification-popover__list{max-height:min(48dvh,360px)!important;overflow:auto!important}
+body#zerion-app .zx-live-toast{position:fixed!important;inset:auto 14px 90px auto!important;width:min(400px,calc(100vw - 28px))!important;height:auto!important;min-height:0!important;max-height:min(30dvh,180px)!important;overflow:auto!important;display:grid!important;grid-template-columns:26px minmax(0,1fr) 26px!important;align-items:start!important;gap:8px!important;padding:12px!important;background:var(--brand-paper)!important;color:var(--brand-ink)!important;border:1px solid var(--brand-border)!important;box-shadow:0 8px 28px #173A3633!important;z-index:130!important}
+body#zerion-app .zx-live-toast :is(p,a,strong,button){color:var(--brand-ink)!important;opacity:1!important}
+body#zerion-app .zx-live-toast p{font-size:13px!important;line-height:1.45!important}
+body#zerion-app .zx-live-toast>button{width:26px!important;height:26px!important;min-height:26px!important;padding:0!important}
+body#zerion-app .zx-live-toast__icon{width:26px!important;height:26px!important;background:var(--brand-soft)!important}
+body#zerion-app .auth-page{background:var(--brand-ink)!important}
+body#zerion-app .auth-page__brand{color:var(--brand-paper)!important}
+body#zerion-app .auth-card :is(h1,h2,p,span,small,label,a){color:var(--brand-ink)!important}
+body#zerion-app :is(input:not([type=checkbox]):not([type=radio]),select,textarea){background:var(--brand-paper)!important;color:var(--brand-ink)!important;border-color:var(--brand-border)!important;font-size:16px!important;min-height:44px!important}
+body#zerion-app :is(input,textarea)::placeholder{color:var(--brand-ink)!important;opacity:.8!important}
+body#zerion-app :is(button,a,input,select,textarea,summary):focus-visible{outline:2px solid var(--brand-accent)!important;outline-offset:3px!important}
+body#zerion-app .zx-terminal-canvas button[aria-pressed=true]{background:var(--brand-paper)!important;color:var(--brand-ink)!important}
+body#zerion-app .zx-terminal-canvas button[aria-pressed=true] *{color:inherit!important}
+body#zerion-app .zx-terminal-canvas button:not([aria-pressed=true]){background:var(--brand-ink)!important;color:var(--brand-paper)!important}
+body#zerion-app .zx-plan-featured{border-color:var(--brand-accent)!important}
+body#zerion-app :is(.zx-plan-price small,.zx-plan li,.zx-product-copy li){color:var(--brand-ink)!important}
+body#zerion-app :is(.zx-editorial-section,.zx-final-cta) .zx-site-button.secondary{color:var(--brand-ink)!important;background:var(--brand-paper)!important;border-color:var(--brand-border)!important}
+body#zerion-app .zx-premium-footer .zx-eyebrow{color:var(--brand-paper)!important}
+body#zerion-app :is(.zx-market-feature,.zx-capability,.zx-plan) svg{color:var(--brand-accent)!important}
+body#zerion-app .zx-market-number{opacity:1!important}
+body#zerion-app .zx-site-hero h1{font-size:clamp(2.6rem,6vw,5.8rem)!important}
+body#zerion-app :is(.zx-positive,.positive){color:#16734D!important}
+body#zerion-app :is(.zx-negative,.negative){color:#9A2436!important}
+body#zerion-app .x1-hero-value :is(.zx-positive,.zx-negative){color:var(--brand-paper)!important}
+@media(max-width:1023px){body#zerion-app .x1-metric-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important}body#zerion-app .zx-home-two-column{grid-template-columns:minmax(0,1fr)!important}body#zerion-app .x1-hero-panel{min-width:0!important}body#zerion-app .zx-site-nav{display:none!important}body#zerion-app .zx-site-menu-toggle{display:flex!important}}
+@media(max-width:480px){body#zerion-app .dashboard-page{padding-inline:12px!important}body#zerion-app .x1-metric-card{padding:12px!important}body#zerion-app .x1-metric-card strong{font-size:17px!important}body#zerion-app .x1-hero-value{width:100%!important}body#zerion-app .zx-live-toast{max-height:150px!important}body#zerion-app .zx-site-main{padding-inline:12px!important}}
+@media(prefers-reduced-motion:reduce){body#zerion-app *{animation-duration:.01ms!important;transition-duration:.01ms!important}}

@@ -19,9 +19,9 @@
 .zx-site-hero .zx-site-button{background:var(--terminal-sand);color:var(--terminal-ink)!important;border-color:var(--terminal-sand)}
 .zx-site-hero .zx-site-button.secondary{background:transparent;color:var(--terminal-paper)!important;border-color:var(--terminal-sand)}
 .zx-site-hero-actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:24px}
-.zx-site-terminal-card{border:1px solid #101014;border-radius:10px;padding:20px;background:#101014}
+.zx-site-terminal-card{border:1px solid var(--brand-ink);border-radius:10px;padding:20px;background:var(--brand-ink)}
 .zx-site-terminal-card h2{font-size:20px!important;color:var(--terminal-paper)!important;margin-bottom:16px}
-.zx-site-terminal-card div{padding:14px 0;border-bottom:1px solid #101014}
+.zx-site-terminal-card div{padding:14px 0;border-bottom:1px solid var(--brand-ink)}
 .zx-site-terminal-card div:last-child{border:0}
 .zx-site-terminal-card small{display:block;color:var(--terminal-sand)!important;font-size:11px}
 .zx-site-terminal-card strong{display:block;font-size:14px;color:var(--terminal-paper)!important;margin-top:4px}
