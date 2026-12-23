@@ -156,3 +156,11 @@ html body .marketing-page :is(.content-page__grid>section,.faq-card,.zx-pricing-
 html body .auth-page{background-color:var(--brand-ink)!important}
 html body .auth-page .auth-card{background-color:var(--brand-paper)!important;color:var(--brand-ink)!important}
 @media(forced-colors:active){html body #zerion-public-site,html body #zerion-public-site .zx-site-main,html body #zerion-public-site .glass-panel{background:Canvas!important;color:CanvasText!important}html body #zerion-public-site .zx-site-main *{forced-color-adjust:auto}}
+
+/* Classified workspace cards: keep the existing contrast-safe text palette. */
+body .x1-app-shell .dashboard-page :is(.x1-metric-card,.zx-position-card,.zx-chart-stage){min-width:0;border:1px solid rgba(var(--brand-ink-rgb),.20)!important;border-radius:16px!important;background-color:rgba(var(--brand-paper-rgb),.94)!important;box-shadow:0 8px 24px rgba(var(--brand-ink-rgb),.08)!important;backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px)}
+body .x1-app-shell .zx-home-command .x1-metric-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));gap:14px}
+body .x1-app-shell .zx-home-command .x1-metric-card{padding:16px;overflow-wrap:anywhere}
+body .x1-app-shell .zx-chart-workspace .zx-chart-search{min-width:0;flex:1 1 100%}
+body .x1-app-shell .zx-chart-workspace .zx-chart-search input{width:100%;min-height:44px}
+body .x1-app-shell .zx-chart-workspace button[aria-pressed=true]{outline:2px solid var(--brand-ink);outline-offset:2px}
