@@ -16,24 +16,26 @@ export function AccountCommandCenter({
   alerts,
   watchlistCount,
 }: {
-  account: PaperAccount;
-  positions: PaperPosition[];
-  strategies: StrategyDefinition[];
-  alerts: number;
-  watchlistCount: number;
+  account: PaperAccount|null;
+  positions: PaperPosition[]|null;
+  strategies: StrategyDefinition[]|null;
+  alerts: number|null;
+  watchlistCount: number|null;
 }) {
   const setup = [
     { label: "Complete your profile", done: true, href: "/dashboard/settings" },
-    { label: "Create your first strategy", done: strategies.length > 0, href: "/dashboard/strategies" },
-    { label: "Build a market watchlist", done: watchlistCount > 0, href: "/dashboard/watchlists" },
-    { label: "Place a paper order", done: positions.length > 0, href: "/dashboard/paper" },
+    { label: "Create your first strategy", done: strategies===null?null:strategies.length > 0, href: "/dashboard/strategies" },
+    { label: "Build a market watchlist", done: watchlistCount===null?null:watchlistCount > 0, href: "/dashboard/watchlists" },
+    { label: "Place a paper order", done: positions===null?null:positions.length > 0, href: "/dashboard/paper" },
   ];
-  const completed = setup.filter((item) => item.done).length;
+  const completed = setup.filter((item) => item.done===true).length;
+  const known=setup.every(item=>item.done!==null);
+  const money=(value:number|undefined)=>account&&typeof value==="number"?`${account.currency} ${value.toLocaleString()}`:"Unavailable";
   const cards = [
-    ["Paper equity", `${account.currency} ${account.equity.toLocaleString()}`],
-    ["Available cash", `${account.currency} ${account.cashBalance.toLocaleString()}`],
-    ["Buying power", `${account.currency} ${account.buyingPower.toLocaleString()}`],
-    ["Total P&L", `${account.currency} ${account.totalPnl.toLocaleString()}`],
+    ["Paper equity", money(account?.equity)],
+    ["Available cash", money(account?.cashBalance)],
+    ["Buying power", money(account?.buyingPower)],
+    ["Total P&L", money(account?.totalPnl)],
   ];
 
   return (
@@ -49,10 +51,10 @@ export function AccountCommandCenter({
         </div>
         <div className="x1-hero-value">
           <span>Portfolio value</span>
-          <strong>{account.currency} {account.equity.toLocaleString()}</strong>
-          <small className={account.totalPnl >= 0 ? "zx-positive" : "zx-negative"}>
+          <strong>{money(account?.equity)}</strong>
+          {account&&<small className={account.totalPnl >= 0 ? "zx-positive" : "zx-negative"}>
             {account.totalPnl >= 0 ? "+" : ""}{account.totalPnl.toLocaleString()} all-time
-          </small>
+          </small>}
         </div>
       </section>
 
@@ -71,16 +73,16 @@ export function AccountCommandCenter({
           <div className="x1-panel-heading">
             <div>
               <span className="x1-kicker">Workspace setup</span>
-              <h3>{completed} of {setup.length} complete</h3>
+              <h3>{known?`${completed} of ${setup.length} complete`:"Setup status unavailable"}</h3>
             </div>
-            <span className="x1-score-ring">{Math.round((completed / setup.length) * 100)}%</span>
+            <span className="x1-score-ring">{known?`${Math.round((completed / setup.length) * 100)}%`:"—"}</span>
           </div>
-          <div className="x1-progress"><span style={{ width: `${(completed / setup.length) * 100}%` }} /></div>
+          <div className="x1-progress"><span style={{ width: known?`${(completed / setup.length) * 100}%`:"0%" }} /></div>
           <div className="zx-home-setup-list">
             {setup.map((item) => (
               <Link className="x1-setup-row" href={item.href} key={item.label}>
-                {item.done ? <CheckCircle2 /> : <Circle />}
-                <span>{item.label}</span>
+                {item.done===true ? <CheckCircle2 /> : <Circle />}
+                <span>{item.label}{item.done===null?" (unavailable)":""}</span>
                 <ArrowUpRight />
               </Link>
             ))}
@@ -96,10 +98,10 @@ export function AccountCommandCenter({
             <WalletCards />
           </div>
           <div className="x1-summary-list">
-            <div><span>Open positions</span><strong>{positions.length}</strong></div>
-            <div><span>Saved strategies</span><strong>{strategies.length}</strong></div>
-            <div><span>Active alerts</span><strong>{alerts}</strong></div>
-            <div><span>Watched instruments</span><strong>{watchlistCount}</strong></div>
+            <div><span>Open positions</span><strong>{positions?.length??"Unavailable"}</strong></div>
+            <div><span>Saved strategies</span><strong>{strategies?.length??"Unavailable"}</strong></div>
+            <div><span>Active alerts</span><strong>{alerts??"Unavailable"}</strong></div>
+            <div><span>Watched instruments</span><strong>{watchlistCount??"Unavailable"}</strong></div>
           </div>
         </section>
       </div>
@@ -109,7 +111,7 @@ export function AccountCommandCenter({
           <div><span className="x1-kicker">Positions</span><h3>Open paper positions</h3></div>
           <Link href="/dashboard/positions">Open positions <ArrowUpRight className="inline h-4 w-4" /></Link>
         </div>
-        {positions.length === 0 ? (
+        {positions===null ? <p role="status">Paper positions could not be loaded.</p> : positions.length === 0 ? (
           <div className="x1-empty-state">
             <WalletCards />
             <h4>No open paper positions</h4>
@@ -121,7 +123,7 @@ export function AccountCommandCenter({
             {positions.slice(0, 5).map((position) => (
               <div key={position.id}>
                 <div><strong>{position.symbol}</strong><span>{position.market} · Qty {position.quantity}</span></div>
-                <div><strong>{account.currency} {position.markPrice.toLocaleString()}</strong><span className={position.unrealizedPnl >= 0 ? "zx-positive" : "zx-negative"}>{position.unrealizedPnl.toLocaleString()}</span></div>
+                <div><strong>{account?.currency??""} {position.markPrice.toLocaleString()}</strong><span className={position.unrealizedPnl >= 0 ? "zx-positive" : "zx-negative"}>{position.unrealizedPnl.toLocaleString()}</span></div>
               </div>
             ))}
           </div>
