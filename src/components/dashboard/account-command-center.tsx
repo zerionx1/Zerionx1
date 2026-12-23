@@ -50,7 +50,7 @@ export function AccountCommandCenter({
           </p>
         </div>
         <div className="x1-hero-value">
-          <span>Portfolio value</span>
+          <span>Recorded paper equity</span>
           <strong>{money(account?.equity)}</strong>
           {account&&<small className={account.totalPnl >= 0 ? "zx-positive" : "zx-negative"}>
             {account.totalPnl >= 0 ? "+" : ""}{account.totalPnl.toLocaleString()} all-time
@@ -63,7 +63,7 @@ export function AccountCommandCenter({
           <article className="x1-metric-card" key={label}>
             <span>{label}</span>
             <strong>{value}</strong>
-            <small>Paper account</small>
+            <small>Recorded paper balance</small>
           </article>
         ))}
       </div>

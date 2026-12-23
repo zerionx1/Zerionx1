@@ -9,7 +9,7 @@ import {RefreshDashboard} from "@/components/dashboard/refresh-dashboard";
 export default async function DashboardPage(){
  await requirePermission("dashboard.read");
  const [account,positions,strategies,alerts,watchlist]=await Promise.all([
- loadDashboardSection("paper-account",()=>paperStore.getAccount()),
+ loadDashboardSection("paper-account",()=>paperStore.getDashboardSnapshot()),
  loadDashboardSection("paper-positions",()=>paperStore.listPositions()),
  loadDashboardSection("strategies",()=>listUserStrategies()),
  loadDashboardSection("alerts",()=>alertStore.list()),
