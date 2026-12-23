@@ -44,7 +44,7 @@ export interface ResearchCandle {
 }
 export function parseResearchCandles(raw: unknown, symbol: string, frame: ResearchFrame, now = Date.now()): ResearchCandle[] {
   const r = record(raw), key = symbolKey(symbol);
-  if (!(frame in FRAMES) || r.symbol !== key || r.interval !== frame || !Array.isArray(r.bars)) throw new Error("Invalid indicative candle series");
+  if (!Object.hasOwn(FRAMES, frame) || r.symbol !== key || r.interval !== frame || !Array.isArray(r.bars)) throw new Error("Invalid indicative candle series");
   const seen = new Set<number>();
   return r.bars.map((item): ResearchCandle => {
     const b = record(item), openTime = timestamp(b.openTime), closeTime = openTime + FRAMES[frame];
