@@ -5,7 +5,7 @@ import { currentUser, select } from "@/lib/supabase/rest";
 import { verifyStagedMt5Connection } from "@/lib/brokers/mt5-connection-service";
 import { ForexResearchClient, type ResearchFrame } from "@/lib/market-data/providers/biquote/research-client";
 import { demoSymbol } from "@/lib/market-data/providers/biquote/demo-client";
-import { createForexDemo, readForexDemo, placeForexDemo, closeForexDemo, forexDemoEnabled } from "@/lib/market-data/providers/biquote/demo-service";
+import { createForexDemo, readForexDemo, placeForexDemo, closeForexDemo, forexDemoEnabled, forexResearchEnabled } from "@/lib/market-data/providers/biquote/demo-service";
 import { ZerionProChart } from "@/components/charts/zerion-pro-chart";
 export const dynamic="force-dynamic";
 const path="/dashboard/markets/forex";
@@ -23,13 +23,14 @@ export default async function ForexPage({searchParams}:{searchParams:Promise<Rec
   const q=await searchParams;const one=(k:string)=>typeof q[k]==="string"?q[k] as string:"";
   let symbol="XAUUSD";try{symbol=demoSymbol(one("symbol")||symbol);}catch{}
   const frame=frames.find(t=>t===one("tf"))??"15m";
-  const enabled=forexDemoEnabled();
+  const enabled=forexResearchEnabled();
+  const paperEnabled=forexDemoEnabled();
   const research=new ForexResearchClient();
   const [catalog,tick,bars,demo,mt5]=await Promise.all([
     enabled?research.symbols().catch(()=>[]):Promise.resolve([]),
     enabled?research.quote(symbol).catch(()=>null):Promise.resolve(null),
     enabled?research.candles(symbol,frame,200).catch(()=>[]):Promise.resolve([]),
-    enabled?readForexDemo().catch(()=>({state:"error" as const})):Promise.resolve({state:"disabled" as const}),
+    paperEnabled?readForexDemo().catch(()=>({state:"error" as const})):Promise.resolve({state:"disabled" as const}),
     select("broker_connections","owner_id=eq."+encodeURIComponent(session.user.id)+"&broker_key=eq.exness-mt5&select=status&limit=1").catch(()=>[]),
   ]);
   const candles=bars.map(b=>({time:new Date(b.openTime).toISOString(),open:b.open,high:b.high,low:b.low,close:b.close}));
@@ -42,6 +43,7 @@ export default async function ForexPage({searchParams}:{searchParams:Promise<Rec
   {candles.length>0?<ZerionProChart key={symbol+frame} candles={candles} symbol={symbol+" · Indicative"} instrumentId={"biquote-research:"+symbol} timeframe={frame} livePrice={tick?.price??null} height={460}/>:<p role="status">No verified price history available.</p>}
   <p>Rolling mid-price history; incomplete candles and data gaps may occur. Not a broker-executable quote.</p></section>
   <section className="panel p-4 space-y-3"><h2>Forex paper sandbox · USD</h2><p>Simulation uses bid/ask and provider contract lots. Take-profit and stop-loss are evaluated by the simulator against its sampled quotes, including when this page is closed. No guaranteed uptime or exact fills.</p>
+  {demo.state==="disabled"&&<p>Paper execution is disabled until provider connectivity and private account storage have been verified.</p>}
   {demo.state==="missing"&&<form action={createAction} className="flex flex-wrap gap-3 items-end"><label>Virtual USD balance <input name="balance" type="number" min="100" max="10000000" defaultValue="10000" required/></label><label>Virtual leverage <input name="leverage" type="number" min="1" max="1000" defaultValue="1" required/></label><button className="zx-secondary-action">Create virtual account</button></form>}
   {demo.state==="pending"&&<p>Creation not confirmed. Do not create a duplicate account; reconciliation required.</p>}
   {demo.state==="error"&&<p>Virtual account data unavailable. Review existing account before retrying.</p>}

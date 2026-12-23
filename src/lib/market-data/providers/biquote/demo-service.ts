@@ -8,7 +8,8 @@ import { ForexResearchClient } from "./research-client";
 type Row=Record<string,unknown>;
 const KEY="biquote-paper";
 const client=new BiquoteDemoClient();
-export function forexDemoEnabled(){return process.env.BIQUOTE_DISPLAY_ENABLED==="true";}
+export function forexResearchEnabled(){return process.env.BIQUOTE_DISPLAY_ENABLED==="true";}
+export function forexDemoEnabled(){return forexResearchEnabled()&&process.env.BIQUOTE_PAPER_ENABLED==="true"&&process.env.BIQUOTE_PRIVATE_STORAGE_VERIFIED==="true";}
 function checkEnabled(){if(!forexDemoEnabled())throw new Error("Indicative Forex sandbox is disabled");}
 function metadata(row:Row){return (row.metadata??{}) as Row;}
 function filter(owner:string){return "owner_id=eq."+encodeURIComponent(owner)+"&broker_key=eq."+KEY;}
@@ -63,14 +64,16 @@ async function release(owner:string,row:Row,requestId:string){
   const rows=await update<Row>("broker_connections",filter(owner)+"&status=eq.connected&updated_at=eq."+encodeURIComponent(String(row.updated_at)),{metadata:next,updated_at:new Date().toISOString()});
   if(!rows.length)throw new Error("Review the virtual account before retrying");
 }
-async function mutate(requestId:string,action:(s:Secret)=>Promise<unknown>){
+async function mutate(requestId:string,prepare:(s:Secret)=>Promise<()=>Promise<void>>){
   const {id:owner}=await currentUser(), row=await rowFor(owner);
   if(!row)throw new Error("Create a virtual account first");
   const s=secret(row,owner);
   const account=await client.account(s.accountKey);
   if(account.id!==s.accountId||account.currency!=="USD")throw new Error("Virtual account mismatch");
+  // All read-only preflight checks run before reserving a non-idempotent mutation.
+  const action=await prepare(s);
   const claimed=await reserve(owner,row,requestId);
-  try{await action(s);}
+  try{await action();}
   catch(error){
     // Only documented definitive 4xx rejections are safe to release.
     // Timeout, malformed response and server failures retain the lock to avoid duplicate orders.
@@ -84,10 +87,11 @@ export async function placeForexDemo(requestId:string,order:DemoOrder){
   const symbol=demoSymbol(order.symbol);
   await mutate(requestId,async s=>{
     const [quote,contract]=await Promise.all([new ForexResearchClient().quote(symbol),client.instrument(symbol,s.accountKey)]);
-    // Preflight may fail without sending an order; encode a definitive local refusal.
-    try{validateDemoOrder({...order,symbol},quote,contract);}catch{throw new DemoProviderError(422);}
-    const result=await client.order(s.accountKey,{...order,symbol},requestId);
-    if(!result.position)throw new Error("Demo order result not confirmed");
+    validateDemoOrder({...order,symbol},quote,contract);
+    return async()=>{
+      const result=await client.order(s.accountKey,{...order,symbol},requestId);
+      if(!result.position)throw new Error("Demo order result not confirmed");
+    };
   });
 }
 export async function closeForexDemo(requestId:string,positionId:number){
@@ -96,7 +100,9 @@ export async function closeForexDemo(requestId:string,positionId:number){
   await mutate(requestId,async s=>{
     const positions=await client.positions(s.accountKey);
     if(!positions.some(p=>Number(p.id)===positionId))throw new DemoProviderError(404);
-    const result=await client.close(s.accountKey,positionId);
-    if(!Array.isArray(result.deals)||!result.deals.length)throw new Error("Virtual close unconfirmed");
+    return async()=>{
+      const result=await client.close(s.accountKey,positionId);
+      if(!Array.isArray(result.deals)||!result.deals.length)throw new Error("Virtual close unconfirmed");
+    };
   });
 }
