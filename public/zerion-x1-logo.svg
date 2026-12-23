@@ -1,8 +1,1 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-labelledby="title desc">
-<title id="title">Zerion X1 logo</title><desc id="desc">Geometric Z and X1 trading mark</desc>
-<rect x="2" y="2" width="60" height="60" rx="16" fill="#071018" stroke="#2A3B49" stroke-width="2"/>
-<path d="M14 16h27L20 39h25" fill="none" stroke="#18D1B5" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
-<path d="M39 18l11 18M50 18L39 36" fill="none" stroke="#F5F8FB" stroke-width="4" stroke-linecap="round"/>
-<path d="M46 42v9M42 46h4" fill="none" stroke="#F6B94A" stroke-width="3" stroke-linecap="round"/>
-<circle cx="15" cy="48" r="4" fill="#A92337"/>
-</svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 310 64"><rect width="64" height="64" rx="14" fill="#101B2B"/><path d="M13 16h32L24 38h15l12 12H14l22-23H13z" fill="#F1F4F8"/><path d="M42 14h10v10L39 37l-7-7zM44 37h9v13z" fill="#78C7D2"/><text x="82" y="42" font-family="Arial,sans-serif" font-size="30" font-weight="700" fill="#101B2B">ZERION X1</text><path d="M218 48h48" stroke="#78C7D2" stroke-width="3"/></svg>

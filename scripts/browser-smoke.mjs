@@ -13,7 +13,11 @@ async function run(){
    await page.goto("http://127.0.0.1:3100/",{waitUntil:"domcontentloaded"});
    const heading=page.locator(".zx-site-hero h1");
    await heading.waitFor();
-   assert.match(await heading.textContent(),/clearer perspective/);
+   assert.equal(await heading.textContent(),"Clarity before every trade.");
+   const video=page.locator(".zx-hero-media video");
+   await video.waitFor();
+   assert.equal(await video.locator("source").getAttribute("src"),"/media/zerion-x1-loop.mp4");
+   assert.ok((await page.request.get("http://127.0.0.1:3100/media/zerion-x1-loop.mp4")).ok(),"Hero video must be served");
    await page.screenshot({path:"browser-smoke-output/landing-"+width+".png",fullPage:true});
    const font=await heading.evaluate(el=>getComputedStyle(el).fontFamily);
    assert.match(font,/Arial|Helvetica|sans-serif/i);
@@ -23,6 +27,26 @@ async function run(){
     await page.getByRole("button",{name:"Open menu",exact:true}).click();
     await page.getByRole("navigation",{name:"Mobile navigation"}).waitFor();
     await page.getByRole("button",{name:"Close menu",exact:true}).click();
+   }
+   for(const mode of ["signup","login"]){
+    await page.goto("http://127.0.0.1:3100/"+mode,{waitUntil:"domcontentloaded"});
+    const age=page.locator('input[name="adult"]'),policy=page.locator('input[name="policies"]');
+    const google=page.getByRole("button",{name:"Continue with Google",exact:true});
+    const submit=page.locator('button[type="submit"]');
+    await age.waitFor();
+    assert.equal(await age.isChecked(),false);
+    assert.equal(await policy.isChecked(),false);
+    assert.equal(await google.isDisabled(),true);
+    assert.equal(await submit.isDisabled(),true);
+    await age.check();
+    assert.equal(await google.isDisabled(),true);
+    await policy.check();
+    await page.waitForFunction(()=>!document.querySelector(".zx-google-button").disabled&&!document.querySelector(".zx-auth-submit").disabled);
+    await policy.uncheck();
+    assert.equal(await google.isDisabled(),true);
+    assert.equal(await submit.isDisabled(),true);
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+2),"Auth page overflows "+width);
+    await page.screenshot({path:"browser-smoke-output/"+mode+"-"+width+".png",fullPage:true});
    }
    await page.goto("http://127.0.0.1:3100/ci-chart-preview",{waitUntil:"domcontentloaded"});
    const chart=page.locator(".zx-terminal-canvas"),status=chart.locator(".zx-chart-ohlc");

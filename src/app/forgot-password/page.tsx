@@ -1,28 +1,3 @@
-import Link from "next/link";
-import { AuthShell } from "@/components/auth/auth-shell";
-import { Button } from "@/components/ui/button";
-
-export default function ForgotPasswordPage() {
-  return (
-    <AuthShell
-      eyebrow="Account recovery"
-      title="Reset your password."
-      description="Enter your registered email address. A verified recovery workflow will send further instructions."
-    >
-      <form className="auth-form">
-        <label>
-          Email address
-          <input type="email" name="email" autoComplete="email" required />
-        </label>
-
-        <Button type="submit" size="lg">
-          Send recovery instructions
-        </Button>
-      </form>
-
-      <p className="auth-card__switch">
-        Remembered your password? <Link href="/login">Return to login</Link>
-      </p>
-    </AuthShell>
-  );
-}
+"use client";
+import Link from "next/link";import {useState,type FormEvent} from "react";import {AuthShell} from "@/components/auth/auth-shell";import {createBrowserSupabaseClient} from "@/lib/supabase/client";
+export default function ForgotPasswordPage(){const [busy,setBusy]=useState(false),[message,setMessage]=useState("");async function send(e:FormEvent<HTMLFormElement>){e.preventDefault();if(busy)return;setBusy(true);try{const email=String(new FormData(e.currentTarget).get("email")??"").trim();const {error}=await createBrowserSupabaseClient().auth.resetPasswordForEmail(email,{redirectTo:window.location.origin+"/reset-password"});if(error)throw error;setMessage("If the address is registered, check your email for a recovery link.");}catch{setMessage("Recovery is temporarily unavailable. Please try again.");}finally{setBusy(false);}}return <AuthShell eyebrow="ACCOUNT RECOVERY" title="Reset your password." description="Enter your registered email address."><form className="auth-form" onSubmit={send}><label>Email<input type="email" name="email" required autoComplete="email"/></label><button className="zx-auth-submit" disabled={busy}>{busy?"Sending…":"Send recovery link"}</button>{message&&<p role="status" className="zx-auth-message">{message}</p>}</form><Link href="/login">Return to sign in</Link></AuthShell>;}

@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { CinematicBackground } from "@/components/marketing/cinematic-background";
+import { PrintLegalButton } from "./print-legal-button";
 import { MarketingFooter } from "@/components/marketing/footer";
 import { MarketingHeader } from "@/components/marketing/header";
 
@@ -15,8 +15,7 @@ export function LegalDocument({
   children: ReactNode;
 }) {
   return (
-    <div className="marketing-page">
-      <CinematicBackground />
+    <div className="zx-site zx-legal-page">
       <MarketingHeader />
 
       <main className="legal-document">
@@ -24,7 +23,7 @@ export function LegalDocument({
           <header className="legal-document__header">
             <p className="eyebrow">{eyebrow}</p>
             <h1>{title}</h1>
-            <p>{introduction}</p>
+            <p>{introduction}</p><PrintLegalButton/>
           </header>
 
           <div className="legal-document__body">{children}</div>

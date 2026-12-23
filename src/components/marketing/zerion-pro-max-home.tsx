@@ -1,70 +1,10 @@
 import Link from "next/link";
-import {
-  BrainCircuit,
-  ChartNoAxesCombined,
-  Landmark,
-  ShieldCheck,
-  WandSparkles,
-  Workflow,
-} from "lucide-react";
-import { PricingPreview } from "@/components/marketing/pricing-preview";
-
-const caps = [
-  [
-    ChartNoAxesCombined,
-    "One market operating system",
-    "Charts, paper trading, strategies and execution in one structured workflow.",
-  ],
-  [
-    BrainCircuit,
-    "AI-guided analysis",
-    "Explain setups, compare conditions and build strategy drafts with Zerion AI.",
-  ],
-  [
-    Workflow,
-    "Strategies and automation",
-    "Start from templates, customize rules, backtest and deploy controlled workflows.",
-  ],
-  [
-    ShieldCheck,
-    "Risk before execution",
-    "Stop loss, target, max loss, max profit and explicit confirmation stay in the path.",
-  ],
-  [
-    Landmark,
-    "Broker-connected markets",
-    "Connect supported providers when available and authorized.",
-  ],
-  [
-    WandSparkles,
-    "Built for expansion",
-    "A dedicated workspace for research, risk and strategy development.",
-  ],
-] as const;
-
-export function ZerionProMaxHome() {
-  return <>
-    <section className="zx-site-hero" id="platform">
-      <div>
-        <p className="zx-site-kicker">ZERION X1 / MARKET INTELLIGENCE</p>
-        <h1>Trade with a clearer perspective.</h1>
-        <p>Research markets, build strategies, test ideas with paper trading and manage risk from one focused workspace.</p>
-        <div className="zx-site-hero-actions">
-          <Link href="/signup" className="zx-site-button">Create free account</Link>
-          <Link href="/login" className="zx-site-button secondary">Sign in</Link>
-        </div>
-      </div>
-      <aside className="zx-site-terminal-card">
-        <h2>Your market workspace</h2>
-        <div><small>01 / RESEARCH</small><strong>Market charts &amp; structured analysis</strong></div>
-        <div><small>02 / VALIDATE</small><strong>Strategy testing &amp; paper execution</strong></div>
-        <div><small>03 / MANAGE</small><strong>Portfolio, risk &amp; user-approved orders</strong></div>
-        <div><small>Market data depends on provider availability. No guaranteed returns.</small></div>
-      </aside>
-    </section>
-    <section className="zx-site-feature-grid" id="how-it-works">{caps.map(([Icon,title,copy])=><article key={title}><Icon aria-hidden="true"/><h3>{title}</h3><p>{copy}</p></article>)}</section>
-    <section className="zx-site-section" id="markets"><p className="eyebrow">MARKETS</p><h2>One workspace. Multiple markets.</h2><p>Explore provider-backed Indian securities, crypto and Forex, subject to account eligibility and provider availability.</p><div className="zx-site-pills">{["Equities","Indices","Futures","Options","Forex","Crypto"].map(label=><span key={label}>{label}</span>)}</div></section>
-    <section className="zx-site-section"><p className="eyebrow">BUILT FOR CONTROL</p><h2>Analysis first. Execution on your terms.</h2><p>Use paper trading and strategy testing before connecting an eligible live account. All live execution remains subject to authorization and risk controls.</p></section>
-    <PricingPreview />
-  </>;
-}
+import { ArrowUpRight, ChartNoAxesCombined, Layers3, ShieldCheck } from "lucide-react";
+import { HeroVideo } from "./hero-video";
+const steps=[[ChartNoAxesCombined,"01","Observe","Explore market charts and provider-backed data."],[Layers3,"02","Test","Build a strategy and test it with virtual funds."],[ShieldCheck,"03","Manage","Set risk limits and review execution permissions."]] as const;
+export function ZerionProMaxHome(){return <>
+<section className="zx-site-hero zx-premium-hero" id="platform"><HeroVideo/><div className="zx-hero-copy"><p className="zx-site-kicker">MARKET RESEARCH / STRATEGY / EXECUTION</p><h1>Clarity before every trade.</h1><p>One focused workspace for market analysis, strategy testing and trading controls. Your rules. Your decisions.</p><div className="zx-site-hero-actions"><Link href="/signup" className="zx-site-button">Create account <ArrowUpRight size={17}/></Link><Link href="/login" className="zx-site-button secondary">Sign in</Link></div><small>Trading involves risk. No guaranteed profits.</small></div><div className="zx-hero-index" aria-hidden="true">01 / ZERION X1</div></section>
+<section className="zx-market-strip" id="markets"><div><p className="eyebrow">MULTI-MARKET</p><h2>Find your perspective.</h2></div><div className="zx-market-strip-items">{["Indian markets","Crypto","Forex"].map((m,i)=><div key={m}><small>0{i+1}</small><strong>{m}</strong></div>)}</div><p>Data and trading access depend on supported providers, account eligibility and availability.</p></section>
+<section className="zx-workflow" id="how-it-works"><p className="eyebrow">THE WORKFLOW</p><h2>From research to a decision.</h2><div className="zx-site-feature-grid">{steps.map(([Icon,n,title,copy])=><article key={n}><div className="zx-step-top"><Icon size={25}/><span>{n}</span></div><h3>{title}</h3><p>{copy}</p></article>)}</div></section>
+<section className="zx-quiet-cta"><div><p className="eyebrow">YOUR WORKSPACE</p><h2>Start with a simulation.</h2><p>Learn the tools before committing real funds. Live execution requires a supported connection and authorization.</p></div><Link href="/signup" className="zx-site-button">Explore Zerion <ArrowUpRight size={17}/></Link></section>
+</>;}

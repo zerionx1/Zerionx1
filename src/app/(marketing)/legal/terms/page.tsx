@@ -19,8 +19,7 @@ export default function TermsPage() {
 
       <LegalSection title="2. Eligibility">
         <p>
-          Users must have legal capacity to enter a binding agreement and must
-          satisfy applicable age, residency and provider requirements.
+          Users must be at least 18 years old, have legal capacity to enter a binding agreement and satisfy applicable residency and provider requirements.
         </p>
       </LegalSection>
 
@@ -28,7 +27,7 @@ export default function TermsPage() {
         <p>
           Zerion X1 provides technology for research, monitoring, strategy
           construction, backtesting, paper trading, risk controls, reporting and
-          user-authorized integrations. It does not guarantee profit.
+          user-authorized integrations. It is a technology service, not a promise of profit or capital protection. Trading may result in financial loss.
         </p>
       </LegalSection>
 
@@ -102,12 +101,7 @@ export default function TermsPage() {
         </p>
       </LegalSection>
 
-      <LegalSection title="13. Contact">
-        <div className="contact-information-card">
-          <strong>Zerion X1 Support</strong>
-          <a href="mailto:zerionx1@gmail.com">zerionx1@gmail.com</a>
-        </div>
-      </LegalSection>
+      
     </LegalDocument>
   );
 }

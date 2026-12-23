@@ -1,10 +1,10 @@
 /* Migrated component geometry and themed declarations. */
 
 :root {
-  --zx-ink:#172321;
-  --zx-deep:#172321;
+  --zx-ink:#101B2B;
+  --zx-deep:#101B2B;
   --zx-accent:var(--terminal-sand);
-  --zx-paper:#F7F4ED;
+  --zx-paper:#F1F4F8;
 
   --zx-bg:var(--zx-paper);
   --zx-bg-elevated:var(--zx-paper);
@@ -22,8 +22,8 @@
   --zx-warning:var(--zx-ink);
 
   
-  --zx-chart-bg:#05070B;
-  --zx-chart-grid:#263544;
+  --zx-chart-bg:#101B2B;
+  --zx-chart-grid:#101B2B;
   --zx-chart-text:var(--terminal-sand);
   --zx-chart-bull:#16C784;
   --zx-chart-bear:#8B1E2D;
