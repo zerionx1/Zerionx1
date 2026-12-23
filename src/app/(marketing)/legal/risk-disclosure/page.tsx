@@ -103,12 +103,7 @@ export default function RiskDisclosurePage() {
         </p>
       </LegalSection>
 
-      <LegalSection title="11. Contact">
-        <div className="contact-information-card">
-          <strong>Zerion X1 Support</strong>
-          <a href="mailto:zerionx1@gmail.com">zerionx1@gmail.com</a>
-        </div>
-      </LegalSection>
+      
     </LegalDocument>
   );
 }

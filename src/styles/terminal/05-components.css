@@ -1,9 +1,9 @@
 /* Migrated component geometry and themed declarations. */
 
 :root{
-  --zx-bg:#F7F4ED;
-  --zx-ink:#172321;
-  --zx-deep:#172321;
+  --zx-bg:#F1F4F8;
+  --zx-ink:#101B2B;
+  --zx-deep:#101B2B;
   --zx-accent:var(--terminal-sand);
   --ink:var(--zx-ink);
   --espresso:var(--zx-deep);
