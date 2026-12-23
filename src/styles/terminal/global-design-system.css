@@ -105,3 +105,6 @@ body#zerion-app .zx-market-number{opacity:1!important}
 /* Explicit selected control pair overrides both section and generic control roles. */
 body#zerion-app #zerion-public-site .zx-product-tabs button[aria-pressed="true"]{background:var(--brand-ink)!important;color:var(--brand-paper)!important;border-color:var(--brand-ink)!important}
 body#zerion-app #zerion-public-site .zx-product-tabs button[aria-pressed="true"] *{color:inherit!important}
+
+/* Do not interpolate contrasting foreground/background pairs through unreadable intermediate colors. */
+body#zerion-app .zx-product-tabs button{transition-property:transform,box-shadow!important;animation:none!important}
