@@ -1,9 +1,1 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-labelledby="title desc">
-  <title id="title">Zerion X1</title><desc id="desc">Angular Zerion X1 trading mark</desc>
-  <defs>
-    <linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#72a7ff"/><stop offset="1" stop-color="#4f8cff"/></linearGradient>
-  </defs>
-  <rect x="3" y="3" width="58" height="58" rx="15" fill="#0b121a" stroke="#385371" stroke-width="2"/>
-  <path d="M15 18h28L21 46h28" fill="none" stroke="url(#g)" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
-  <path d="M39 19l10 10M49 19L39 29" fill="none" stroke="#18b968" stroke-width="4" stroke-linecap="round"/>
-</svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="14" fill="#101B2B"/><path d="M13 16h32L24 38h15l12 12H14l22-23H13z" fill="#F1F4F8"/><path d="M42 14h10v10L39 37l-7-7zM44 37h9v13z" fill="#78C7D2"/></svg>
