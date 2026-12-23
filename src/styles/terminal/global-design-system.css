@@ -101,3 +101,7 @@ body#zerion-app .zx-product-graph :is(span,strong,small){color:var(--brand-paper
 body#zerion-app .zx-site-hero .zx-site-kicker{color:var(--brand-paper)!important}
 body#zerion-app .zx-terminal-canvas :is(.zx-chart-ohlc,.zx-chart-tools) :is(strong,span,small){color:var(--brand-paper)!important}
 body#zerion-app .zx-market-number{opacity:1!important}
+
+/* Explicit selected control pair overrides both section and generic control roles. */
+body#zerion-app #zerion-public-site .zx-product-tabs button[aria-pressed="true"]{background:var(--brand-ink)!important;color:var(--brand-paper)!important;border-color:var(--brand-ink)!important}
+body#zerion-app #zerion-public-site .zx-product-tabs button[aria-pressed="true"] *{color:inherit!important}
