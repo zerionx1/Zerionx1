@@ -92,3 +92,12 @@ body#zerion-app .x1-hero-value :is(.zx-positive,.zx-negative){color:var(--brand-
 @media(max-width:1023px){body#zerion-app .x1-metric-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important}body#zerion-app .zx-home-two-column{grid-template-columns:minmax(0,1fr)!important}body#zerion-app .x1-hero-panel{min-width:0!important}body#zerion-app .zx-site-nav{display:none!important}body#zerion-app .zx-site-menu-toggle{display:flex!important}}
 @media(max-width:480px){body#zerion-app .dashboard-page{padding-inline:12px!important}body#zerion-app .x1-metric-card{padding:12px!important}body#zerion-app .x1-metric-card strong{font-size:17px!important}body#zerion-app .x1-hero-value{width:100%!important}body#zerion-app .zx-live-toast{max-height:150px!important}body#zerion-app .zx-site-main{padding-inline:12px!important}}
 @media(prefers-reduced-motion:reduce){body#zerion-app *{animation-duration:.01ms!important;transition-duration:.01ms!important}}
+
+/* Explicit foregrounds for nested actions, prices and dark plot labels. */
+body#zerion-app :is(.zx-editorial-section,.zx-final-cta) a.zx-site-button:not(.secondary),body#zerion-app .dashboard-page :is(.zx-primary-action,.x1-primary-link,.zx-exit-action,.zx-position-exit){color:var(--brand-paper)!important;background:var(--brand-ink)!important}
+body#zerion-app :is(.zx-editorial-section,.zx-final-cta) a.zx-site-button:not(.secondary) *,body#zerion-app .dashboard-page :is(.zx-primary-action,.x1-primary-link,.zx-exit-action,.zx-position-exit) *{color:inherit!important}
+body#zerion-app .zx-plan-price{color:var(--brand-ink)!important}
+body#zerion-app .zx-product-graph :is(span,strong,small){color:var(--brand-paper)!important}
+body#zerion-app .zx-site-hero .zx-site-kicker{color:var(--brand-paper)!important}
+body#zerion-app .zx-terminal-canvas :is(.zx-chart-ohlc,.zx-chart-tools) :is(strong,span,small){color:var(--brand-paper)!important}
+body#zerion-app .zx-market-number{opacity:1!important}
