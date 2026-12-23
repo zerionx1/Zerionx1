@@ -179,7 +179,7 @@ function coinHoldingRows(rows: Record<string, unknown>[]): PositionRow[] {
 }
 
 export function UnifiedPositionsCenter() {
-  const [mode, setMode] = useState<ViewMode>("all");
+  const [mode, setMode] = useState<ViewMode>("paper");
   const [paper, setPaper] = useState<PositionRow[]>([]);
   const [upstox, setUpstox] = useState<PositionRow[]>([]);
   const [coindcx, setCoindcx] = useState<PositionRow[]>([]);
@@ -265,7 +265,7 @@ export function UnifiedPositionsCenter() {
   );
   const paperPnl = paper.reduce((a, b) => a + b.pnl, 0);
   const liveRows = rows.filter((r) => r.mode === "live" && r.market !== "Crypto Wallet");
-  const livePnl = liveRows.reduce((a, b) => a + b.pnl, 0);
+
 
   async function exitPosition(row: PositionRow) {
     if (row.exitKind === "none" || exitBusy) return;
@@ -348,7 +348,7 @@ export function UnifiedPositionsCenter() {
           </div>
           <div>
             <span>Live P&amp;L</span>
-            <strong>{livePnl >= 0 ? "+" : ""}{livePnl.toFixed(2)}</strong>
+            <strong>See broker account</strong>
           </div>
           <div>
             <span>Live brokers</span>
@@ -363,10 +363,11 @@ export function UnifiedPositionsCenter() {
             {(["all", "paper", "live"] as const).map((value) => (
               <button
                 key={value}
+                aria-pressed={mode === value}
                 className={mode === value ? "is-active" : ""}
                 onClick={() => setMode(value)}
               >
-                {value === "all" ? "All" : value === "paper" ? "Paper" : "Real"}
+                {value === "all" ? "All" : value === "paper" ? "Paper" : "Live"}
               </button>
             ))}
           </div>
@@ -382,8 +383,8 @@ export function UnifiedPositionsCenter() {
 
         {message ? <div className="zx-agent-message">{message}</div> : null}
 
-        <div className="zx-position-grid">
-          {visible.map((row) => {
+        {(["paper","live"] as const).filter(group=>mode==="all"||mode===group).map(group=><section key={group} className="x1-luxury-panel space-y-3"><h3>{group==="paper"?"Paper positions · Simulation":"Live positions · Broker accounts"}</h3><div className="zx-position-grid">
+          {visible.filter(row=>row.mode===group).map((row) => {
             const key = `${row.mode}-${row.broker}-${row.id}`;
             const canExit = row.exitKind !== "none";
             return (
@@ -436,11 +437,11 @@ export function UnifiedPositionsCenter() {
               </article>
             );
           })}
-        </div>
+        </div>{!visible.some(row=>row.mode===group)&&<p>No positions returned for this workspace.</p>}</section>)}
 
         {!visible.length ? (
           <div className="zx-position-empty">
-            No positions in this view. Successful Paper/Real positions appear here automatically.
+            No positions returned. Check account connectivity before treating this as an empty ledger.
           </div>
         ) : null}
       </section>
