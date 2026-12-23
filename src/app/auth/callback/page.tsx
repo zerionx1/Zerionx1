@@ -1,39 +1,6 @@
 "use client";
-
-import { useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
-import { createBrowserSupabaseClient } from "@/lib/supabase/client";
-
-export default function AuthCallbackPage() {
-  const router = useRouter();
-  const [message, setMessage] = useState("Completing secure sign-in…");
-
-  useEffect(() => {
-    let active = true;
-    async function complete() {
-      const supabase = createBrowserSupabaseClient();
-      const { data, error } = await supabase.auth.getSession();
-      if (!active) return;
-      if (error || !data.session) {
-        setMessage(error?.message ?? "No authenticated session was returned.");
-        return;
-      }
-      const response = await fetch("/api/auth/sync", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ accessToken: data.session.access_token }),
-      });
-      if (!response.ok) {
-        const payload = (await response.json().catch(() => null)) as { error?: string } | null;
-        setMessage(payload?.error ?? "Unable to establish the Zerion session.");
-        return;
-      }
-      router.replace("/dashboard");
-      router.refresh();
-    }
-    void complete();
-    return () => { active = false; };
-  }, [router]);
-
-  return <main className="grid min-h-screen place-items-center p-6"><p>{message}</p></main>;
-}
+import Link from "next/link";import {useEffect,useRef,useState} from "react";import {useRouter} from "next/navigation";import {AuthShell} from "@/components/auth/auth-shell";import {createBrowserSupabaseClient} from "@/lib/supabase/client";import {validAccountConsent,OAUTH_CONSENT_KEY} from "@/lib/auth/account-consent";
+export default function AuthCallbackPage(){const router=useRouter(),started=useRef(false);const [message,setMessage]=useState("Completing secure sign-in…"),[failed,setFailed]=useState(false);
+useEffect(()=>{if(started.current)return;started.current=true;async function complete(){try{const query=new URLSearchParams(window.location.search),hash=new URLSearchParams(window.location.hash.slice(1));if(query.has("error")||query.has("error_code")||hash.has("error"))throw new Error("OAuth error");const saved=JSON.parse(sessionStorage.getItem(OAUTH_CONSENT_KEY)??"null");if(!saved||!validAccountConsent(saved.consent)||!Number.isFinite(saved.startedAt)||Date.now()-saved.startedAt>15*60_000||saved.startedAt>Date.now()+1000)throw new Error("Consent expired");
+const {data,error}=await createBrowserSupabaseClient().auth.getSession();if(error||!data.session)throw new Error("No returned session");const response=await fetch("/api/auth/sync",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({accessToken:data.session.access_token,consent:saved.consent})});if(!response.ok)throw new Error("Session refused");sessionStorage.removeItem(OAUTH_CONSENT_KEY);router.replace("/dashboard");router.refresh();}catch{sessionStorage.removeItem(OAUTH_CONSENT_KEY);setFailed(true);setMessage("Sign-in could not be completed. Return to sign in, confirm consent and try again.");}}void complete();},[router]);
+return <AuthShell eyebrow="SECURE ACCESS" title={failed?"Sign-in incomplete":"Connecting your account"} description={message}>{failed&&<Link className="zx-site-button" href="/login">Return to sign in</Link>}</AuthShell>;}
