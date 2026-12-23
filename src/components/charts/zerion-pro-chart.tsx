@@ -248,42 +248,42 @@ export function ZerionProChart({
     const x=(i:number)=>left+((i+.5)/visible.length)*plotW;
     const y=(p:number)=>top+((hi-p)/range)*chartH;
 
-    ctx.fillStyle="#101817";ctx.fillRect(0,0,width,height);ctx.font="11px Arial, sans-serif";ctx.lineWidth=1;
-    for(let i=0;i<=6;i++){const yy=top+chartH*i/6;ctx.strokeStyle="#34413e";ctx.beginPath();ctx.moveTo(left,yy);ctx.lineTo(width-right,yy);ctx.stroke();ctx.fillStyle="#CBD7E3";ctx.fillText(fmt(hi-range*i/6),width-right+6,yy+4)}
+    ctx.fillStyle="#173A36";ctx.fillRect(0,0,width,height);ctx.font="11px Arial, sans-serif";ctx.lineWidth=1;
+    for(let i=0;i<=6;i++){const yy=top+chartH*i/6;ctx.strokeStyle="#41615D";ctx.beginPath();ctx.moveTo(left,yy);ctx.lineTo(width-right,yy);ctx.stroke();ctx.fillStyle="#F3F6F2";ctx.fillText(fmt(hi-range*i/6),width-right+6,yy+4)}
     const timeLines=Math.min(width<480?4:7,visible.length);
-    for(let i=0;i<timeLines;i++){const idx=Math.round(i*(visible.length-1)/Math.max(1,timeLines-1)),xx=x(idx);ctx.strokeStyle="#34413e";ctx.beginPath();ctx.moveTo(xx,top);ctx.lineTo(xx,top+chartH);ctx.stroke();ctx.fillStyle="#CBD7E3";ctx.fillText(new Date(visible[idx]!.time).toLocaleString([],{month:"short",day:"numeric",...(timeframe==="1d"||timeframe==="1w"?{}:{hour:"2-digit",minute:"2-digit"})}),Math.max(left,xx-25),height-10)}
+    for(let i=0;i<timeLines;i++){const idx=Math.round(i*(visible.length-1)/Math.max(1,timeLines-1)),xx=x(idx);ctx.strokeStyle="#41615D";ctx.beginPath();ctx.moveTo(xx,top);ctx.lineTo(xx,top+chartH);ctx.stroke();ctx.fillStyle="#F3F6F2";ctx.fillText(new Date(visible[idx]!.time).toLocaleString([],{month:"short",day:"numeric",...(timeframe==="1d"||timeframe==="1w"?{}:{hour:"2-digit",minute:"2-digit"})}),Math.max(left,xx-25),height-10)}
     const slot=plotW/visible.length,bodyW=Math.max(1,Math.min(18,slot*.72));
     visible.forEach((c,i)=>{const xx=x(i),color=c.close>=c.open?"#16C784":"#ef7777";ctx.strokeStyle=color;ctx.fillStyle=color;ctx.beginPath();ctx.moveTo(xx,y(c.high));ctx.lineTo(xx,y(c.low));ctx.stroke();const y1=y(c.open),y2=y(c.close);ctx.fillRect(xx-bodyW/2,Math.min(y1,y2),bodyW,Math.max(1.5,Math.abs(y2-y1)))});
 
     if(showAnalysis&&autoTrend){ctx.setLineDash([7,4]);ctx.strokeStyle=autoTrend.direction==="UP"?"#16C784":"#ef7777";ctx.lineWidth=1.6;ctx.beginPath();ctx.moveTo(x(autoTrend.startIndex),y(autoTrend.startPrice));ctx.lineTo(x(autoTrend.endIndex),y(autoTrend.endPrice));ctx.stroke();ctx.setLineDash([]);ctx.fillStyle=ctx.strokeStyle;ctx.fillText(`Auto trend ${autoTrend.direction}`,x(autoTrend.startIndex)+6,y(autoTrend.startPrice)-8);ctx.lineWidth=1;}
 
     const line=(values:Array<number|null>,color:string,width=1.25)=>{ctx.strokeStyle=color;ctx.lineWidth=width;ctx.beginPath();let started=false;values.forEach((v,i)=>{if(v==null||!Number.isFinite(v))return;started?ctx.lineTo(x(i),y(v)):ctx.moveTo(x(i),y(v));started=true});if(started)ctx.stroke();ctx.lineWidth=1};
-    if(indicators.has("sma"))line(series.sma,"#CBD7E3");
-    if(indicators.has("ema"))line(series.ema,"#CBD7E3");
-    if(indicators.has("vwap"))line(series.vwap,"#CBD7E3");
-    if(indicators.has("supertrend"))line(series.supertrend,"#CBD7E3",1.5);
-    if(indicators.has("bb")){line(series.bb.map(v=>v?.upper??null),"#CBD7E3");line(series.bb.map(v=>v?.mid??null),"#CBD7E3");line(series.bb.map(v=>v?.lower??null),"#CBD7E3")}
+    if(indicators.has("sma"))line(series.sma,"#F3F6F2");
+    if(indicators.has("ema"))line(series.ema,"#F3F6F2");
+    if(indicators.has("vwap"))line(series.vwap,"#F3F6F2");
+    if(indicators.has("supertrend"))line(series.supertrend,"#F3F6F2",1.5);
+    if(indicators.has("bb")){line(series.bb.map(v=>v?.upper??null),"#F3F6F2");line(series.bb.map(v=>v?.mid??null),"#F3F6F2");line(series.bb.map(v=>v?.lower??null),"#F3F6F2")}
 
     if(indicators.has("volume")){
       const vTop=top+chartH+8,vBottom=vTop+48,maxV=Math.max(...visible.map(c=>Number(c.volume??0)),1);
       visible.forEach((c,i)=>{const h=Number(c.volume??0)/maxV*43;ctx.fillStyle=c.close>=c.open?"#16C784":"#ef7777";ctx.fillRect(x(i)-bodyW/2,vBottom-h,bodyW,h)});
-      ctx.fillStyle="#CBD7E3";ctx.fillText("VOL",left+4,vTop+10);
+      ctx.fillStyle="#F3F6F2";ctx.fillText("VOL",left+4,vTop+10);
     }
 
     let panelTop=top+chartH+12+volumeH;
     if(indicators.has("rsi")){
       const topR=panelTop,bottomR=topR+70,ry=(v:number)=>bottomR-(v/100)*(bottomR-topR);
-      [30,50,70].forEach(v=>{ctx.strokeStyle="#CBD7E3";ctx.beginPath();ctx.moveTo(left,ry(v));ctx.lineTo(width-right,ry(v));ctx.stroke()});
-      ctx.strokeStyle="#CBD7E3";ctx.beginPath();let s=false;series.rsi.forEach((v,i)=>{if(v==null)return;s?ctx.lineTo(x(i),ry(v)):ctx.moveTo(x(i),ry(v));s=true});if(s)ctx.stroke();ctx.fillStyle="#CBD7E3";ctx.fillText("RSI",left+4,topR+10);panelTop+=rsiH;
+      [30,50,70].forEach(v=>{ctx.strokeStyle="#F3F6F2";ctx.beginPath();ctx.moveTo(left,ry(v));ctx.lineTo(width-right,ry(v));ctx.stroke()});
+      ctx.strokeStyle="#F3F6F2";ctx.beginPath();let s=false;series.rsi.forEach((v,i)=>{if(v==null)return;s?ctx.lineTo(x(i),ry(v)):ctx.moveTo(x(i),ry(v));s=true});if(s)ctx.stroke();ctx.fillStyle="#F3F6F2";ctx.fillText("RSI",left+4,topR+10);panelTop+=rsiH;
     }
     if(indicators.has("macd")){
       const topM=panelTop,bottomM=topM+70,maxAbs=Math.max(...series.macd.hist.map(Math.abs),...series.macd.line.map(Math.abs),1e-9),my=(v:number)=>(topM+bottomM)/2-v/maxAbs*(bottomM-topM)/2*.85;
-      ctx.strokeStyle="#CBD7E3";ctx.beginPath();ctx.moveTo(left,my(0));ctx.lineTo(width-right,my(0));ctx.stroke();
+      ctx.strokeStyle="#F3F6F2";ctx.beginPath();ctx.moveTo(left,my(0));ctx.lineTo(width-right,my(0));ctx.stroke();
       series.macd.hist.forEach((v,i)=>{ctx.fillStyle=v>=0?"#16C784":"#ef7777";ctx.fillRect(x(i)-bodyW/2,Math.min(my(v),my(0)),bodyW,Math.max(1,Math.abs(my(v)-my(0))))});
-      const ml=(vals:number[],color:string)=>{ctx.strokeStyle=color;ctx.beginPath();vals.forEach((v,i)=>i?ctx.lineTo(x(i),my(v)):ctx.moveTo(x(i),my(v)));ctx.stroke()};ml(series.macd.line,"#CBD7E3");ml(series.macd.signal,"#b18b53");ctx.fillStyle="#CBD7E3";ctx.fillText("MACD",left+4,topM+10);
+      const ml=(vals:number[],color:string)=>{ctx.strokeStyle=color;ctx.beginPath();vals.forEach((v,i)=>i?ctx.lineTo(x(i),my(v)):ctx.moveTo(x(i),my(v)));ctx.stroke()};ml(series.macd.line,"#F3F6F2");ml(series.macd.signal,"#F3F6F2");ctx.fillStyle="#F3F6F2";ctx.fillText("MACD",left+4,topM+10);
     }
 
-    if(livePrice!=null&&livePrice>=lo&&livePrice<=hi){const yy=y(livePrice);ctx.setLineDash([5,4]);ctx.strokeStyle="#CBD7E3";ctx.beginPath();ctx.moveTo(left,yy);ctx.lineTo(width-right,yy);ctx.stroke();ctx.setLineDash([]);ctx.fillStyle="#CBD7E3";ctx.fillRect(width-right,yy-10,right,20);ctx.fillStyle="#05070B";ctx.fillText(fmt(livePrice),width-right+5,yy+4)}
+    if(livePrice!=null&&livePrice>=lo&&livePrice<=hi){const yy=y(livePrice);ctx.setLineDash([5,4]);ctx.strokeStyle="#F3F6F2";ctx.beginPath();ctx.moveTo(left,yy);ctx.lineTo(width-right,yy);ctx.stroke();ctx.setLineDash([]);ctx.fillStyle="#F3F6F2";ctx.fillRect(width-right,yy-10,right,20);ctx.fillStyle="#173A36";ctx.fillText(fmt(livePrice),width-right+5,yy+4)}
 
     const lineColor:Record<ChartPriceLine["kind"],string>={entry:"#F6B94A",stop:"#DF4B60",target:"#16C784",support:"#18D1B5",resistance:"#FF8A4C",fib:"#4BA8FF"};
     const labelRows:number[]=[];
@@ -308,7 +308,7 @@ export function ZerionProChart({
 
     function ax(a:Anchor){const index=a.time?candles.findIndex(c=>c.time===a.time):a.index;return x(index-viewport.start)} function ay(a:Anchor){return y(a.price)}
     ctx.save();ctx.beginPath();ctx.rect(left,top,plotW,chartH);ctx.clip();
-    drawings.forEach(d=>{ctx.strokeStyle="#CBD7E3";ctx.fillStyle="#CBD7E3";ctx.lineWidth=1.2;const aX=ax(d.a),aY=ay(d.a),b=d.b,bX=b?ax(b):aX,bY=b?ay(b):aY;
+    drawings.forEach(d=>{ctx.strokeStyle="#F3F6F2";ctx.fillStyle="#F3F6F2";ctx.lineWidth=1.2;const aX=ax(d.a),aY=ay(d.a),b=d.b,bX=b?ax(b):aX,bY=b?ay(b):aY;
       if(d.tool==="hline"){ctx.beginPath();ctx.moveTo(left,aY);ctx.lineTo(width-right,aY);ctx.stroke()}
       else if(d.tool==="vline"){ctx.beginPath();ctx.moveTo(aX,top);ctx.lineTo(aX,top+chartH);ctx.stroke()}
       else if(d.tool==="trend"||d.tool==="ray"){ctx.beginPath();ctx.moveTo(aX,aY);const endX=d.tool==="ray"?width-right:bX;const slope=(bX-aX)?(bY-aY)/(bX-aX):0;ctx.lineTo(endX,d.tool==="ray"?aY+slope*(endX-aX):bY);ctx.stroke()}
@@ -318,9 +318,9 @@ export function ZerionProChart({
     });
 
     ctx.restore();
-    if(indicators.has("atr")){const aTop=panelTop+macdH,aBottom=aTop+45;const maxAtr=Math.max(...series.atr.map(v=>v??0),1e-9);ctx.strokeStyle="#b18b53";ctx.beginPath();let started=false;series.atr.forEach((v,i)=>{if(v==null)return;const yy=aBottom-v/maxAtr*40;started?ctx.lineTo(x(i),yy):ctx.moveTo(x(i),yy);started=true});if(started)ctx.stroke();ctx.fillStyle="#CBD7E3";ctx.fillText("ATR",left+4,aTop+10);}
+    if(indicators.has("atr")){const aTop=panelTop+macdH,aBottom=aTop+45;const maxAtr=Math.max(...series.atr.map(v=>v??0),1e-9);ctx.strokeStyle="#F3F6F2";ctx.beginPath();let started=false;series.atr.forEach((v,i)=>{if(v==null)return;const yy=aBottom-v/maxAtr*40;started?ctx.lineTo(x(i),yy):ctx.moveTo(x(i),yy);started=true});if(started)ctx.stroke();ctx.fillStyle="#F3F6F2";ctx.fillText("ATR",left+4,aTop+10);}
     void atrH;
-    if(hoverIndex!=null&&visible[hoverIndex]){const xx=x(hoverIndex),yy=y(visible[hoverIndex]!.close);ctx.setLineDash([3,3]);ctx.strokeStyle="#CBD7E3";ctx.beginPath();ctx.moveTo(xx,top);ctx.lineTo(xx,top+chartH);ctx.moveTo(left,yy);ctx.lineTo(width-right,yy);ctx.stroke();ctx.setLineDash([])}
+    if(hoverIndex!=null&&visible[hoverIndex]){const xx=x(hoverIndex),yy=y(visible[hoverIndex]!.close);ctx.setLineDash([3,3]);ctx.strokeStyle="#F3F6F2";ctx.beginPath();ctx.moveTo(xx,top);ctx.lineTo(xx,top+chartH);ctx.moveTo(left,yy);ctx.lineTo(width-right,yy);ctx.stroke();ctx.setLineDash([])}
   }, [autoTrend,drawings,hoverIndex,indicators,livePrice,lines,series,visible,size,showAnalysis,viewport.start,candles,timeframe]);
 
   const hovered = hoverIndex != null ? visible[hoverIndex] : visible.at(-1);
@@ -358,23 +358,23 @@ export function ZerionProChart({
 
   return <div ref={wrapperRef} className="zx-terminal-canvas">
     <div className="zx-chart-toolbar">
-      <strong className="mr-1">{symbol}</strong><span className="rounded border border-[#CBD7E3] px-2 py-1">{timeframe}</span>
-      {(["sma","ema","vwap","volume","rsi","macd","bb","atr","supertrend"] as Indicator[]).map(k=><button key={k} onClick={()=>toggle(k)} aria-pressed={indicators.has(k)} className={`rounded border px-2 py-1 ${indicators.has(k)?"border-[#CBD7E3] bg-[#F1F7FC]":"border-[#CBD7E3]"}`}>{k.toUpperCase()}</button>)}
-      <button onClick={()=>setVisibleCount(v=>Math.max(10,Math.round(v*.8)))} className="rounded border border-[#CBD7E3] px-2 py-1" aria-label="Zoom in">Zoom +</button>
-      <button onClick={()=>setVisibleCount(v=>Math.min(300,Math.round(v*1.25)))} className="rounded border border-[#CBD7E3] px-2 py-1" aria-label="Zoom out">Zoom -</button>
-      <button onClick={()=>{setVisibleCount(72);setPan(0)}} className="rounded border border-[#CBD7E3] px-2 py-1">Fit</button>
-      <button onClick={()=>{if(document.fullscreenElement)void document.exitFullscreen().catch(()=>{});else void wrapperRef.current?.requestFullscreen?.().catch(()=>{});}} className="rounded border border-[#CBD7E3] px-2 py-1">Fullscreen</button>
+      <strong className="mr-1">{symbol}</strong><span className="rounded border border-[#F3F6F2] px-2 py-1">{timeframe}</span>
+      {(["sma","ema","vwap","volume","rsi","macd","bb","atr","supertrend"] as Indicator[]).map(k=><button key={k} onClick={()=>toggle(k)} aria-pressed={indicators.has(k)} className={`rounded border px-2 py-1 ${indicators.has(k)?"border-[#F3F6F2] bg-[#F1F7FC]":"border-[#F3F6F2]"}`}>{k.toUpperCase()}</button>)}
+      <button onClick={()=>setVisibleCount(v=>Math.max(10,Math.round(v*.8)))} className="rounded border border-[#F3F6F2] px-2 py-1" aria-label="Zoom in">Zoom +</button>
+      <button onClick={()=>setVisibleCount(v=>Math.min(300,Math.round(v*1.25)))} className="rounded border border-[#F3F6F2] px-2 py-1" aria-label="Zoom out">Zoom -</button>
+      <button onClick={()=>{setVisibleCount(72);setPan(0)}} className="rounded border border-[#F3F6F2] px-2 py-1">Fit</button>
+      <button onClick={()=>{if(document.fullscreenElement)void document.exitFullscreen().catch(()=>{});else void wrapperRef.current?.requestFullscreen?.().catch(()=>{});}} className="rounded border border-[#F3F6F2] px-2 py-1">Fullscreen</button>
       <button aria-pressed={showAnalysis} onClick={()=>setShowAnalysis(v=>!v)}>Analysis</button>
       <button onClick={()=>setPan(viewport.pan+Math.max(1,Math.round(viewport.count/3)))} disabled={viewport.pan>=candles.length-viewport.count} aria-label="Earlier candles">←</button>
       <button onClick={()=>setPan(Math.max(0,viewport.pan-Math.max(1,Math.round(viewport.count/3))))} disabled={viewport.pan===0} aria-label="Later candles">→</button>
       <button onClick={()=>setPan(0)}>Latest</button>
     </div>
     <div className="zx-chart-toolbar">
-      {(["cursor","trend","hline","vline","ray","rect","fib","text","erase"] as Tool[]).map(k=><button key={k} onClick={()=>{setTool(k);setPending(null)}} aria-pressed={tool===k} className={`rounded border px-2 py-1 ${tool===k?"border-[#CBD7E3] bg-[#F1F7FC]":"border-[#CBD7E3]"}`}>{k}</button>)}
-      <button onClick={undo} className="rounded border border-[#CBD7E3] px-2 py-1">Undo</button>
-      <button onClick={redoOnce} className="rounded border border-[#CBD7E3] px-2 py-1">Redo</button>
-      <button onClick={()=>{if(drawings.length&&window.confirm("Clear all drawings for this chart?"))commit([])}} className="rounded border border-[#CBD7E3] px-2 py-1">Clear</button>
-      {pending?<span className="px-2 py-1 text-[#05070B]">Select second point…</span>:null}
+      {(["cursor","trend","hline","vline","ray","rect","fib","text","erase"] as Tool[]).map(k=><button key={k} onClick={()=>{setTool(k);setPending(null)}} aria-pressed={tool===k} className={`rounded border px-2 py-1 ${tool===k?"border-[#F3F6F2] bg-[#F1F7FC]":"border-[#F3F6F2]"}`}>{k}</button>)}
+      <button onClick={undo} className="rounded border border-[#F3F6F2] px-2 py-1">Undo</button>
+      <button onClick={redoOnce} className="rounded border border-[#F3F6F2] px-2 py-1">Redo</button>
+      <button onClick={()=>{if(drawings.length&&window.confirm("Clear all drawings for this chart?"))commit([])}} className="rounded border border-[#F3F6F2] px-2 py-1">Clear</button>
+      {pending?<span className="px-2 py-1 text-[#173A36]">Select second point…</span>:null}
     </div>
     <div className="zx-chart-ohlc" data-visible-count={viewport.count} data-history-offset={viewport.pan}>
       {hovered?<><span>{new Date(hovered.time).toLocaleString()}</span><span>O {fmt(hovered.open)}</span><span>H {fmt(hovered.high)}</span><span>L {fmt(hovered.low)}</span><span>C {fmt(hovered.close)}</span><span>V {fmt(Number(hovered.volume??0))}</span></>:<span>No candles</span>}

@@ -1,3 +1,6 @@
+/* One authoritative theme, legacy component layout rules remain below. */
+@layer zerion-theme;
+@import "../styles/terminal/global-design-system.css" layer(zerion-theme);
 @import "tailwindcss";
 @import "../styles/terminal/01-foundation.css";
 @import "../styles/terminal/02-product.css";

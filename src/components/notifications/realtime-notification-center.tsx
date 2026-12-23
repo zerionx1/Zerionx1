@@ -97,10 +97,8 @@ export function RealtimeNotificationCenter() {
   }, []);
 
   const load = useCallback(async () => {
-    const response = await fetch("/api/notifications/inbox", {
-      cache: "no-store",
-    });
-    if (!response.ok) return;
+    const response = await fetch("/api/notifications/inbox", {cache:"no-store"}).catch(()=>null);
+    if (!response?.ok) return;
 
     const body = await response.json().catch(() => ({}));
     const next = uniqueRows((body.data?.notifications ?? []) as NotificationRow[]);
@@ -116,7 +114,7 @@ export function RealtimeNotificationCenter() {
     const fresh = next.find((row) => !seen.current.has(rowKey(row)));
     next.forEach((row) => seen.current.add(rowKey(row)));
     rememberSeen();
-    if (fresh) setToast(fresh);
+    if (fresh && !document.hidden) setToast(fresh);
   }, [rememberSeen]);
 
   const markRead = useCallback(async (id: string) => {
@@ -144,6 +142,7 @@ export function RealtimeNotificationCenter() {
   }, []);
 
   const toggleCenter = useCallback(() => {
+    setToast(null);
     setOpen((value) => !value);
   }, []);
 
@@ -183,7 +182,8 @@ export function RealtimeNotificationCenter() {
         <button
           type="button"
           className="zx-notification-bell"
-          aria-label="Open notifications"
+          aria-label={open?"Close notifications":"Open notifications"}
+          aria-expanded={open}
           onClick={toggleCenter}
         >
           <Bell className="h-5 w-5" />
@@ -193,7 +193,7 @@ export function RealtimeNotificationCenter() {
         </button>
 
         {open ? (
-          <div className="zx-notification-popover">
+          <div className="zx-notification-popover" role="region" aria-label="Notification inbox">
             <div className="zx-notification-popover__head">
               <div>
                 <strong>Notifications</strong>
@@ -234,7 +234,7 @@ export function RealtimeNotificationCenter() {
         ) : null}
       </div>
 
-      {toast ? (
+      {toast && !open ? (
         <div role="status" aria-live="polite" className={`zx-live-toast ${toneFor(toast)}`}>
           <div className="zx-live-toast__icon">
             <ToastIcon className="h-5 w-5" />

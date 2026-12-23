@@ -29,6 +29,17 @@ jobs:
             return <main className="dashboard-page"><h1>CI chart fixture — simulated data</h1><ZerionProChart candles={candles} symbol="TEST" timeframe="5m" height={640}/></main>;
           }
           EOF
+      - name: Create CI-only dashboard fixture (never deployed)
+        run: |
+          mkdir -p src/app/ci-dashboard-preview
+          cat > src/app/ci-dashboard-preview/page.tsx <<'EOF'
+          import {AccountCommandCenter} from "@/components/dashboard/account-command-center";
+          import {RealtimeNotificationCenter} from "@/components/notifications/realtime-notification-center";
+          export default function Page(){
+            const account={id:"ci",userId:"ci",name:"Test",currency:"INR",startingBalance:100000,cashBalance:95000,equity:100000,buyingPower:95000,dailyPnl:0,totalPnl:0,createdAt:"2025-01-01T00:00:00Z"};
+            return <div className="x1-app-shell"><RealtimeNotificationCenter/><main className="dashboard-page"><h1>CI dashboard — sample data</h1><AccountCommandCenter account={account} positions={[]} strategies={[]} alerts={0} watchlistCount={0}/></main></div>
+          }
+          EOF
       - run: npm run build
       - name: Launch isolated build and exercise the real browser
         env:

@@ -41,7 +41,7 @@ async function run(){
     const lum=c=>c.slice(0,3).map(n=>n/255).map(n=>n<=.04045?n/12.92:((n+.055)/1.055)**2.4).reduce((s,n,i)=>s+n*[.2126,.7152,.0722][i],0);
     const bg=el=>{const stack=[];for(let n=el;n;n=n.parentElement)stack.unshift(n);return stack.reduce((c,n)=>over(rgba(getComputedStyle(n).backgroundColor),c),[255,255,255,255]);};
     const errors=[];
-    for(const selector of ["#zerion-public-site","#zerion-public-site .zx-site-main","#zerion-public-site .glass-panel"]){for(const el of document.querySelectorAll(selector)){if(lum(bg(el))>.12)errors.push("Light background on "+el.className);}}
+    for(const selector of ["#zerion-public-site","#zerion-public-site .zx-site-main","#zerion-public-site .glass-panel"]){for(const el of document.querySelectorAll(selector)){if(lum(bg(el))<.65)errors.push("Unexpected dark background on "+el.className);}}
     const selectors=[".zx-trust-line>span",".zx-editorial-section h2",".zx-editorial-section h3",".zx-editorial-section p",".zx-editorial-section li",".zx-editorial-section .zx-plan-price",".zx-plan-price small",".zx-faq-list summary",".zx-final-cta h2",".zx-final-cta p",".zx-product-tabs button",".zx-product-top>span",".zx-editorial-section a",".zx-final-cta a"];
     for(const el of root.querySelectorAll(selectors.join(","))){if(!el.getClientRects().length||!el.textContent.trim())continue;const style=getComputedStyle(el),back=bg(el),fore=over(rgba(style.color),back);const a=lum(fore),b=lum(back),ratio=(Math.max(a,b)+.05)/(Math.min(a,b)+.05);if(ratio<4.5||Number(style.opacity)<.95)errors.push(el.textContent.trim().slice(0,75)+": "+ratio.toFixed(2));}
     return errors;
@@ -49,7 +49,7 @@ async function run(){
    assert.deepEqual(contrastFailures,[],"Landing contrast regression at "+width+"px");
    await page.screenshot({path:"browser-smoke-output/landing-"+width+".png",fullPage:true});
    const font=await heading.evaluate(el=>getComputedStyle(el).fontFamily);
-   assert.match(font,/Arial|Helvetica|sans-serif/i);
+   assert.match(font,/system-ui|sans-serif/i);
    const fit=await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+2);
    assert.ok(fit,"Landing page overflows viewport "+width);
    if(width<600){
@@ -77,6 +77,33 @@ async function run(){
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+2),"Auth page overflows "+width);
     await page.screenshot({path:"browser-smoke-output/"+mode+"-"+width+".png",fullPage:true});
    }
+   await page.route("**/api/live/reconcile",route=>route.fulfill({contentType:"application/json",body:'{"ok":true}'}));
+   let inboxCalls=0;const mockNotice={id:"ci-notice",title:"CI notification — sample only",body:"A long notification must stay compact and must not cover the entire workspace.",kind:"info",created_at:"2025-01-01T00:00:00Z"};
+   await page.route("**/api/notifications/inbox",route=>route.fulfill({contentType:"application/json",body:JSON.stringify({data:{notifications:++inboxCalls>1?[mockNotice]:[]}})}));
+   await page.goto("http://127.0.0.1:3100/ci-dashboard-preview",{waitUntil:"domcontentloaded"});
+   await page.getByRole("heading",{name:"Your trading command center"}).waitFor();
+   const dashboardContrast=await page.evaluate(()=>{
+    const c=document.createElement("canvas");c.width=c.height=1;const x=c.getContext("2d");
+    const rgba=v=>{x.clearRect(0,0,1,1);x.fillStyle=v;x.fillRect(0,0,1,1);return [...x.getImageData(0,0,1,1).data];};
+    const over=(f,b)=>{const a=f[3]/255;return [0,1,2].map(i=>f[i]*a+b[i]*(1-a)).concat(255)};
+    const lum=v=>v.slice(0,3).map(n=>n/255).map(n=>n<=.04045?n/12.92:((n+.055)/1.055)**2.4).reduce((s,n,i)=>s+n*[.2126,.7152,.0722][i],0);
+    const errors=[];
+    for(const e of document.querySelectorAll(".zx-home-command h2,.zx-home-command h3,.x1-hero-value strong,.x1-hero-value span,.x1-metric-card span,.x1-metric-card strong,.x1-metric-card small,.x1-setup-row span,.x1-summary-list span,.x1-summary-list strong,.x1-position-list span,.x1-position-list strong")){
+      const chain=[];for(let n=e;n;n=n.parentElement)chain.unshift(n);
+      const bg=chain.reduce((b,n)=>over(rgba(getComputedStyle(n).backgroundColor),b),[255,255,255,255]);
+      const fg=over(rgba(getComputedStyle(e).color),bg),a=lum(fg),b=lum(bg),ratio=(Math.max(a,b)+.05)/(Math.min(a,b)+.05);
+      if(ratio<4.5)errors.push(e.textContent.trim()+": "+ratio.toFixed(2));
+    }return errors;
+   });
+   assert.deepEqual(dashboardContrast,[],"Dashboard contrast regression at "+width);
+   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+2),"Dashboard overflows "+width);
+   const toast=page.locator(".zx-live-toast");await toast.waitFor({timeout:12000});
+   const bounds=await toast.boundingBox();assert.ok(bounds&&bounds.height<=180&&bounds.x>=0&&bounds.x+bounds.width<=width+2,"Notification overlaps viewport "+width);
+   await page.getByRole("button",{name:"Dismiss notification"}).click();
+   await page.getByRole("button",{name:"Open notifications"}).click();
+   await page.getByRole("region",{name:"Notification inbox"}).waitFor();
+   await page.getByRole("button",{name:"Close notifications"}).click();
+   await page.screenshot({path:"browser-smoke-output/dashboard-"+width+".png",fullPage:true});
    await page.goto("http://127.0.0.1:3100/ci-chart-preview",{waitUntil:"domcontentloaded"});
    const chart=page.locator(".zx-terminal-canvas"),status=chart.locator(".zx-chart-ohlc");
    await chart.waitFor();
