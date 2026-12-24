@@ -13,3 +13,5 @@ Baseline: main a12104af37cfebce42f63bd0ebf347e4f679a2a1. PR #5 and #13 were alre
 - CI identified strict tuple inference in dashboard navigation; corrected with const tuple inference. Browser fixture now covers quick drawing (tap, keyboard, Fibonacci and undo) and descriptive cursor label.
 
 - Dashboard has separate paper/live mode routes. Live cards use selected-broker responses only; switching aborts previous requests, rejects mismatched broker data, excludes MT5 demo balances, and displays absent values as unavailable. Unit tests cover broker isolation and currency display.
+
+- Implemented isolated internal Forex paper ledger math with standard FX currency pairs, side-correct bid/ask fills, USD conversion, fully collateralised 1x orders, virtual balance, replay protection and unknown marks. Database schema candidate and local CI SQL checks are included. Not yet activated or migrated; leverage, autonomous stops and production provider verification remain separate gates.
