@@ -34,9 +34,20 @@ describe("internal INR Forex paper ledger",()=>{
     const l=createFxLedger(1000),order={requestId:id(1),symbol:"EURUSD",side:"buy" as const,units:1000};
     expect(()=>openFx(l,order,marks(mark("EURUSD",1,1.001)),now)).toThrow(/margin/);
     expect(()=>openFx(l,{...order,symbol:"EURGBP",units:1},marks(mark("EURGBP",.8,.81)),now)).toThrow(/conversion/);
-    expect(()=>openFx(l,{...order,units:1},marks({pair:quote("EURUSD",1,1.01,now-21000),quoteUsd:null}),now)).toThrow(/Fresh/);
+    expect(()=>openFx(l,{...order,units:1},marks({pair:quote("EURUSD",1,1.01,now-21000),quoteUsd:null,usdInr:quote("USDINR",100,100)}),now)).toThrow(/Fresh/);
     expect(()=>forexPair("BTCUSD")).toThrow();
     expect(()=>openFx(l,{...order,units:1},marks({...mark("EURUSD",1,1.01),usdInr:null}),now)).toThrow(/INR conversion/);
+  });
+  it("settles INR quoted pairs without requiring a USD rate",()=>{
+    const m={pair:quote("USDINR",90,91),quoteUsd:null,usdInr:null};
+    const opened=openFx(createFxLedger(100000),{requestId:id(1),symbol:"USDINR",side:"buy",units:100},marks(m),now);
+    expect(opened.currency).toBe("INR");
+    expect(opened.positions[0]?.marginPaise).toBe(910000);
+    expect(closeFx(opened,id(2),id(1),{pair:quote("USDINR",92,93),quoteUsd:null,usdInr:null},now).history[0]?.profitPaise).toBe(10000);
+  });
+  it("rejects stale conversion even when the traded pair is fresh",()=>{
+    const m={...mark("EURUSD",1,1.01),usdInr:quote("USDINR",100,101,now-21000)};
+    expect(()=>openFx(createFxLedger(100000),{requestId:id(1),symbol:"EURUSD",side:"buy",units:100},marks(m),now)).toThrow(/Fresh/);
   });
   it("replays identical actions without duplicate fills and rejects reused IDs",()=>{
     const input={requestId:id(1),symbol:"EURUSD",side:"buy" as const,units:100};
