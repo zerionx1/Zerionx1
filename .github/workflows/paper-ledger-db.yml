@@ -48,3 +48,8 @@ jobs:
 
       - name: Verify strategy scheduler claims and stale results
         run: psql -v ON_ERROR_STOP=1 -f tests/database/strategy-scheduler.sql
+
+      - name: Verify internal Forex ledger candidate in isolated database
+        run: |
+          psql -v ON_ERROR_STOP=1 -f supabase/forex-paper/ledger-schema.sql
+          psql -v ON_ERROR_STOP=1 -f tests/database/forex-paper-ledger.sql

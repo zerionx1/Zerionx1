@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { paperMoney, type PaperDisplayRate } from "@/lib/forex-paper/display-money";
 import {
   ArrowUpRight,
   CheckCircle2,
@@ -15,12 +16,14 @@ export function AccountCommandCenter({
   strategies,
   alerts,
   watchlistCount,
+  usdInr = null,
 }: {
   account: PaperAccount|null;
   positions: PaperPosition[]|null;
   strategies: StrategyDefinition[]|null;
   alerts: number|null;
   watchlistCount: number|null;
+  usdInr?: PaperDisplayRate|null;
 }) {
   const setup = [
     { label: "Complete your profile", done: true, href: "/dashboard/settings" },
@@ -30,16 +33,26 @@ export function AccountCommandCenter({
   ];
   const completed = setup.filter((item) => item.done===true).length;
   const known=setup.every(item=>item.done!==null);
-  const money=(value:number|undefined)=>account&&typeof value==="number"?`${account.currency} ${value.toLocaleString()}`:"Unavailable";
+  const money=(value:number|undefined)=>paperMoney(value,account?.currency??"",usdInr);
   const cards = [
     ["Paper equity", money(account?.equity)],
     ["Available cash", money(account?.cashBalance)],
     ["Buying power", money(account?.buyingPower)],
     ["Total P&L", money(account?.totalPnl)],
-  ];
+  ] as const;
 
   return (
     <div className="zx-home-command space-y-6">
+      <section className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3" aria-label="Trading workspaces">
+        {([
+          ["Paper trading", "Simulated account and orders", "/dashboard/paper/overview"],
+          ["Live trading", "Connected broker balances only", "/dashboard/live-trading/overview"],
+          ["Forex", "Indicative research and INR paper ledger", "/dashboard/markets/forex"],
+          ["Indian market", "NIFTY 50 and Indian instruments", "/dashboard/markets"],
+          ["Positions", "Separate paper and live position tracks", "/dashboard/positions"],
+          ["Charts", "Charting and analysis", "/dashboard/charts"],
+        ] as const).map(([label,description,href]) => <Link key={label} href={href} className="x1-metric-card"><strong>{label}</strong><small>{description}</small><ArrowUpRight aria-hidden="true" className="h-4 w-4"/></Link>)}
+      </section>
       <section className="x1-hero-panel zx-home-hero">
         <div>
           <span className="x1-kicker"><Sparkles /> Portfolio intelligence</span>
@@ -50,8 +63,9 @@ export function AccountCommandCenter({
           </p>
         </div>
         <div className="x1-hero-value">
-          <span>Recorded paper equity</span>
-          <strong>{money(account?.equity)}</strong>
+          <span>Virtual paper equity</span>
+          <strong>{money(account?.equity).primary}</strong>
+          <small>{money(account?.equity).secondary??"USD equivalent unavailable"}</small>
           {account&&<small className={account.totalPnl >= 0 ? "zx-positive" : "zx-negative"}>
             {account.totalPnl >= 0 ? "+" : ""}{account.totalPnl.toLocaleString()} all-time
           </small>}
@@ -62,8 +76,9 @@ export function AccountCommandCenter({
         {cards.map(([label, value]) => (
           <article className="x1-metric-card" key={label}>
             <span>{label}</span>
-            <strong>{value}</strong>
-            <small>Recorded paper balance</small>
+            <strong>{value.primary}</strong>
+            <small>{value.secondary??"USD equivalent unavailable"}</small>
+            <small>Simulated ledger · not real funds</small>
           </article>
         ))}
       </div>
@@ -98,7 +113,7 @@ export function AccountCommandCenter({
             <WalletCards />
           </div>
           <div className="x1-summary-list">
-            <div><span>Open positions</span><strong>{positions?.length??"Unavailable"}</strong></div>
+            <div><span>Open paper positions</span><strong>{positions?.length??"Unavailable"}</strong></div>
             <div><span>Saved strategies</span><strong>{strategies?.length??"Unavailable"}</strong></div>
             <div><span>Active alerts</span><strong>{alerts??"Unavailable"}</strong></div>
             <div><span>Watched instruments</span><strong>{watchlistCount??"Unavailable"}</strong></div>

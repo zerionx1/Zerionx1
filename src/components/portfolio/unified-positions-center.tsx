@@ -2,8 +2,10 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { LogOut, RefreshCw } from "lucide-react";
+import Link from "next/link";
+import { isRealMt5Account, reportedNumber } from "@/lib/dashboard/position-display";
 
-type ViewMode = "all" | "paper" | "live";
+type ViewMode = "paper" | "live";
 type ExitKind = "paper" | "upstox" | "mt5" | "coindcx" | "none";
 type PositionRow = {
   id: string;
@@ -15,7 +17,7 @@ type PositionRow = {
   quantity: number;
   entry: number;
   mark: number;
-  pnl: number;
+  pnl: number | null;
   stopLoss?: number;
   target?: number;
   trailing?: string;
@@ -29,10 +31,10 @@ const n = (v: unknown) => {
   return Number.isFinite(x) ? x : 0;
 };
 const s = (v: unknown) => String(v ?? "");
-const finite = (v: unknown) => Number.isFinite(Number(v));
+
 
 function pnlOrCalculated(raw: unknown, mark: number, entry: number, signedQty: number) {
-  return finite(raw) ? Number(raw) : mark > 0 && entry > 0 ? (mark - entry) * signedQty : 0;
+  return reportedNumber(raw) ?? (mark > 0 && entry > 0 ? (mark - entry) * signedQty : null);
 }
 
 function unwrap(value: unknown): Record<string, unknown>[] {
@@ -119,7 +121,7 @@ function mt5Rows(rows: Record<string, unknown>[]): PositionRow[] {
       quantity: q,
       entry,
       mark,
-      pnl: pnlOrCalculated(r.profit, mark, entry, signed),
+      pnl: reportedNumber(r.profit),
       stopLoss: n(r.sl) || undefined,
       target: n(r.tp) || undefined,
       trailing: "Dynamic / MT5",
@@ -148,7 +150,7 @@ function coinFutureRows(rows: Record<string, unknown>[]): PositionRow[] {
         quantity: q,
         entry,
         mark,
-        pnl: pnlOrCalculated(r.unrealized_pnl ?? r.unrealised_pnl ?? r.pnl, mark, entry, signed),
+        pnl: reportedNumber(r.unrealized_pnl ?? r.unrealised_pnl ?? r.pnl),
         stopLoss: n(r.stop_loss_trigger ?? r.stop_loss_price ?? r.stop_loss) || undefined,
         target: n(r.take_profit_trigger ?? r.take_profit_price ?? r.take_profit) || undefined,
         trailing: "CoinDCX TPSL",
@@ -172,15 +174,28 @@ function coinHoldingRows(rows: Record<string, unknown>[]): PositionRow[] {
       quantity: n(r.balance ?? r.available_balance ?? r.total_balance),
       entry: 0,
       mark: 0,
-      pnl: 0,
+      pnl: null,
       trailing: "—",
       exitKind: "none",
     }));
 }
 
-export function UnifiedPositionsCenter() {
-  const [mode, setMode] = useState<ViewMode>("all");
+function forexPaperRows(rows: Record<string, unknown>[], internal = false): PositionRow[] {
+  return rows.filter(row => n(internal ? row.units : row.volume) > 0).map(row => ({
+    id: s(row.id), mode: "paper", broker: internal ? "Zerion Forex (INR)" : "Legacy Forex sandbox (USD)", market: "Forex",
+    symbol: s(row.symbol), side: s(row.side).toUpperCase(), quantity: n(internal ? row.units : row.volume),
+    entry: n(row.openPrice), mark: n(row.currentPrice), pnl: reportedNumber(row.profit),
+    stopLoss: reportedNumber(row.stopLoss) ?? undefined, target: reportedNumber(row.takeProfit) ?? undefined,
+    exitKind: "none",
+  }));
+}
+
+export function UnifiedPositionsCenter({ initialMode = "paper" }: { initialMode?: ViewMode }) {
+  const [mode, setMode] = useState<ViewMode>(initialMode);
   const [paper, setPaper] = useState<PositionRow[]>([]);
+  const [forexPaper, setForexPaper] = useState<PositionRow[]>([]);
+  const [internalForex, setInternalForex] = useState<PositionRow[]>([]);
+  const [sourceState, setSourceState] = useState<Record<string, string>>({});
   const [upstox, setUpstox] = useState<PositionRow[]>([]);
   const [coindcx, setCoindcx] = useState<PositionRow[]>([]);
   const [mt5, setMt5] = useState<PositionRow[]>([]);
@@ -188,13 +203,13 @@ export function UnifiedPositionsCenter() {
   const [exitBusy, setExitBusy] = useState("");
   const [message, setMessage] = useState("");
   const [syncedAt, setSyncedAt] = useState<Date | null>(null);
-  const inFlight = useRef(false);
+  const inFlight = useRef(new Set<ViewMode>());
 
-  const rows = useMemo(() => [...paper, ...upstox, ...coindcx, ...mt5], [paper, upstox, coindcx, mt5]);
+  const rows = useMemo(() => [...paper, ...internalForex, ...forexPaper, ...upstox, ...coindcx, ...mt5], [paper, internalForex, forexPaper, upstox, coindcx, mt5]);
 
   const load = useCallback(async (manual = false) => {
-    if (inFlight.current) return;
-    inFlight.current = true;
+    if (inFlight.current.has(mode)) return;
+    inFlight.current.add(mode);
     if (manual) setBusy(true);
 
     const get = async (url: string) => {
@@ -205,38 +220,55 @@ export function UnifiedPositionsCenter() {
     };
 
     try {
-      const jobs = [
+      const status = (name: string, state: string) => setSourceState(previous => ({ ...previous, [name]: state }));
+      const jobs = mode === "paper" ? [
         get("/api/paper/positions")
-          .then((body) => setPaper(paperRows(unwrap(body.data))))
-          .catch(() => {}),
-        get("/api/live/account?broker=upstox")
-          .then((body) => setUpstox(upstoxRows(unwrap(body.data?.positions))))
-          .catch(() => {}),
-        get("/api/live/account?broker=coindcx")
-          .then((body) => {
-            const futures = coinFutureRows(unwrap(body.data?.futuresPositions));
-            const holdings = coinHoldingRows(unwrap(body.data?.balances));
-            setCoindcx([...futures, ...holdings]);
+          .then(body => { setPaper(paperRows(unwrap(body.data))); status("Paper", "Updated"); })
+          .catch(() => status("Paper", "Unavailable · last successful data only")),
+        get("/api/paper/forex/internal/positions")
+          .then(body => {
+            setInternalForex(forexPaperRows(unwrap(body.data?.positions), true));
+            status("Zerion Forex (INR)", body.data?.state === "ready" ? "Updated" : "Account " + String(body.data?.state ?? "unavailable"));
           })
-          .catch(() => {}),
+          .catch(() => status("Zerion Forex (INR)", "Unavailable · last successful data only")),
+        get("/api/paper/forex/positions")
+          .then(body => {
+            setForexPaper(forexPaperRows(unwrap(body.data?.positions)));
+            status("Legacy Forex sandbox (USD)", body.data?.state === "ready" ? "Updated" : "Account " + String(body.data?.state ?? "unavailable"));
+          })
+          .catch(() => status("Legacy Forex sandbox (USD)", "Unavailable · last successful data only")),
+      ] : [
+        get("/api/live/account?broker=upstox")
+          .then(body => { setUpstox(upstoxRows(unwrap(body.data?.positions))); status("Upstox", "Updated"); })
+          .catch(() => status("Upstox", "Unavailable · last successful data only")),
+        get("/api/live/account?broker=coindcx")
+          .then(body => {
+            setCoindcx([...coinFutureRows(unwrap(body.data?.futuresPositions)), ...coinHoldingRows(unwrap(body.data?.balances))]);
+            status("CoinDCX", "Updated");
+          })
+          .catch(() => status("CoinDCX", "Unavailable · last successful data only")),
         get("/api/live/account?broker=exness-mt5")
-          .then((body) => setMt5(mt5Rows(unwrap(body.data?.positions))))
-          .catch(() => {}),
+          .then(body => {
+            const real = isRealMt5Account(body.data?.environment);
+            setMt5(real ? mt5Rows(unwrap(body.data?.positions)) : []);
+            status("Exness MT5", real ? "Updated" : "Demo or unverified environment · excluded from live");
+          })
+          .catch(() => { setMt5([]); status("Exness MT5", "Unavailable · account environment unverified"); }),
       ];
       await Promise.allSettled(jobs);
       setSyncedAt(new Date());
     } finally {
-      inFlight.current = false;
+      inFlight.current.delete(mode);
       if (manual) setBusy(false);
     }
-  }, []);
+  }, [mode]);
 
-  // Position/mark state refreshes every second while visible.
+  // Position/mark state refreshes while visible.
   useEffect(() => {
     void load(false);
     const timer = window.setInterval(() => {
       if (!document.hidden) void load(false);
-    }, 1000);
+    }, mode === "paper" ? 5000 : 10000);
     const onVisible = () => {
       if (!document.hidden) void load(false);
     };
@@ -245,11 +277,12 @@ export function UnifiedPositionsCenter() {
       window.clearInterval(timer);
       document.removeEventListener("visibilitychange", onVisible);
     };
-  }, [load]);
+  }, [load, mode]);
 
   // Broker lifecycle reconciliation is intentionally separate from the 1-second
   // P&L refresh so a slow MT5/other provider cannot hide Paper positions.
   useEffect(() => {
+    if (mode !== "live") return;
     const reconcile = () => {
       if (document.hidden) return;
       void fetch("/api/live/reconcile", { method: "POST", cache: "no-store" }).catch(() => {});
@@ -257,18 +290,13 @@ export function UnifiedPositionsCenter() {
     reconcile();
     const timer = window.setInterval(reconcile, 15000);
     return () => window.clearInterval(timer);
-  }, []);
+  }, [mode]);
 
-  const visible = useMemo(
-    () => rows.filter((r) => mode === "all" || r.mode === mode),
-    [rows, mode],
-  );
-  const paperPnl = paper.reduce((a, b) => a + b.pnl, 0);
-  const liveRows = rows.filter((r) => r.mode === "live" && r.market !== "Crypto Wallet");
-  const livePnl = liveRows.reduce((a, b) => a + b.pnl, 0);
+  const visible = useMemo(() => rows.filter(row => row.mode === mode), [rows, mode]);
+  const sources = mode === "paper" ? ["Paper", "Zerion Forex (INR)", "Legacy Forex sandbox (USD)"] : ["Upstox", "CoinDCX", "Exness MT5"];
 
   async function exitPosition(row: PositionRow) {
-    if (row.exitKind === "none" || exitBusy) return;
+    if (row.mode !== mode || row.exitKind === "none" || exitBusy || sourceState[row.broker] !== "Updated") return;
     if (
       !window.confirm(
         row.mode === "paper"
@@ -333,40 +361,35 @@ export function UnifiedPositionsCenter() {
       <section className="zx-position-summary x1-luxury-panel">
         <div className="x1-panel-heading">
           <div>
-            <span className="x1-kicker">UNIFIED EXPOSURE</span>
-            <h3>{rows.filter((r) => r.market !== "Crypto Wallet").length} open positions</h3>
+            <span className="x1-kicker">{mode === "paper" ? "PAPER · SIMULATED" : "LIVE · BROKER ACCOUNTS"}</span>
+            <h3>{mode === "paper" ? "Paper positions" : "Live positions"}</h3>
             <small className="zx-position-auto">
-              Live refresh every 1 second
-              {syncedAt ? ` · last sync ${syncedAt.toLocaleTimeString()}` : ""}
+              {syncedAt ? "Last refresh attempt " + syncedAt.toLocaleTimeString() : "Awaiting account data"}
             </small>
           </div>
         </div>
-        <div className="x1-summary-list">
-          <div>
-            <span>Paper P&amp;L</span>
-            <strong>{paperPnl >= 0 ? "+" : ""}{paperPnl.toFixed(2)}</strong>
-          </div>
-          <div>
-            <span>Live P&amp;L</span>
-            <strong>{livePnl >= 0 ? "+" : ""}{livePnl.toFixed(2)}</strong>
-          </div>
-          <div>
-            <span>Live brokers</span>
-            <strong>{new Set(liveRows.map((r) => r.broker)).size}</strong>
-          </div>
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          {sources.map(source => <article key={source} className="x1-metric-card">
+            <span>{source}</span>
+            <strong>{sourceState[source] === "Updated" ? visible.filter(row => row.broker === source && row.market !== "Crypto Wallet").length : "—"}</strong>
+            <small>{sourceState[source] ?? "Not loaded"}</small>
+          </article>)}
         </div>
+        <p className="text-sm">P&amp;L is shown per position; amounts in different account currencies are not added together.</p>
       </section>
 
       <section className="x1-luxury-panel">
         <div className="zx-position-toolbar">
           <div className="zx-position-tabs">
-            {(["all", "paper", "live"] as const).map((value) => (
+            {(["paper", "live"] as const).map((value) => (
               <button
                 key={value}
                 className={mode === value ? "is-active" : ""}
-                onClick={() => setMode(value)}
+                type="button"
+                aria-pressed={mode === value}
+                onClick={() => { setMode(value); setSyncedAt(null); setMessage(""); }}
               >
-                {value === "all" ? "All" : value === "paper" ? "Paper" : "Real"}
+                {value === "paper" ? "Paper" : "Live"}
               </button>
             ))}
           </div>
@@ -382,10 +405,12 @@ export function UnifiedPositionsCenter() {
 
         {message ? <div className="zx-agent-message">{message}</div> : null}
 
-        <div className="zx-position-grid">
-          {visible.map((row) => {
+        {sources.map(source => <section key={source} className="space-y-3 p-3" aria-label={source + " positions"}>
+          <div className="flex flex-wrap items-center justify-between gap-2"><h3>{source}</h3><small role="status">{sourceState[source] ?? "Not loaded"}</small></div>
+          <div className="zx-position-grid">
+          {visible.filter(row => row.broker === source).map((row) => {
             const key = `${row.mode}-${row.broker}-${row.id}`;
-            const canExit = row.exitKind !== "none";
+            const canExit = row.exitKind !== "none" && sourceState[source] === "Updated";
             return (
               <article className="zx-position-card" key={key}>
                 <div className="zx-position-card__top">
@@ -398,8 +423,8 @@ export function UnifiedPositionsCenter() {
                       <span>{row.side}</span>
                     </div>
                   </div>
-                  <strong data-tone={row.pnl >= 0 ? "profit" : "loss"}>
-                    {row.pnl >= 0 ? "+" : ""}{row.pnl.toFixed(2)}
+                  <strong data-tone={row.pnl === null ? undefined : row.pnl >= 0 ? "profit" : "loss"}>
+                    {row.pnl === null ? "P&L unavailable" : (row.pnl >= 0 ? "+" : "") + row.pnl.toFixed(2)}
                   </strong>
                 </div>
 
@@ -427,9 +452,9 @@ export function UnifiedPositionsCenter() {
                     </button>
                   ) : (
                     <small>
-                      {row.market === "Crypto Wallet"
+                      {row.broker === "Zerion Forex (INR)" ? <Link href="/dashboard/markets/forex/paper">Manage internal Forex position</Link> : row.broker === "Legacy Forex sandbox (USD)" ? <Link href="/dashboard/markets/forex#forex-paper">Manage in Forex paper workspace</Link> : row.market === "Crypto Wallet"
                         ? "Wallet holding; use CoinDCX spot trading to sell it."
-                        : "Provider did not return a safe exit reference."}
+                        : "A verified position and fresh account response are required to exit."}
                     </small>
                   )}
                 </div>
@@ -438,11 +463,8 @@ export function UnifiedPositionsCenter() {
           })}
         </div>
 
-        {!visible.length ? (
-          <div className="zx-position-empty">
-            No positions in this view. Successful Paper/Real positions appear here automatically.
-          </div>
-        ) : null}
+          {!visible.some(row => row.broker === source) && <p className="zx-position-empty">{sourceState[source] === "Updated" ? "No positions in this account." : "Position data not confirmed."}</p>}
+        </section>)}
       </section>
     </div>
   );

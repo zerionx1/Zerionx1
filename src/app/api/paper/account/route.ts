@@ -12,6 +12,7 @@ export async function PATCH(request: Request) {
     return fail("VALIDATION_ERROR", "Enter paper capital between 1,000 and 100,000,000.", 400);
   }
   try {
+    if((await paperStore.getAccount()).currency!=="INR")return fail("CURRENCY_MISMATCH","Existing account is not INR; currency migration must be reviewed.",409);
     return ok(await paperStore.setStartingBalance(amount));
   } catch {
     return fail("PAPER_ACCOUNT_UPDATE_FAILED", "Unable to change capital. Close open positions and refresh your account before trying again.", 409);
@@ -25,5 +26,5 @@ export async function DELETE(request: Request) {
   if (amount !== undefined && (!Number.isFinite(amount) || amount < 1000 || amount > 100_000_000)) {
     return fail("VALIDATION_ERROR", "Invalid reset capital", 400);
   }
-  try { return ok(await paperStore.resetAccount(amount)); } catch { return fail("PAPER_RESET_UNCONFIRMED","Unable to confirm the reset. Refresh your account before trying again.",409); }
+  try { if((await paperStore.getAccount()).currency!=="INR")return fail("CURRENCY_MISMATCH","Existing account is not INR; currency migration must be reviewed.",409); return ok(await paperStore.resetAccount(amount)); } catch { return fail("PAPER_RESET_UNCONFIRMED","Unable to confirm the reset. Refresh your account before trying again.",409); }
 }
