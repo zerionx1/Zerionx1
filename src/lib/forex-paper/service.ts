@@ -1,6 +1,7 @@
 import "server-only";
 import { z } from "zod";
 import { currentUser } from "@/lib/supabase/rest";
+import { hasPermission } from "@/lib/auth/permissions";
 import { adminRest } from "@/lib/supabase/admin-rest";
 import { assertNewEntryAllowed } from "@/lib/risk/entry-safety";
 import { ForexResearchClient } from "@/lib/market-data/providers/biquote/research-client";
@@ -18,6 +19,7 @@ export function internalForexEnabled(){
   return process.env.BIQUOTE_DISPLAY_ENABLED==="true"&&process.env.ZERION_INTERNAL_FOREX_PAPER_ENABLED==="true"&&process.env.ZERION_INTERNAL_FOREX_STORAGE_VERIFIED==="true";
 }
 function checkEnabled(){if(!internalForexEnabled())throw new Error("Internal Forex paper ledger disabled");}
+async function paperOwner(){const user=await currentUser();if(!hasPermission(user.role,"paper.trade"))throw new Error("Paper trading permission required");return user.id;}
 function query(owner:string){return "owner_id=eq."+encodeURIComponent(owner);}
 async function load(owner:string):Promise<LedgerRow|null>{
   const rows=await adminRest<unknown[]>(TABLE+"?"+query(owner)+"&select=owner_id,revision,ledger&limit=1");
@@ -58,7 +60,7 @@ async function fetchMarks(symbols:readonly string[]){
   const marks=new Map<string,FxMark>();for(const row of rows)if(row)marks.set(row[0],row[1]);return marks;
 }
 export async function createInternalForexAccount(balance:number){
-  checkEnabled();const {id:owner}=await currentUser();await assertNewEntryAllowed("paper");
+  checkEnabled();const owner=await paperOwner();await assertNewEntryAllowed("paper");
   const ledger=createFxLedger(balance);
   if(await load(owner))throw new Error("Internal account already exists");
   try{
@@ -77,7 +79,7 @@ export async function readInternalForexAccount(){
     history:row.ledger.history.slice(-30).reverse().map(p=>({...p,profit:p.profitCents/100}))};
 }
 export async function placeInternalForexOrder(input:OpenFx){
-  checkEnabled();const {id:owner}=await currentUser(),symbol=forexPair(input.symbol).symbol;
+  checkEnabled();const owner=await paperOwner(),symbol=forexPair(input.symbol).symbol;
   const fingerprint=requestFingerprint(input);
   for(let attempt=0;attempt<3;attempt++){
     const row=await load(owner);if(!row)throw new Error("Create an internal account first");
@@ -92,7 +94,7 @@ export async function placeInternalForexOrder(input:OpenFx){
   throw new Error("Concurrent paper request; review account before retrying");
 }
 export async function closeInternalForexOrder(requestId:string,positionId:string){
-  checkEnabled();const {id:owner}=await currentUser(),fingerprint=requestFingerprint(positionId);
+  checkEnabled();const owner=await paperOwner(),fingerprint=requestFingerprint(positionId);
   for(let attempt=0;attempt<3;attempt++){
     const row=await load(owner);if(!row)throw new Error("Internal account unavailable");
     if(replayed(row.ledger,requestId,fingerprint))return;
