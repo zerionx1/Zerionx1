@@ -180,10 +180,10 @@ function coinHoldingRows(rows: Record<string, unknown>[]): PositionRow[] {
     }));
 }
 
-function forexPaperRows(rows: Record<string, unknown>[]): PositionRow[] {
-  return rows.filter(row => n(row.volume) > 0).map(row => ({
-    id: s(row.id), mode: "paper", broker: "Forex sandbox (USD)", market: "Forex",
-    symbol: s(row.symbol), side: s(row.side).toUpperCase(), quantity: n(row.volume),
+function forexPaperRows(rows: Record<string, unknown>[], internal = false): PositionRow[] {
+  return rows.filter(row => n(internal ? row.units : row.volume) > 0).map(row => ({
+    id: s(row.id), mode: "paper", broker: internal ? "Zerion Forex (USD)" : "Legacy Forex sandbox (USD)", market: "Forex",
+    symbol: s(row.symbol), side: s(row.side).toUpperCase(), quantity: n(internal ? row.units : row.volume),
     entry: n(row.openPrice), mark: n(row.currentPrice), pnl: reportedNumber(row.profit),
     stopLoss: reportedNumber(row.stopLoss) ?? undefined, target: reportedNumber(row.takeProfit) ?? undefined,
     exitKind: "none",
@@ -194,6 +194,7 @@ export function UnifiedPositionsCenter({ initialMode = "paper" }: { initialMode?
   const [mode, setMode] = useState<ViewMode>(initialMode);
   const [paper, setPaper] = useState<PositionRow[]>([]);
   const [forexPaper, setForexPaper] = useState<PositionRow[]>([]);
+  const [internalForex, setInternalForex] = useState<PositionRow[]>([]);
   const [sourceState, setSourceState] = useState<Record<string, string>>({});
   const [upstox, setUpstox] = useState<PositionRow[]>([]);
   const [coindcx, setCoindcx] = useState<PositionRow[]>([]);
@@ -204,7 +205,7 @@ export function UnifiedPositionsCenter({ initialMode = "paper" }: { initialMode?
   const [syncedAt, setSyncedAt] = useState<Date | null>(null);
   const inFlight = useRef(new Set<ViewMode>());
 
-  const rows = useMemo(() => [...paper, ...forexPaper, ...upstox, ...coindcx, ...mt5], [paper, forexPaper, upstox, coindcx, mt5]);
+  const rows = useMemo(() => [...paper, ...internalForex, ...forexPaper, ...upstox, ...coindcx, ...mt5], [paper, internalForex, forexPaper, upstox, coindcx, mt5]);
 
   const load = useCallback(async (manual = false) => {
     if (inFlight.current.has(mode)) return;
@@ -224,12 +225,18 @@ export function UnifiedPositionsCenter({ initialMode = "paper" }: { initialMode?
         get("/api/paper/positions")
           .then(body => { setPaper(paperRows(unwrap(body.data))); status("Paper", "Updated"); })
           .catch(() => status("Paper", "Unavailable · last successful data only")),
+        get("/api/paper/forex/internal/positions")
+          .then(body => {
+            setInternalForex(forexPaperRows(unwrap(body.data?.positions), true));
+            status("Zerion Forex (USD)", body.data?.state === "ready" ? "Updated" : "Account " + String(body.data?.state ?? "unavailable"));
+          })
+          .catch(() => status("Zerion Forex (USD)", "Unavailable · last successful data only")),
         get("/api/paper/forex/positions")
           .then(body => {
             setForexPaper(forexPaperRows(unwrap(body.data?.positions)));
-            status("Forex sandbox (USD)", body.data?.state === "ready" ? "Updated" : "Account " + String(body.data?.state ?? "unavailable"));
+            status("Legacy Forex sandbox (USD)", body.data?.state === "ready" ? "Updated" : "Account " + String(body.data?.state ?? "unavailable"));
           })
-          .catch(() => status("Forex sandbox (USD)", "Unavailable · last successful data only")),
+          .catch(() => status("Legacy Forex sandbox (USD)", "Unavailable · last successful data only")),
       ] : [
         get("/api/live/account?broker=upstox")
           .then(body => { setUpstox(upstoxRows(unwrap(body.data?.positions))); status("Upstox", "Updated"); })
@@ -286,7 +293,7 @@ export function UnifiedPositionsCenter({ initialMode = "paper" }: { initialMode?
   }, [mode]);
 
   const visible = useMemo(() => rows.filter(row => row.mode === mode), [rows, mode]);
-  const sources = mode === "paper" ? ["Paper", "Forex sandbox (USD)"] : ["Upstox", "CoinDCX", "Exness MT5"];
+  const sources = mode === "paper" ? ["Paper", "Zerion Forex (USD)", "Legacy Forex sandbox (USD)"] : ["Upstox", "CoinDCX", "Exness MT5"];
 
   async function exitPosition(row: PositionRow) {
     if (row.mode !== mode || row.exitKind === "none" || exitBusy || sourceState[row.broker] !== "Updated") return;
@@ -445,7 +452,7 @@ export function UnifiedPositionsCenter({ initialMode = "paper" }: { initialMode?
                     </button>
                   ) : (
                     <small>
-                      {row.broker === "Forex sandbox (USD)" ? <Link href="/dashboard/markets/forex#forex-paper">Manage in Forex paper workspace</Link> : row.market === "Crypto Wallet"
+                      {row.broker === "Zerion Forex (USD)" ? <Link href="/dashboard/markets/forex/paper">Manage internal Forex position</Link> : row.broker === "Legacy Forex sandbox (USD)" ? <Link href="/dashboard/markets/forex#forex-paper">Manage in Forex paper workspace</Link> : row.market === "Crypto Wallet"
                         ? "Wallet holding; use CoinDCX spot trading to sell it."
                         : "A verified position and fresh account response are required to exit."}
                     </small>
