@@ -1,7 +1,7 @@
 import { currentUser, select } from "@/lib/supabase/rest";
 import { fail, ok } from "@/lib/security/api-response";
 
-const clean=(v:unknown)=>String(v??"").toUpperCase().replaceAll("/","").replaceAll("-","").replaceAll(" ","");
+import {symbolKey as clean} from "@/config/core-symbols";
 function rec(v:unknown){return v&&typeof v==="object"&&!Array.isArray(v)?v as Record<string,unknown>:{}}
 
 export async function GET(request:Request){

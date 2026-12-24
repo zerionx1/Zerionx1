@@ -2,14 +2,13 @@
 import {useEffect,useState} from "react";
 import Link from "next/link";
 import {ArrowUpRight,ChevronRight,Eye,EyeOff,RefreshCw} from "lucide-react";
-import {coreSymbols} from "@/config/core-symbols";
+import {coreSymbols,symbolKey as key} from "@/config/core-symbols";
 import {isRecentMarketEvent} from "@/lib/market-data/quote-time";
 import {paperMoney,type PaperDisplayRate} from "@/lib/forex-paper/display-money";
 import {LiveTradingCommandCenter} from "@/components/live/live-trading-command-center";
 import type {MarketQuote} from "@/types/market";
 import type {PaperAccount} from "@/types/paper-trading";
 import {useTradingMode} from "./trading-mode";
-const key=(s:string)=>s.toUpperCase().replace(/[^A-Z0-9]/g,"").replace("NIFTYBANK","BANKNIFTY");
 function MarketBoard(){
  const [quotes,setQuotes]=useState<MarketQuote[]>([]),[loading,setLoading]=useState(true),[refresh,reload]=useState(0);
  useEffect(()=>{
