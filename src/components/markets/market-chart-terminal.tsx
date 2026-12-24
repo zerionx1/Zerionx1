@@ -10,7 +10,7 @@ import { useZerionMarketStream } from "@/hooks/use-zerion-market-stream";
 import { positionPnl } from "@/lib/charts/position-pnl";
 import type { MarketInstrument,Timeframe } from "@/types/market";
 const frames:Timeframe[]=["1m","3m","5m","15m","30m","1h","1d"];
-const clean=(v:string)=>v.trim().toUpperCase().replaceAll("/","").replaceAll("-","").replaceAll("_","").replaceAll(" ","");
+import {symbolKey as clean} from "@/config/core-symbols";
 const num=(v:unknown)=>Number.isFinite(Number(v))?Number(v):0;
 const rec=(v:unknown)=>v&&typeof v==="object"&&!Array.isArray(v)?v as Record<string,unknown>:{};
 const chartable=(x:MarketInstrument)=>!(x.market.startsWith("indian-")||x.market==="commodity"||x.market==="etf")||(x.id.startsWith("upstox:")&&x.providerAvailability!=="unavailable");
