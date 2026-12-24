@@ -7,7 +7,7 @@ declare module "web-push" {
   export function sendNotification(
     subscription:PushSubscription,
     payload?:string|Buffer,
-    options?:{TTL?:number;urgency?:"very-low"|"low"|"normal"|"high";topic?:string}
+    options?:{TTL?:number;urgency?:"very-low"|"low"|"normal"|"high";topic?:string;timeout?:number;vapidDetails?:{subject:string;publicKey:string;privateKey:string}}
   ):Promise<{statusCode:number}>;
   const api:{setVapidDetails:typeof setVapidDetails;sendNotification:typeof sendNotification};
   export default api;

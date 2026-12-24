@@ -1,4 +1,4 @@
-import { currentUser, insert, select, update } from "@/lib/supabase/rest";
+import { currentUser, select, update } from "@/lib/supabase/rest";
 import { fail, ok } from "@/lib/security/api-response";
 
 type Row = Record<string, unknown>;
@@ -31,7 +31,8 @@ function eventData(row: Row, analysis: Row, plan: Row, quality: number) {
   const calculatedTarget = Number.isFinite(entry) && Number.isFinite(stopLoss) && riskDistance > 0 && (side === "buy" || side === "sell")
     ? (side === "buy" ? entry + riskDistance * 3 : entry - riskDistance * 3)
     : null;
-  const exactTarget = calculatedTarget != null && calculatedTarget > 0 ? calculatedTarget : null;
+  const target=Array.isArray(plan.targets)?Number(plan.targets[0]):NaN;
+  const exactTarget=Number.isFinite(target)&&target>0?target:calculatedTarget;
   return {
     symbol: row.symbol, market: row.market, direction: row.direction,
     setupScore: row.confidence, qualityScore: quality,
@@ -39,11 +40,11 @@ function eventData(row: Row, analysis: Row, plan: Row, quality: number) {
     probabilitySample: plan.probabilitySample ?? 0, probabilityState: plan.probabilityState ?? "collecting",
     validationState: validation.calibrated ? "calibrated" : "collecting", observedWinRate: validation.winRate ?? null, validationSample: validation.sampleSize ?? 0,
     entry: plan.entry ?? row.price ?? null, quantity: null, stopLoss: plan.stopLoss ?? null, target: exactTarget,
-    support: plan.support ?? null, resistance: plan.resistance ?? null, maxRisk: plan.maxLossPercent ?? null, riskReward: exactTarget != null && exactTarget > 0 ? 3 : null,
+    support: plan.support ?? null, resistance: plan.resistance ?? null, maxRisk: plan.maxLossPercent ?? null, riskReward:plan.riskReward??null,
     instrumentId: plan.instrumentId ?? null, executionSymbol: plan.executionSymbol ?? null,
     trailing: record(plan.trailing).rule ?? (record(plan.trailing).enabled ? "Dynamic" : "Off"), expiresAt: row.expires_at ?? null,
     opportunityId: row.id, strategy: `Zerion deterministic calibrated ${String(plan.setupKey ?? "structure-momentum")}`,
-    basis: [row.reason, `Quality ${quality}/100`, plan.probability != null ? `Calibrated probability ${plan.probability}% (n=${plan.probabilitySample ?? 0})` : `Probability collecting (n=${plan.probabilitySample ?? 0})`, `1:3 locked system R:R`].filter(Boolean),
+    basis: [row.reason, `Quality ${quality}/100`, plan.probability != null ? `Calibrated probability ${plan.probability}% (n=${plan.probabilitySample ?? 0})` : `Probability collecting (n=${plan.probabilitySample ?? 0})`, `Suggested risk to reward 1:3`].filter(Boolean),
     invalidation: plan.invalidation ?? null, continuouslyRevalidated: true, scanCadenceSeconds: 30,
   };
 }
@@ -78,30 +79,15 @@ export async function GET() {
     }).filter(({ row, quality, riskReward }) => Number(row.confidence) >= 70 && quality >= 74 && riskReward >= 3)
       .sort((a, b) => b.quality - a.quality).slice(0, 12);
 
-    const existing = new Map(persisted.filter((r) => r.opportunity_id).map((r) => [String(r.opportunity_id), r]));
-    for (const { row } of strongest) {
-      const next = opportunityNotification(row), old = existing.get(String(row.id));
-      try {
-        if (old?.id) {
-          await update("user_notifications", `id=eq.${encodeURIComponent(String(old.id))}&owner_id=eq.${user.id}`, {
-            title: next.title, body: next.body, priority: next.priority, event_data: next.event_data, action_url: next.action_url,
-          });
-        } else {
-          await insert("user_notifications", {
-            owner_id: user.id, opportunity_id: row.id, kind: "agent-opportunity", title: next.title, body: next.body,
-            priority: next.priority, action_url: next.action_url, event_key: next.event_key, event_data: next.event_data,
-          });
-        }
-      } catch (error) { warnings.push(error instanceof Error ? error.message : "opportunity persist failed"); }
-    }
-
-    try { persisted = await select("user_notifications", `owner_id=eq.${user.id}&order=created_at.desc&limit=100`); } catch {}
-    // Persisted rows MUST come first so the UI receives a real database id/read_at.
-    // Synthetic opportunity rows are fallback only when persistence failed.
-    const fallback = strongest.map(({ row }) => opportunityNotification(row));
-    const notifications = dedupe([...persisted, ...fallback])
-      .sort((a, b) => Date.parse(String(b.created_at ?? 0)) - Date.parse(String(a.created_at ?? 0))).slice(0, 100);
-    return ok({ notifications, warnings });
+    // Reads never create alerts. Reconcile the latest active plan with the saved read state.
+    const existing=new Map(persisted.filter(r=>r.opportunity_id).map(r=>[String(r.opportunity_id),r]));
+    const ideas=strongest.map(({row})=>{
+      const saved=existing.get(String(row.id)),next=opportunityNotification(row);
+      return saved?{...next,id:saved.id,read_at:saved.read_at}:next;
+    });
+    const notifications=dedupe([...ideas,...persisted.filter(r=>!r.opportunity_id)])
+      .sort((a,b)=>Date.parse(String(b.created_at))-Date.parse(String(a.created_at))).slice(0,100);
+    return warnings.length?fail("INBOX_UNAVAILABLE","Please refresh your inbox.",503):ok({notifications});
   } catch (error) {
     return fail("NOTIFICATION_INBOX_FAILED", error instanceof Error ? error.message : "Unable to load notifications", 400);
   }

@@ -8,16 +8,17 @@ import type { MarketInstrument } from "@/types/market";
 
 type Suggestion = { direction?: string; entry?: number; stopLoss?: number; target?: number; confidence?: number; strategy?: string; reason?: string };
 type Props = { instrument: MarketInstrument | null; markPrice: number | null; suggestion?: Suggestion };
-type Mode = "paper" | "live";
+import {useTradingMode} from "@/components/mobile/trading-mode";
 type Side = "buy" | "sell";
 
 const valid = (value: string) => Number.isFinite(Number(value)) && Number(value) > 0;
 const textNumber = (value: number | undefined | null) => value != null && Number.isFinite(value) && value > 0 ? String(value) : "";
 function providerFor(instrument: MarketInstrument | null) { if (!instrument) return "Provider"; if (instrument.market === "crypto") return "CoinDCX"; if (instrument.market === "forex") return "Exness MT5"; return "Upstox"; }
-function suggestedSide(direction: string | undefined): Side { const value = String(direction ?? "").toUpperCase(); return value === "SELL" || value === "SHORT" ? "sell" : "buy"; }
+function suggestedSide(direction: string | undefined): Side { const value = String(direction ?? "").toUpperCase(); return value === "SELL" || value === "SHORT" || value === "SHORT-WATCH" ? "sell" : "buy"; }
 
 export function ChartExecutionPanel({ instrument, markPrice, suggestion }: Props) {
-  const [mode, setMode] = useState<Mode>("paper"), [side, setSide] = useState<Side>("buy"), [quantity, setQuantity] = useState("1"), [entry, setEntry] = useState(""), [stopLoss, setStopLoss] = useState(""), [target, setTarget] = useState(""), [autoTrailing, setAutoTrailing] = useState(false), [busy, setBusy] = useState(false), [message, setMessage] = useState("");
+  const {mode}=useTradingMode();
+  const [side, setSide] = useState<Side>("buy"), [quantity, setQuantity] = useState("1"), [entry, setEntry] = useState(""), [stopLoss, setStopLoss] = useState(""), [target, setTarget] = useState(""), [autoTrailing, setAutoTrailing] = useState(false), [busy, setBusy] = useState(false), [message, setMessage] = useState("");
   const hydrating = useRef(false), instrumentId = instrument?.id ?? "";
 
   useEffect(() => {
@@ -42,14 +43,14 @@ export function ChartExecutionPanel({ instrument, markPrice, suggestion }: Props
   const levelError = useMemo(() => {
     if (!valid(entry)) return "Enter a valid entry price.";
     const e = Number(entry);
-    if (valid(stopLoss) && (side === "buy" ? Number(stopLoss) >= e : Number(stopLoss) <= e)) return "Optional stop loss is on the wrong side of entry.";
+    if (valid(stopLoss) && (side === "buy" ? Number(stopLoss) >= e : Number(stopLoss) <= e)) return "Stop loss is on the wrong side of entry.";
     if (valid(target) && (side === "buy" ? Number(target) <= e : Number(target) >= e)) return "Optional target is on the wrong side of entry.";
     return "";
   }, [entry, side, stopLoss, target]);
 
   async function submit(riskOverrideConfirmed = false) {
     if (!instrument) return;
-    if (!valid(quantity) || !valid(entry)) { setMessage("Quantity and entry are required. Stop loss and target are optional for a manual trade."); return; }
+    if (!valid(quantity) || !valid(entry)) { setMessage("Quantity and entry are required. Set your stop loss before submitting."); return; }
     if (levelError) { setMessage(levelError); return; }
     const noProtection = !valid(stopLoss) || !valid(target);
     if (mode === "live" && !riskOverrideConfirmed) {
@@ -74,18 +75,18 @@ export function ChartExecutionPanel({ instrument, markPrice, suggestion }: Props
   }
 
   return <section className="zx-chart-execution">
-    <div className="zx-chart-execution__head"><div><p className="eyebrow">PLACE AN ORDER</p><h3>{instrument?.symbol ?? "Select an instrument"}</h3><p>{instrument ? `${providerFor(instrument)} · ${instrument.market.replaceAll("-", " ")}` : "Choose a provider-backed instrument above."}</p></div><div className="zx-chart-execution__mode"><button className={mode === "paper" ? "is-active" : ""} onClick={() => setMode("paper")}>Paper</button><button className={mode === "live" ? "is-active" : ""} disabled title="Live trading is not yet verified" onClick={() => setMode("live")}>Live unavailable</button></div></div>
+    <div className="zx-chart-execution__head"><div><p className="eyebrow">PLACE AN ORDER</p><h3>{instrument?.symbol ?? "Select an instrument"}</h3><p>{instrument ? `${providerFor(instrument)} · ${instrument.market.replaceAll("-", " ")}` : "Choose a provider-backed instrument above."}</p></div><strong>{mode==="live"?"Real · view only":"Paper"}</strong></div>
     <div className="zx-chart-execution__grid">
       <label>Side<select value={side} onChange={(e) => setSide(e.target.value as Side)}><option value="buy">Buy</option><option value="sell">Sell</option></select></label>
       <label>Quantity<input type="number" min="0.000001" step="any" value={quantity} onChange={(e) => setQuantity(e.target.value)} /></label>
       <label>Entry<input type="number" step="any" value={entry} onChange={(e) => setEntry(e.target.value)} /></label>
-      <label>Stop loss <small>(optional)</small><input type="number" step="any" value={stopLoss} onChange={(e) => setStopLoss(e.target.value)} placeholder="No SL" /></label>
+      <label>Stop loss<input type="number" step="any" value={stopLoss} onChange={(e) => setStopLoss(e.target.value)} placeholder="No SL" /></label>
       <label>Target <small>(optional)</small><input type="number" step="any" value={target} onChange={(e) => setTarget(e.target.value)} placeholder="No target" /></label>
-      <div className="zx-chart-execution__rr"><span>Your selected R:R</span><strong>{rr == null ? "Custom / unprotected" : `1:${rr.toFixed(2)}`}</strong><small>Zerion system suggestions use an exact 1:3 target. Manual trades remain your choice.</small></div>
+      <div className="zx-chart-execution__rr"><span>Your selected R:R</span><strong>{rr == null ? "Custom / unprotected" : `1:${rr.toFixed(2)}`}</strong><small>Review risk before submitting.</small></div>
     </div>
     {(!valid(stopLoss) || !valid(target)) ? <div className="zx-agent-message"><TriangleAlert className="mr-2 inline h-4 w-4" />Reminder: A stop loss helps limit potential losses. Set a target to plan your exit. Neither guarantees the final fill price.</div> : null}
-    <div className="zx-chart-execution__basis"><div><small>Zerion system suggestion</small><strong>{suggestion?.strategy ?? "No active system setup"}</strong></div><p>{suggestion?.reason ?? "Manual execution is independent from the Zerion 1:3 suggestion engine."}</p></div>
-    <div className="zx-chart-execution__actions"><label><input type="checkbox" checked={autoTrailing} disabled={!valid(stopLoss)} onChange={(e) => setAutoTrailing(e.target.checked)} /> Auto trailing when a stop is set and the provider supports it</label><button disabled={busy || !instrument || !markPrice || mode==="live" || !valid(stopLoss)} className={mode === "live" ? "zx-exit-action" : "zx-primary-action"} onClick={() => void submit(false)}><Zap className="mr-2 h-4 w-4" />{busy ? "Submitting…" : mode === "live" ? `Confirm live via ${providerFor(instrument)}` : "Place paper trade"}</button></div>
+    <div className="zx-chart-execution__basis"><div><small>Zerion system suggestion</small><strong>{suggestion?.strategy ?? "No active system setup"}</strong></div><p>{suggestion?.reason ?? "Review the chart before placing an order."}</p></div>
+    <div className="zx-chart-execution__actions"><label><input type="checkbox" checked={autoTrailing} disabled={!valid(stopLoss)} onChange={(e) => setAutoTrailing(e.target.checked)} /> Auto trailing when a stop is set and the provider supports it</label><button disabled={busy || !instrument || !markPrice || mode==="live" || !valid(stopLoss)} className={mode === "live" ? "zx-exit-action" : "zx-primary-action"} onClick={() => void submit(false)}><Zap className="mr-2 h-4 w-4" />{busy ? "Submitting…" : mode === "live" ? "Real orders unavailable" : "Place paper trade"}</button></div>
     {message ? <div className="zx-chart-execution__message">{message}</div> : null}
     <div className="zx-chart-execution__foot"><ShieldCheck className="h-4 w-4" /><span>Zerion never auto-executes a live trade without your explicit confirmation.</span><Link href="/dashboard/positions">Positions</Link></div>
   </section>;

@@ -1,0 +1,137 @@
+/* Shared glass material and mobile navigation. No absolute sizing on text rows. */
+:root {
+ --fog:radial-gradient(ellipse at 100% 4%,#6B7F5B75,transparent 49%),radial-gradient(ellipse at 0 70%,#C96F4F44,transparent 45%),linear-gradient(148deg,#F8F6EE,#D9C9B2 73%,#F8F6EE);
+ --edge:1px solid #F8F6EEB3;
+ --frost:blur(24px) saturate(115%);
+ --lift:inset 0 1px 1px #F8F6EEBD, 0 10px 36px #2E3A2F12;
+}
+body#zerion-app {font-variant-numeric:tabular-nums}
+body#zerion-app :is(button,a,summary) {touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+body#zerion-app :is(button,a,summary):active {transform:scale(.979)}
+body#zerion-app :is(button,input,a,summary):focus-visible {outline-offset:3px}
+:is(.z-entry,.z-terminal,.z-wait,.auth-page,#zerion-public-site,.marketing-page) {min-height:100dvh}
+:is(.z-entry,.z-wait){display:grid;grid-template-columns:minmax(0,1fr);place-items:center;padding:18px}
+#zerion-public-site .zx-site-hero {isolation:isolate}
+.auth-page{flex-direction:column}
+.auth-card :is(input:not([type=checkbox]),.zx-google-button),.z-terminal input:not([type=checkbox],[type=radio]) {max-width:100%;min-width:0}
+.z-card {padding:20px;min-width:0}
+.z-install {width:min(100%,410px);display:grid;gap:20px;padding:30px}
+.z-install h1,.z-terminal h1 {font-size:clamp(26px,7vw,34px);font-weight:700}
+.z-install>a:last-child {text-decoration:underline}
+.z-brand,.z-icon,.z-solid,.z-actions,.z-mode,.z-row,.z-bar,.z-mode-line,.z-split,.z-dock,.z-dock a,.z-board a,.z-drawer nav a,.z-balance a,.z-control {display:flex;align-items:center;gap:9px}
+.z-brand {font-size:16px;font-weight:800;white-space:nowrap}
+.z-icon {justify-content:center;width:44px;height:44px;border-radius:50%;flex-shrink:0;background:#F8F6EE70}
+.z-solid,.z-control{justify-content:center;min-height:46px;font-weight:650;border-radius:16px;padding:10px 14px;font-size:14px;cursor:pointer}
+.z-control,.z-actions a+a{box-shadow:var(--lift)}
+.z-terminal{padding:0 max(14px,env(safe-area-inset-left)) calc(112px + env(safe-area-inset-bottom));isolation:isolate}
+.z-bar,.z-mode-line,.z-content,.z-dock {width:min(100%,640px);margin-inline:auto}
+.z-bar,.z-row,.z-mode-line{justify-content:space-between}
+.z-bar {position:sticky;top:env(safe-area-inset-top);padding:8px;z-index:38}
+.z-mode-line {padding:16px 2px;font-size:13px;font-weight:650;flex-wrap:wrap}
+.z-mode-line span:before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--brand-clay);margin-right:6px}
+.z-mode{background:#F8F6EE99;box-shadow:inset 0 1px 3px #2E3A2F1A;border-radius:18px;padding:4px;gap:2px}
+.z-mode button{border-radius:14px;min-height:40px;padding:8px 21px;font-size:14px}
+.z-dock{position:fixed;z-index:40;left:50%;transform:translateX(-50%);bottom:calc(12px + env(safe-area-inset-bottom));padding:7px;width:min(calc(100% - 26px),640px);gap:2px}
+.z-dock a {flex:1;flex-direction:column;font-size:11px;gap:4px;justify-content:center;min-width:0;padding:10px 0;border-radius:18px;font-weight:650}
+.z-drawer{width:min(calc(100% - 30px),420px);margin:auto;max-height:90dvh;overscroll-behavior:contain}
+.z-drawer::backdrop{background:#2E3A2F73;backdrop-filter:blur(6px)}
+body:has(.z-drawer[open]){overflow:hidden}
+.z-drawer>div{padding:20px}
+.z-drawer nav,.z-strategies{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:14px 0}
+.z-drawer nav a {align-items:flex-start;flex-direction:column;gap:10px;background:#F8F6EE99;border:var(--edge);padding:14px;border-radius:18px;font-size:14px;font-weight:650}
+.z-drawer nav svg{color:var(--brand-sage)}
+.z-drawer nav a:nth-child(4n) svg {color:var(--brand-clay)}
+.z-drawer .z-solid {width:100%}
+.z-home,.z-library {display:grid;gap:16px;grid-template-columns:minmax(0,1fr)}
+.z-terminal .z-card.z-balance {position:relative;overflow:hidden;padding:14px 22px 20px}
+.z-balance:before{content:"";position:absolute;inset:-115px -92px auto auto;width:246px;height:246px;border-radius:50%;border:26px solid #D9C9B21A;box-shadow:0 0 0 15px #F8F6EE0D,0 0 0 40px #6B7F5B33;pointer-events:none}
+.z-balance .z-icon{background:#F8F6EE12}
+.z-balance h1{font-size:clamp(27px,8vw,42px)}
+.z-balance span,.z-balance a,.z-balance p{font-size:13px}
+.z-balance a{width:fit-content;font-weight:650}
+.z-split{margin:20px 0 14px;border-block:1px solid #F8F6EE38;padding:15px 0}
+.z-split span,.z-actions a{flex:1;min-width:0}
+.z-split b{display:block;font-size:clamp(14px,4vw,18px);margin-top:3px}
+.z-board{padding:12px 18px}
+.z-terminal h2{font-size:20px}
+.z-board a{min-height:68px;border-top:1px solid #2E3A2F1A;font-size:14px}
+.z-quote{margin-left:auto;text-align:right}
+.z-board small{display:block;font-size:12px;margin-top:1px}
+.z-code{border:1px solid #6B7F5B44;border-radius:13px;width:38px;height:38px;display:grid;place-items:center;font-weight:750;background:#6B7F5B21}
+.z-board a:nth-child(3n) .z-code{background:#C96F4F21}
+.z-terminal .dashboard-page>h1{margin-bottom:16px}
+.z-terminal .zx-chart-toolbar>*{flex-shrink:0}
+.z-terminal .zx-chart-toolbar button {min-height:42px}
+.z-terminal .zx-terminal-canvas .z-study{display:flex;align-items:center;justify-content:space-between;padding:8px 12px;font-size:13px;background:#F8F6EE19}
+.z-terminal .z-study button{padding:9px}
+.z-strategies article{display:flex;flex-direction:column;gap:10px;padding:14px}
+.z-strategies article .z-row {margin-top:auto;flex-wrap:wrap}
+.z-strategies article button{flex:1;padding:8px;font-size:13px}
+.z-strategies p,.z-library label,.z-library small{font-size:13px}
+.z-library form{display:grid;gap:14px}
+.z-library select{border-radius:12px;padding:12px}
+.z-library label:not(.z-row),.z-library input:not([type=checkbox]){display:block;width:100%}
+.z-library .z-split{margin:0;padding:0;align-items:flex-start}
+@media(max-width:370px){.z-strategies{grid-template-columns:1fr}.z-actions a{padding:10px 7px}.z-mode button{padding-inline:14px}}
+@media(prefers-reduced-motion:reduce){.z-terminal *{transition:none!important;animation:none!important}}
+.z-terminal .z-card .z-row>button,.z-terminal .z-mode button,.z-terminal .z-dock a,.z-terminal .z-actions a,.z-terminal .z-board a {text-decoration:none}
+.z-terminal button:disabled {opacity:.65;cursor:default}
+.z-terminal .z-card .z-row {gap:6px}
+.z-terminal .z-drawer {padding:0}
+.z-terminal :is(.z-card,.z-bar,.z-dock,.z-control,.z-solid,.z-mode,.z-row) {box-sizing:border-box}
+.z-install h1,.z-balance h1,.z-terminal h2,.z-install p,.z-terminal p {margin:0}
+.z-terminal .z-balance p {font-size:12px}
+.z-terminal .z-board .z-quote{margin-left:auto}
+.z-terminal .z-board a {min-height:66px}
+.z-terminal .z-board .z-code {flex-shrink:0}
+.z-terminal .z-actions a {font-size:14px}
+.z-terminal .z-mode-line>span {font-size:13px}
+.z-terminal .z-drawer nav a {min-height:85px}
+.z-terminal .z-home .z-balance a {text-decoration:underline;text-underline-offset:4px}
+.z-terminal .z-board a>span:nth-child(2){min-width:74px}
+.z-terminal .z-board a b {white-space:nowrap}
+.z-terminal .zx-broker-card {backdrop-filter:var(--frost);border:var(--edge);border-radius:22px;box-shadow:var(--lift);padding:18px}
+@media(max-width:370px){.z-terminal .z-board a{gap:6px;font-size:13px}.z-terminal .z-board{padding-inline:12px}.z-terminal .z-board .z-code{width:30px;height:32px}.z-terminal .z-board small{font-size:11px}}
+@layer mobile-first {
+body#zerion-app :is(button,a,summary):active {transition:none!important}
+body#zerion-app :is(button,input,a,summary):focus-visible {outline:3px solid var(--brand-clay)!important}
+:is(.z-entry,.z-terminal,.z-wait,.auth-page,#zerion-public-site,.marketing-page) {background:var(--fog) fixed!important;color:var(--brand-ink)!important}
+:is(.z-card,.z-bar,.z-dock,.z-drawer,.auth-card,.zx-site-main .zx-product,.zx-site-main .zx-plan,.zx-site-main .zx-capability,.zx-site-main .zx-market-feature,.zx-site-main .zx-faq-list,.z-terminal .x1-luxury-panel,.z-terminal .x1-metric-card,.z-terminal .x1-menu-group,.z-terminal .glass-panel,.z-terminal .glass-card,.z-terminal .zx-agent-notification,.z-terminal .zx-chart-commandbar){
+ background:linear-gradient(133deg,#F8F6EED9,#F8F6EE85)!important;
+ backdrop-filter:var(--frost)!important;-webkit-backdrop-filter:var(--frost)!important;
+ border:var(--edge)!important;box-shadow:var(--lift)!important;border-radius:24px!important;color:var(--brand-ink)!important;
+}
+#zerion-public-site .zx-site-main {background:transparent!important}
+#zerion-public-site .zx-site-header{background:#2E3A2FEB!important}
+#zerion-public-site .zx-site-hero {border:var(--edge)!important;border-radius:28px!important}
+#zerion-public-site .zx-hero-media{filter:grayscale(1)!important;mix-blend-mode:luminosity!important}
+#zerion-public-site .zx-hero-copy{backdrop-filter:blur(12px)!important;background:#2E3A2F80!important;border:1px solid #F8F6EE33!important;border-radius:24px!important;padding:clamp(20px,4vw,50px)!important;max-width:690px!important}
+.auth-page{display:flex!important;align-items:center!important;justify-content:center!important;padding:clamp(16px,4vw,42px)!important;gap:18px!important}
+.auth-card{position:relative!important;width:min(100%,480px)!important;max-width:none!important;padding:clamp(18px,5vw,36px)!important}
+.auth-card :is(input:not([type=checkbox]),.zx-google-button),.z-terminal input:not([type=checkbox],[type=radio]) {background:#F8F6EEA6!important;color:var(--brand-ink)!important;border:1px solid #2E3A2F4D!important;border-radius:14px!important;padding:12px!important;font-size:16px!important}
+.auth-card :is(.zx-auth-submit,.zx-google-button) {border-radius:16px!important;min-height:50px!important}
+.auth-card .zx-consents label {line-height:1.5!important;font-size:13px!important}
+.auth-card input[type=checkbox] {accent-color:var(--brand-ink)!important}
+.z-brand {letter-spacing:.045em!important}
+.z-solid,.z-mode button[aria-pressed=true],.z-dock [aria-current=page]{background:var(--brand-ink)!important;color:var(--brand-paper)!important}
+.z-control,.z-actions a+a{background:#F8F6EEC4!important;color:var(--brand-ink)!important}
+.z-bar {border-radius:0 0 24px 24px!important}
+.z-dock{background:#F8F6EEDE!important}
+.z-drawer{background:#F8F6EEDA!important}
+.z-terminal .z-card.z-balance {background:linear-gradient(118deg,#2E3A2FFA,#2E3A2FD9),var(--fog)!important;color:var(--brand-paper)!important}
+.z-balance h1{line-height:1.3!important}
+.z-terminal .dashboard-page,.z-terminal .page-heading{width:100%!important;max-width:100%!important;padding:0!important;background:transparent!important;margin-inline:0!important}
+.z-terminal .page-heading{padding-bottom:12px!important}
+.z-terminal .page-heading :is(.eyebrow,.status-pill){display:none!important}
+.z-terminal :is(.x1-menu-group,.x1-luxury-panel){padding:16px!important}
+.z-terminal .zx-chart-toolbar{display:flex!important;flex-wrap:nowrap!important;overflow-x:auto!important;gap:6px!important}
+.z-terminal .zx-terminal-canvas{border-radius:18px!important}
+.z-terminal .zx-terminal-canvas :is(button[aria-pressed=true],button:hover){background:var(--brand-paper)!important;color:var(--brand-ink)!important}
+.z-terminal .zx-terminal-canvas button[aria-pressed=true] * {color:inherit!important}
+.z-library select{background:var(--brand-paper)!important}
+
+.z-terminal .z-dock a:active{transform:scale(.96)!important}
+.z-terminal .z-drawer nav a,.z-terminal .z-board a{color:var(--brand-ink)!important}
+.z-terminal .z-balance :is(a,span,p,h1,b,button){color:var(--brand-paper)!important}
+.z-terminal .zx-broker-card {background:#F8F6EEA6!important}
+}

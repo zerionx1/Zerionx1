@@ -32,6 +32,7 @@ function iconFor(row: NotificationRow) {
 function uniqueRows(rows: NotificationRow[]) {
   const seen = new Set<string>();
   return rows.filter((row) => {
+    if(row.opportunity_id)return false;
     const key = rowKey(row);
     if (seen.has(key)) return false;
     seen.add(key);
@@ -92,9 +93,7 @@ export function NotificationInboxList() {
     <section className="zx-notification-inbox">
       <div className="zx-notification-inbox__head">
         <div>
-          <span className="x1-kicker">ALL NOTIFICATIONS</span>
-          <h3>Same inbox as the bell</h3>
-          <p>Everything visible in the bell is listed here too. The inbox refreshes automatically every 5 seconds.</p>
+          <h3>Account activity</h3>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {unread > 0 ? <button className="zx-secondary-action" onClick={() => void markAllRead()}>Mark all read ({unread})</button> : null}

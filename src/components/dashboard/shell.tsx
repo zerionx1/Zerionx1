@@ -1,89 +1,61 @@
 "use client";
-
-import { useEffect, useState } from "react";
-import { ArrowLeft, Menu } from "lucide-react";
-import { useRouter } from "next/navigation";
-import { Sidebar } from "@/components/dashboard/sidebar";
-import { Topbar } from "@/components/dashboard/topbar";
-import { MobileBottomNav } from "@/components/navigation/mobile-bottom-nav";
-import { PushPermissionBanner } from "@/components/notifications/push-permission-banner";
-import { RealtimeNotificationCenter } from "@/components/notifications/realtime-notification-center";
-import { DeterministicMarketAlertRuntime } from "@/components/alerts/deterministic-market-alert-runtime";
-import { ZerionCoreScanRuntime } from "@/components/alerts/zerion-core-scan-runtime";
-import { RouteMemoryRuntime } from "@/components/dashboard/route-memory-runtime";
-import { DynamicTrailingRuntime } from "@/components/risk/dynamic-trailing-runtime";
-
-export function DashboardShell({ children }: { children: React.ReactNode }) {
-  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const router = useRouter();
-
-  useEffect(() => {
-    if (!mobileMenuOpen) return;
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    return () => {
-      document.body.style.overflow = previousOverflow;
-    };
-  }, [mobileMenuOpen]);
-
-  return (
-    <div className="x1-app-shell">
-      <RouteMemoryRuntime />
-      <ZerionCoreScanRuntime />
-      <DeterministicMarketAlertRuntime />
-      <DynamicTrailingRuntime />
-      <RealtimeNotificationCenter />
-
-      <div className="relative flex min-h-screen">
-        <Sidebar />
-        {mobileMenuOpen ? (
-          <div className="fixed inset-0 z-50 overflow-hidden lg:hidden">
-            <button
-              type="button"
-              aria-label="Close navigation backdrop"
-              className="absolute inset-0 bg-black/70 backdrop-blur-sm"
-              onClick={() => setMobileMenuOpen(false)}
-            />
-            <div className="relative h-[100dvh] w-[88%] max-w-sm overflow-y-auto overscroll-contain bg-[#0c131c]">
-              <Sidebar mobile onClose={() => setMobileMenuOpen(false)} />
-            </div>
-          </div>
-        ) : null}
-
-        <div className="min-w-0 flex-1 overflow-x-hidden pb-[calc(6.5rem+env(safe-area-inset-bottom))] lg:pb-0">
-          <div className="x1-mobile-header sticky top-0 z-40 lg:hidden">
-            <button onClick={() => router.back()} aria-label="Go back" className="zx-page-back">
-              <ArrowLeft className="h-5 w-5" />
-            </button>
-            <LinkBrand />
-            <button
-              onClick={() => setMobileMenuOpen(true)}
-              aria-label="Open dashboard navigation"
-              className="zx-page-back"
-            >
-              <Menu className="h-5 w-5" />
-            </button>
-          </div>
-
-          <Topbar />
-          <div className="min-w-0 overflow-x-hidden">{children}</div>
-        </div>
-      </div>
-
-      <PushPermissionBanner />
-      <MobileBottomNav onMore={() => setMobileMenuOpen(true)} />
-    </div>
-  );
-}
-
-function LinkBrand() {
-  return (
-    <a href="/dashboard" className="x1-brand-lockup">
-      <img src="/zerion-x1-mark.svg" alt="" className="zx-brand-logo" />
-      <span className="zx-brand-copy">
-        <span>ZERION</span>
-        <strong>X1</strong>
-      </span>
-    </a>
-  );
+import Link from "next/link";
+import {usePathname,useRouter} from "next/navigation";
+import {useState,useEffect,useRef,type ReactNode} from "react";
+import {Bell,ChartCandlestick,ChartNoAxesCombined,Wallet,Home,Menu,X,Layers,Notebook,ShieldCheck,SlidersHorizontal,Globe,Plug,Bookmark,LogOut,PanelsTopLeft,ArrowUpRight,History} from "lucide-react";
+import {TradingMode,SwitchMode,type Mode} from "@/components/mobile/trading-mode";
+import {ZerionCoreScanRuntime} from "@/components/alerts/zerion-core-scan-runtime";
+import {DeterministicMarketAlertRuntime} from "@/components/alerts/deterministic-market-alert-runtime";
+import {DynamicTrailingRuntime} from "@/components/risk/dynamic-trailing-runtime";
+import {createBrowserSupabaseClient} from "@/lib/supabase/client";
+const tabs=[["Home","",Home],["Charts","/charts",ChartCandlestick],["Strategies","/strategies",Layers],["Positions","/positions",Wallet]] as const;
+const menu=[["Markets","/markets",Globe],["Watchlist","/watchlists",Bookmark],["Brokers","/brokers",Plug],["Trade ideas","/notifications",Bell],["Risk limits","/risk",ShieldCheck],["Backtests","/backtests",ChartNoAxesCombined],["Journal","/journal",Notebook],["Account","/account",SlidersHorizontal]] as const;
+export function DashboardShell({children,owner,founder}:{children:ReactNode;owner:string;founder:boolean}){
+ const path=usePathname(),router=useRouter(),dialog=useRef<HTMLDialogElement>(null);
+ const [mode,change]=useState<Mode>("paper");
+ const [ready,setReady]=useState(false);
+ const [logoutError,error]=useState(false);
+ const storage="zx-mode-"+owner;
+ const account=mode==="paper"?"/paper":"/live-trading";
+ function setMode(m:Mode){
+  if(path.startsWith("/dashboard/paper")||path.startsWith("/dashboard/live-trading")||path.startsWith("/dashboard/markets/forex/paper"))router.replace("/dashboard?mode="+m);
+  else if(location.search.includes("mode=")){const url=new URL(location.href);url.searchParams.set("mode",m);history.replaceState(null,"",url)}
+  change(m);try{sessionStorage.setItem(storage,m)}catch{}
+ }
+ useEffect(()=>{
+  dialog.current?.close();
+  const q=new URLSearchParams(location.search).get("mode");
+  let saved:string|null=null;
+  try{saved=sessionStorage.getItem(storage)}catch{}
+  const next=path.startsWith("/dashboard/live-trading")?"live":path.startsWith("/dashboard/paper")||path.endsWith("/forex/paper")?"paper":q==="live"||q==="paper"?q:saved==="live"?"live":"paper";
+  change(next);try{sessionStorage.setItem(storage,next)}catch{}
+  setReady(true);
+ },[path,storage]);
+ async function logout(){
+  try{
+   const registration=await navigator.serviceWorker?.getRegistration();
+   const push=await registration?.pushManager?.getSubscription();
+   if(push)await push.unsubscribe();
+   const {error}=await createBrowserSupabaseClient().auth.signOut({scope:"local"});
+   if(error)throw error;
+   await fetch("/api/auth/sync",{method:"DELETE"});location.replace("/login");
+  }catch{error(true)}
+ }
+ if(!ready)return <main className="z-wait">Opening your workspace…</main>;
+ return <TradingMode.Provider value={{owner,mode,setMode}}><div className="z-terminal">
+ <ZerionCoreScanRuntime/><DeterministicMarketAlertRuntime/><DynamicTrailingRuntime/>
+ <header className="z-bar"><button className="z-icon" aria-label="Main menu" onClick={()=>dialog.current?.showModal()}><Menu/></button>
+ <Link href="/dashboard" className="z-brand"><img src="/zerion-x1-mark.svg" width="34" height="34" alt=""/>ZERION X1</Link>
+ <Link href="/dashboard/notifications" className="z-icon" aria-label="Notifications"><Bell size={21}/></Link></header>
+ <div className="z-mode-line"><SwitchMode/><span>{mode==="live"?"Real account":"Virtual funds"}</span></div>
+ <div className="z-content" key={mode}>{children}</div>
+ <nav aria-label="Main tabs" className="z-dock">{tabs.map(([title,to,Icon])=><Link key={to} href={"/dashboard"+to} aria-current={path==="/dashboard"+to?"page":undefined}><Icon size={21}/>{title}</Link>)}</nav>
+ <dialog aria-label="Main menu" className="z-drawer" ref={dialog} onClick={e=>{if(e.target===dialog.current)dialog.current?.close()}}>
+ <div><div className="z-row"><h2>Menu</h2><button className="z-icon" aria-label="Close menu" onClick={()=>dialog.current?.close()}><X/></button></div>
+ <nav onClick={()=>dialog.current?.close()}>{menu.map(([title,to,Icon])=><Link href={"/dashboard"+to} key={to}><Icon/>{title}</Link>)}
+ <Link href={"/dashboard"+account+"/order"}><ArrowUpRight/>{mode==="live"?"Real":"Paper"} order</Link>
+ <Link href={"/dashboard"+account+"/history"}><History/>History</Link>
+ {founder&&<Link href="/admin/builder"><PanelsTopLeft/>Founder CMS</Link>}</nav>
+ <button className="z-solid" onClick={logout}><LogOut size={18}/>Sign out</button>{logoutError&&<p role="alert">Sign out failed. Check your connection and retry.</p>}</div>
+ </dialog></div></TradingMode.Provider>
 }

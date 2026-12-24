@@ -12,6 +12,7 @@ export const marketUniverse: readonly MarketInstrument[] = [
   { id:"mcx:CRUDEOIL", symbol:"CRUDEOIL", displayName:"Crude Oil Futures", market:"commodity", exchange:"MCX", currency:"INR", tickSize:1, lotSize:100, enabled:true, providerRequired:true, sector:"Energy" },
   { id:"coindcx:B-BTC_USDT", symbol:"BTC/USDT", displayName:"Bitcoin", market:"crypto", exchange:"COINDCX", currency:"USDT", tickSize:0.01, lotSize:0.00001, enabled:true, providerRequired:true, sector:"Crypto" },
   { id:"coindcx:B-ETH_USDT", symbol:"ETH/USDT", displayName:"Ethereum", market:"crypto", exchange:"COINDCX", currency:"USDT", tickSize:0.01, lotSize:0.0001, enabled:true, providerRequired:true, sector:"Crypto" },
+  { id:"coindcx:B-XRP_USDT", symbol:"XRP/USDT", displayName:"XRP", market:"crypto", exchange:"COINDCX", currency:"USDT", tickSize:0.001, lotSize:0.001, enabled:true, providerRequired:true, sector:"Crypto" },
   { id:"coindcx:B-SOL_USDT", symbol:"SOL/USDT", displayName:"Solana", market:"crypto", exchange:"COINDCX", currency:"USDT", tickSize:0.001, lotSize:0.001, enabled:true, providerRequired:true, sector:"Crypto" },
   { id:"fx:EURUSD", symbol:"EUR/USD", displayName:"Euro / US Dollar", market:"forex", exchange:"FX", currency:"USD", tickSize:0.00001, lotSize:1000, enabled:true, providerRequired:true, sector:"Forex" },
   { id:"fx:GBPUSD", symbol:"GBP/USD", displayName:"British Pound / US Dollar", market:"forex", exchange:"FX", currency:"USD", tickSize:0.00001, lotSize:1000, enabled:true, providerRequired:true, sector:"Forex" },

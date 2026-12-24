@@ -21,6 +21,7 @@ export type CoinDcxRealtimeQuote = {
 export const COINDCX_PAIRS = {
   "BTC/USDT": "B-BTC_USDT",
   "ETH/USDT": "B-ETH_USDT",
+  "XRP/USDT": "B-XRP_USDT",
   "SOL/USDT": "B-SOL_USDT",
 } as const;
 
@@ -31,6 +32,7 @@ const pairToSymbol = new Map<string, string>(
 const marketToSymbol = new Map<string, string>([
   ["BTCUSDT", "BTC/USDT"],
   ["ETHUSDT", "ETH/USDT"],
+  ["XRPUSDT", "XRP/USDT"],
   ["SOLUSDT", "SOL/USDT"],
 ]);
 

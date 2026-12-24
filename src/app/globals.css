@@ -1,3 +1,5 @@
+@layer mobile-first;
+
 /* One authoritative theme, legacy component layout rules remain below. */
 @layer zerion-theme;
 @import "../styles/terminal/global-design-system.css" layer(zerion-theme);
@@ -14,3 +16,4 @@
 @import "../styles/terminal/10-marketing.css";
 @import "../styles/terminal/11-premium.css";
 @import "../styles/terminal/12-glass.css";
+@import "../styles/mobile.css";

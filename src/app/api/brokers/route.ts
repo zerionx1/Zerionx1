@@ -8,7 +8,7 @@ import {
   type CoinDcxCredentials,
   verifyCoinDcxCredentials,
 } from "@/lib/brokers/coindcx-core";
-import { sealBrokerSecret } from "@/lib/brokers/token-vault";
+import { openBrokerSecret,sealBrokerSecret } from "@/lib/brokers/token-vault";
 import { mt5BridgeConfigured } from "@/lib/brokers/mt5-bridge-client";
 import { stageMt5Connection, verifyStagedMt5Connection } from "@/lib/brokers/mt5-connection-service";
 import { normalizeCoinDcxUserCredentials } from "@/lib/brokers/coindcx-user-credentials";
@@ -45,7 +45,7 @@ export async function GET() {
   const safeConnections = connections.map((row) => {
     const metadata = row.metadata as Record<string, unknown> | undefined;
     return {
-      ...row,
+      id:row.id,broker_key:row.broker_key,status:row.status,display_name:row.display_name,updated_at:row.updated_at,
       metadata: metadata
         ? {
             provider: metadata.provider,
@@ -137,6 +137,7 @@ export async function POST(request: Request) {
   const body = (await request.json().catch(() => null)) as
     | {
         brokerKey?: string;
+        reuseSaved?:boolean;
         apiKey?: string;
         apiSecret?: string;
         mt5Login?: string;
@@ -164,6 +165,13 @@ export async function POST(request: Request) {
 
   if (broker.key === "coindcx") {
     try {
+      if(body?.reuseSaved===true){
+        const [row]=await select("broker_connections","owner_id=eq."+user.id+"&broker_key=eq.coindcx&status=in.(degraded,connected)&order=updated_at.desc&limit=1");
+        const meta=row?.metadata as Record<string,unknown>|undefined;
+        if(!meta?.token_envelope||meta.auth_mode!=="user-api-credentials")return fail("NO_SAVED_KEY","Connect with your CoinDCX API key first.",409);
+        const saved=openBrokerSecret<{api_key:string;api_secret:string}>(String(meta.token_envelope));
+        return await connectCoinDcx(user.id,{apiKey:saved.api_key,apiSecret:saved.api_secret});
+      }
       return await connectCoinDcx(user.id, {
         apiKey: body?.apiKey ?? "",
         apiSecret: body?.apiSecret ?? "",
@@ -284,7 +292,7 @@ export async function DELETE(request: Request) {
 
   await remove(
     "broker_connections",
-    `id=eq.${id}&owner_id=eq.${user.id}`,
+    `id=eq.${encodeURIComponent(id)}&owner_id=eq.${user.id}`,
   );
 
   return ok({ deleted: true });
