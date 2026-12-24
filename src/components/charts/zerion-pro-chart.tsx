@@ -37,6 +37,7 @@ type Indicator =
   | "supertrend";
 
 type Tool = "cursor" | "trend" | "hline" | "vline" | "ray" | "rect" | "fib" | "text" | "erase";
+const toolLabels: Record<Tool, string> = {cursor:"Crosshair / pan",trend:"Trend line",hline:"Horizontal line",vline:"Vertical line",ray:"Ray",rect:"Rectangle",fib:"Fibonacci retracement",text:"Text",erase:"Erase"};
 type Anchor = { index: number; price: number; time?: string };
 type Drawing = { id: string; tool: Exclude<Tool, "cursor" | "erase">; a: Anchor; b?: Anchor; text?: string };
 
@@ -370,7 +371,7 @@ export function ZerionProChart({
       <button onClick={()=>setPan(0)}>Latest</button>
     </div>
     <div className="zx-chart-toolbar">
-      {(["cursor","trend","hline","vline","ray","rect","fib","text","erase"] as Tool[]).map(k=><button key={k} onClick={()=>{setTool(k);setPending(null)}} aria-pressed={tool===k} className={`rounded border px-2 py-1 ${tool===k?"border-[#F3F6F2] bg-[#F1F7FC]":"border-[#F3F6F2]"}`}>{k}</button>)}
+      {(["cursor","trend","hline","vline","ray","rect","fib","text","erase"] as Tool[]).map(k=><button key={k} onClick={()=>{setTool(k);setPending(null)}} aria-pressed={tool===k} aria-label={toolLabels[k]} title={toolLabels[k]} className={`rounded border px-2 py-1 ${tool===k?"border-[#F3F6F2] bg-[#F1F7FC]":"border-[#F3F6F2]"}`}>{toolLabels[k]}</button>)}
       <button onClick={undo} className="rounded border border-[#F3F6F2] px-2 py-1">Undo</button>
       <button onClick={redoOnce} className="rounded border border-[#F3F6F2] px-2 py-1">Redo</button>
       <button onClick={()=>{if(drawings.length&&window.confirm("Clear all drawings for this chart?"))commit([])}} className="rounded border border-[#F3F6F2] px-2 py-1">Clear</button>

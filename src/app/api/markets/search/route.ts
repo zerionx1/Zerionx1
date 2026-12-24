@@ -7,7 +7,11 @@ import { searchMarketCatalog } from "@/lib/market/market-catalog";
 import { isIndianMarket } from "@/lib/market-data/providers/upstox/instrument-map";
 import { markIndianStaticUnavailable } from "@/lib/market-data/providers/upstox/provider-availability";
 import { searchUpstoxIndianInstruments } from "@/lib/market-data/providers/upstox/instrument-resolver";
-import { ok } from "@/lib/security/api-response";
+import { getServerSession } from "@/lib/supabase/server-auth";
+import { ForexResearchClient } from "@/lib/market-data/providers/biquote/research-client";
+import { forexResearchEnabled } from "@/lib/market-data/providers/biquote/demo-service";
+import { belongsToWorkspace, matchForexCatalog } from "@/lib/market/workspace-search";
+import { ok, fail } from "@/lib/security/api-response";
 import type { MarketInstrument, MarketKind } from "@/types/market";
 
 function uniq(rows: MarketInstrument[]) {
@@ -65,6 +69,32 @@ async function forex(query: string) {
 export async function GET(request: NextRequest) {
   const query = request.nextUrl.searchParams.get("q") ?? "";
   const market = request.nextUrl.searchParams.get("market") as MarketKind | null;
+  const workspace = request.nextUrl.searchParams.get("workspace");
+  if (workspace === "forex") {
+    if (!(await getServerSession())) return fail("AUTH_REQUIRED", "Sign in to search Forex research instruments.", 401);
+    if (!forexResearchEnabled()) return fail("FOREX_UNAVAILABLE", "Forex research is not enabled.", 503);
+    if (!query.trim()) return ok([]);
+    try {
+      const rows = matchForexCatalog(await new ForexResearchClient().symbols(), query);
+      return ok(rows.map(row => ({
+        id: "biquote-research:" + row.symbol, symbol: row.symbol, displayName: row.description,
+        market: "forex" as const, exchange: "BIQUOTE", currency: "", tickSize: 0, lotSize: 0,
+        enabled: true, providerRequired: true, provider: "biquote-indicative",
+      } satisfies MarketInstrument)));
+    } catch {
+      return fail("FOREX_UNAVAILABLE", "Forex catalogue is currently unavailable.", 503);
+    }
+  }
+  if (workspace === "india") {
+    if (!query.trim()) return ok([]);
+    const result = await india(query, market && isIndianMarket(market) ? market : undefined);
+    if (result.error) return fail("INDIA_UNAVAILABLE", "Indian market search is currently unavailable.", 503);
+    return ok(result.rows.filter(row => belongsToWorkspace(row, "india")));
+  }
+  if (workspace === "crypto") {
+    if (!query.trim()) return ok([]);
+    return ok((await crypto(query)).filter(row => belongsToWorkspace(row, "crypto")));
+  }
   const local = searchMarketCatalog(query, market ?? undefined);
   if (!query.trim()) return ok(local.map((row) => markIndianStaticUnavailable(row)).slice(0, 100));
 
