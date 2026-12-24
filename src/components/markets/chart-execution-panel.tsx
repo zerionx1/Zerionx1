@@ -17,13 +17,13 @@ function providerFor(instrument: MarketInstrument | null) { if (!instrument) ret
 function suggestedSide(direction: string | undefined): Side { const value = String(direction ?? "").toUpperCase(); return value === "SELL" || value === "SHORT" || value === "SHORT-WATCH" ? "sell" : "buy"; }
 
 export function ChartExecutionPanel({ instrument, markPrice, suggestion }: Props) {
-  const {mode}=useTradingMode();
+  const {mode,owner}=useTradingMode();
   const [side, setSide] = useState<Side>("buy"), [quantity, setQuantity] = useState("1"), [entry, setEntry] = useState(""), [stopLoss, setStopLoss] = useState(""), [target, setTarget] = useState(""), [autoTrailing, setAutoTrailing] = useState(false), [busy, setBusy] = useState(false), [message, setMessage] = useState("");
   const hydrating = useRef(false), instrumentId = instrument?.id ?? "";
 
   useEffect(() => {
     hydrating.current = true;
-    const saved = readTradingContext(mode), sameInstrument = Boolean(instrumentId && saved?.instrumentId === instrumentId);
+    const saved = readTradingContext(owner,mode), sameInstrument = Boolean(instrumentId && saved?.instrumentId === instrumentId);
     if (sameInstrument) {
       setQuantity(saved?.quantity || "1");
       setSide(saved?.side === "buy" || saved?.side === "sell" ? saved.side : suggestedSide(suggestion?.direction));
@@ -34,10 +34,10 @@ export function ChartExecutionPanel({ instrument, markPrice, suggestion }: Props
       setQuantity("1"); setSide(suggestedSide(suggestion?.direction)); setEntry(textNumber(suggestion?.entry)); setStopLoss(textNumber(suggestion?.stopLoss)); setTarget(textNumber(suggestion?.target));
     }
     setMessage(""); queueMicrotask(() => { hydrating.current = false; });
-  }, [instrumentId, mode, suggestion?.direction, suggestion?.entry, suggestion?.stopLoss, suggestion?.target]);
+  }, [owner, instrumentId, mode, suggestion?.direction, suggestion?.entry, suggestion?.stopLoss, suggestion?.target]);
 
   useEffect(() => { if (!instrumentId || !(markPrice && markPrice > 0)) return; setEntry((current) => current || String(markPrice)); }, [instrumentId, markPrice]);
-  useEffect(() => { if (!instrument || hydrating.current) return; writeTradingContext(mode, { instrumentId: instrument.id, symbol: instrument.symbol, market: instrument.market, provider: providerFor(instrument), side, quantity, entryPrice: entry, stopLoss, targetPrice: target }); }, [entry, instrument, mode, quantity, side, stopLoss, target]);
+  useEffect(() => { if (!instrument || hydrating.current) return; writeTradingContext(owner,mode, { instrumentId: instrument.id, symbol: instrument.symbol, market: instrument.market, provider: providerFor(instrument), side, quantity, entryPrice: entry, stopLoss, targetPrice: target }); }, [owner,entry, instrument, mode, quantity, side, stopLoss, target]);
 
   const rr = useMemo(() => { if (![entry, stopLoss, target].every(valid)) return null; const e = Number(entry), sl = Number(stopLoss), tp = Number(target), risk = Math.abs(e - sl); return risk > 0 ? Math.abs(tp - e) / risk : null; }, [entry, stopLoss, target]);
   const levelError = useMemo(() => {

@@ -10,7 +10,7 @@ import { resolveIndianInstrument } from "@/lib/market-data/providers/upstox/inst
 import type { MarketQuote } from "@/types/market";
 
 export interface QuoteStore {
-  list(symbols?: string[]): Promise<MarketQuote[]>;
+  list(symbols?: string[], scope?: "user" | "scanner"): Promise<MarketQuote[]>;
   get(instrumentId: string): Promise<MarketQuote | null>;
 }
 
@@ -67,7 +67,7 @@ async function resolveMany(symbols: string[]) {
   const concurrency = 8;
   for (let i = 0; i < symbols.length; i += concurrency) {
     const chunk = symbols.slice(i, i + concurrency);
-    const rows = await Promise.all(chunk.map(resolve));
+    const rows = await Promise.all(chunk.map(symbol=>resolve(symbol).catch(()=>null)));
     rows.forEach((row, offset) => { out[i + offset] = row; });
   }
   return out.filter((row): row is Resolved => Boolean(row));
@@ -78,13 +78,13 @@ async function warmScannerSubscriptions(resolved: Resolved[]) {
   if (!secret) return;
   const instruments = resolved.filter((row) => row.provider === "upstox" || row.provider === "coindcx").map((row) => row.instrumentId);
   if (!instruments.length) return;
-  await fetch(`${baseUrl()}/subscriptions/scanner`, { method: "POST", cache: "no-store", headers: { authorization: `Bearer ${secret}`, "content-type": "application/json" }, body: JSON.stringify({ instruments }) }).catch(() => null);
+  await fetch(`${baseUrl()}/subscriptions/scanner`, { method: "POST", cache: "no-store", signal: AbortSignal.timeout(1000), headers: { authorization: `Bearer ${secret}`, "content-type": "application/json" }, body: JSON.stringify({ instruments }) }).catch(() => null);
 }
 
 async function gatewaySnapshot(resolved: Resolved[]) {
   const wanted = resolved.filter((row) => row.provider === "upstox" || row.provider === "coindcx");
   if (!wanted.length) return new Map<string, MarketQuote>();
-  const response = await fetch(`${baseUrl()}/quotes?symbols=${encodeURIComponent(wanted.map((row) => row.instrumentId).join(","))}`, { cache: "no-store", signal: AbortSignal.timeout(4_000) }).catch(() => null);
+  const response = await fetch(`${baseUrl()}/quotes?symbols=${encodeURIComponent(wanted.map((row) => row.instrumentId).join(","))}`, { cache: "no-store", signal: AbortSignal.timeout(1500) }).catch(() => null);
   if (!response?.ok) return new Map();
   const payload = await response.json().catch(() => ({ data: [] })) as { data?: Row[] };
   const map = new Map<string, MarketQuote>();
@@ -163,7 +163,7 @@ async function scannerMt5Credentials():Promise<Mt5UserCredentials|null>{
 
 async function mt5Quote(resolved: Resolved, credentials: Mt5UserCredentials): Promise<MarketQuote | null> {
   try {
-    const [tickPayload, candlePayload] = await Promise.all([mt5BridgeClient.marketTick(credentials, resolved.providerKey), mt5BridgeClient.marketCandles(credentials, resolved.providerKey, "5m", 50).catch(()=>({candles:[]}))]);
+    const [tickPayload, candlePayload] = await Promise.all([mt5BridgeClient.quoteTick(credentials, resolved.providerKey), mt5BridgeClient.quoteCandles(credentials, resolved.providerKey).catch(()=>({candles:[]}))]);
     const tick = tickPayload as Row, candles = Array.isArray((candlePayload as { candles?: unknown[] }).candles) ? (candlePayload as { candles: Row[] }).candles : [];
     const latest = candles.at(-1) ?? {}, previous = candles.at(-2) ?? latest;
     const bid = Number(tick.bid ?? 0), ask = Number(tick.ask ?? 0), last = Number(tick.last ?? tick.price ?? 0), price = last > 0 ? last : bid > 0 && ask > 0 ? (bid + ask) / 2 : 0; if (!(price > 0)) return null;
@@ -174,12 +174,16 @@ async function mt5Quote(resolved: Resolved, credentials: Mt5UserCredentials): Pr
 }
 
 class LiveQuoteStore implements QuoteStore {
-  async list(symbols = ["NIFTY 50", "BANKNIFTY", "RELIANCE", "TCS", "HDFCBANK", "BTC/USDT", "ETH/USDT", "SOL/USDT"]) {
+  async list(symbols = ["NIFTY 50", "BANKNIFTY", "RELIANCE", "TCS", "HDFCBANK", "BTC/USDT", "ETH/USDT", "SOL/USDT"], scope:"user"|"scanner"="user") {
     const resolved = await resolveMany([...new Set(symbols.map((symbol) => symbol.trim()).filter(Boolean))]);
-    await warmScannerSubscriptions(resolved);
-    const gateway = await gatewaySnapshot(resolved);
+    const [gateway] = await Promise.all([gatewaySnapshot(resolved),warmScannerSubscriptions(resolved)]);
     const missing = resolved.filter((item) => !gateway.has(item.instrumentId.toUpperCase()));
-    const [upstox, coindcx, coindcxFutures, mt5Credentials] = await Promise.all([batchUpstox(missing), batchCoinDcx(missing), batchCoinDcxFutures(missing), missing.some(item=>item.provider==="forex")?getConnectedMt5Credentials().catch(()=>scannerMt5Credentials()):Promise.resolve(null)]);
+    const [upstox, coindcx, coindcxFutures, mt5Credentials] = await Promise.all([
+      batchUpstox(missing).catch(()=>new Map<string,MarketQuote>()),
+      batchCoinDcx(missing), batchCoinDcxFutures(missing),
+      !missing.some(item=>item.provider==="forex") ? null : scope==="scanner"
+        ? scannerMt5Credentials() : getConnectedMt5Credentials().catch(()=>scannerMt5Credentials())
+    ]);
     const forexRows = mt5Credentials ? await Promise.all(missing.filter((row) => row.provider === "forex").map((row) => mt5Quote(row, mt5Credentials))) : [];
     const forex = new Map(forexRows.filter((row): row is MarketQuote => Boolean(row)).map((row) => [row.instrumentId.toUpperCase(), row]));
     return resolved.map((item) => gateway.get(item.instrumentId.toUpperCase()) ?? upstox.get(item.instrumentId.toUpperCase()) ?? coindcx.get(item.instrumentId.toUpperCase()) ?? coindcxFutures.get(item.instrumentId.toUpperCase()) ?? forex.get(item.instrumentId.toUpperCase()) ?? null).filter((row): row is MarketQuote => Boolean(row));

@@ -131,7 +131,7 @@ body#zerion-app :is(.panel,.x1-luxury-panel,.x1-metric-card,.x1-card,.x1-menu-gr
  color:var(--brand-ink)!important;min-width:0!important;
 }
 body#zerion-app :is(.x1-sidebar,.zx-site-header,.zx-site-menu,.zx-premium-footer,.x1-hero-value){
- background:var(--glass-dark)!important;border-color:#D9C9B266!important;
+ background:var(--glass-dark) #2E3A2F!important;border-color:#D9C9B266!important;
  backdrop-filter:blur(20px)!important;-webkit-backdrop-filter:blur(20px)!important;
  color:var(--brand-paper)!important;
 }

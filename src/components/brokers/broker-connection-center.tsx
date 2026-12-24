@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Cable,
   CheckCircle2,
@@ -56,28 +56,36 @@ export function BrokerConnectionCenter() {
     [mt5Server, setMt5Server] = useState(""),
     [mt5Environment, setMt5Environment] = useState<"demo" | "real">("demo");
 
+  const pending = useRef<AbortController|null>(null);
   const load = useCallback(async () => {
-    const [a, b, h] = await Promise.all([
-      fetch("/api/brokers", { cache: "no-store" }),
-      fetch("/api/brokers/config-status", { cache: "no-store" }),
-      fetch("/api/brokers/health", { cache: "no-store" }),
-    ]);
-    const [aj, bj, hj] = await Promise.all([
-      a.json().catch(() => ({})),
-      b.json().catch(() => ({})),
-      h.json().catch(() => ({})),
-    ]);
-    setCatalog(aj.data?.catalog ?? []);
-    setConnections(aj.data?.connections ?? []);
-    setConfig(bj.data ?? {});
-    setHealth(hj.data?.brokers ?? {});
+    pending.current?.abort();
+    const controller=new AbortController();
+    pending.current=controller;
+    const timeout=window.setTimeout(()=>controller.abort(),24000);
+    async function read(path:string) {
+      const result=await fetch("/api/brokers"+path,{cache:"no-store",signal:controller.signal});
+      if(!result.ok)throw new Error();
+      return (await result.json()).data;
+    }
+    void read("/health").then(data=>{
+      if(!controller.signal.aborted)setHealth(data?.brokers??{});
+    }).catch(()=>{if(pending.current===controller)setHealth({})}).finally(()=>clearTimeout(timeout));
+    try {
+      const [data,settings]=await Promise.all([read(""),read("/config-status")]);
+      if(controller.signal.aborted)return;
+      setCatalog(data?.catalog??[]);
+      setConnections(data?.connections??[]);
+      setConfig(settings??{});
+    } catch {
+      if(pending.current===controller)setMessage("Could not refresh accounts. Try again.");
+    }
   }, []);
   useEffect(() => {
     void load();
     const t = window.setInterval(() => {
       if (!document.hidden) void load();
     }, 30000);
-    return () => window.clearInterval(t);
+    return () => {pending.current?.abort();window.clearInterval(t)};
   }, [load]);
 
   const visible = useMemo(
@@ -254,7 +262,7 @@ export function BrokerConnectionCenter() {
             state = stateFor(b.key, c),
             connected = h.healthy === true,
             configured = config[b.key]?.configured ?? b.configured ?? false,
-            reauth = h.reconnectRequired === true || state === "auth-required",
+            reauth = h.reconnectRequired === true || state === "auth-required" || state==="missing-credentials",
             saved = Boolean(c);
           return (
             <article className="zx-broker-card" key={b.key}>
@@ -298,7 +306,7 @@ export function BrokerConnectionCenter() {
                 </div>
               ) : null}
               {b.key === "exness-mt5" &&
-              !connected && (!saved||state==="disconnected") &&
+              !connected && (!saved||reauth||state==="disconnected") &&
               state !== "authorizing" ? (
                 <div className="zx-coindcx-connect">
                   <label>
@@ -356,7 +364,7 @@ export function BrokerConnectionCenter() {
                       Disconnect
                     </button>
                   </>
-                ) : b.key === "exness-mt5" && saved && state!=="disconnected" ? (
+                ) : b.key === "exness-mt5" && saved && !reauth && state!=="disconnected" ? (
                   <>
                     <button
                       disabled={busy === b.key}

@@ -14,18 +14,31 @@ function MarketBoard(){
  const [quotes,setQuotes]=useState<MarketQuote[]>([]),[loading,setLoading]=useState(true),[refresh,reload]=useState(0);
  useEffect(()=>{
   const controller=new AbortController();
-  let timer:number;
-  async function load(){
+  const timers:number[]=[];
+  const groups=[coreSymbols.slice(0,2),coreSymbols.slice(2,3),coreSymbols.slice(3)];
+  let pending=groups.length;
+  async function load(group:typeof groups[number],first=false){
+   const requested=new Set(group.map(key));
+   let rows:MarketQuote[]=[];
+   const request=new AbortController();
+   const timeout=window.setTimeout(()=>request.abort(),8000);
+   const abort=()=>request.abort();
+   controller.signal.addEventListener("abort",abort);
    try{
-    const r=await fetch("/api/markets/quotes?symbols="+encodeURIComponent(coreSymbols.join(",")),{cache:"no-store",signal:AbortSignal.any([controller.signal,AbortSignal.timeout(8000)])});
+    const r=await fetch("/api/markets/quotes?symbols="+encodeURIComponent(group.join(",")),{cache:"no-store",signal:request.signal});
     const b=await r.json();
-    if(!controller.signal.aborted)setQuotes(r.ok&&Array.isArray(b.data)?b.data:[]);
-   }catch{if(!controller.signal.aborted)setQuotes([])}
-   if(!controller.signal.aborted){setLoading(false);timer=window.setTimeout(()=>{if(!document.hidden)void load()},10000)}
+    if(r.ok&&Array.isArray(b.data))rows=b.data.filter((q:MarketQuote)=>typeof q?.symbol==="string"&&requested.has(key(q.symbol)));
+   }catch{/* A missing quote only affects its market. */}
+   finally{clearTimeout(timeout);controller.signal.removeEventListener("abort",abort)}
+   if(controller.signal.aborted)return;
+   setQuotes(old=>[...old.filter(q=>!requested.has(key(q.symbol))),...rows]);
+   if(first&&--pending===0)setLoading(false);
+   timers[groups.indexOf(group)]=window.setTimeout(()=>{if(!document.hidden)void load(group)},10000);
   }
   function focus(){if(!document.hidden)reload(v=>v+1)}
-  void load();document.addEventListener("visibilitychange",focus);
-  return()=>{controller.abort();clearTimeout(timer);document.removeEventListener("visibilitychange",focus)};
+  groups.forEach(group=>void load(group,true));
+  document.addEventListener("visibilitychange",focus);
+  return()=>{controller.abort();timers.forEach(clearTimeout);document.removeEventListener("visibilitychange",focus)};
  },[refresh]);
  return <section className="z-card z-board"><div className="z-row"><h2>Markets</h2><button className="z-icon" aria-label="Refresh markets" onClick={()=>reload(v=>v+1)}><RefreshCw size={18}/></button></div>
  {coreSymbols.map((s,i)=>{

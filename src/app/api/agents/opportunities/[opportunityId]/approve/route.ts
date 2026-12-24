@@ -51,11 +51,19 @@ export async function POST(request: Request, context: { params: Promise<{ opport
       instrumentId: plan.instrumentId ?? null, executionSymbol: plan.executionSymbol ?? null, trailing: plan.trailing ?? null,
       autoTrailing: body.autoTrailing === true, riskOverrideConfirmed: false, trailingLastStop: stopLoss,
     };
-    const proposals = await insert<Row>("trade_proposals", {
+    const reservation = {
       id, owner_id: user.id, broker_key: broker, strategy_id: null, mode: body.mode, status: "executing", symbol: opportunity.symbol,
       order_payload: orderPayload, rationale: [String(opportunity.reason)], confidence: opportunity.confidence, confirmed_at: now,
       expires_at: opportunity.expires_at, created_at: now, updated_at: now,
-    });
+    };
+    // Only a paper order known to have stopped before submission can be corrected.
+    let proposals:Row[];
+    try {proposals=await insert<Row>("trade_proposals",reservation)}
+    catch(error){
+      if(body.mode!=="paper"||!(error instanceof PersistenceError)||error.status!==409)throw error;
+      proposals=await update<Row>("trade_proposals", `id=eq.${id}&owner_id=eq.${user.id}&mode=eq.paper&status=in.(risk-blocked,awaiting-risk-confirmation)`,{...reservation,execution_result:{}});
+      if(!proposals.length)throw error;
+    }
     const proposal = proposals[0];
     if (!proposal?.id) return fail("PROPOSAL_CREATE_FAILED", "Unable to create approved trade record", 500);
 
@@ -83,8 +91,8 @@ export async function POST(request: Request, context: { params: Promise<{ opport
         return fail(executionError.code, executionError.message, 409, executionError.details);
       }
       const message = executionError instanceof EntryBlockedError ? executionError.message : "Unable to confirm order status. Review your orders before retrying.";
-      await update("trade_proposals", `owner_id=eq.${user.id}&id=eq.${encodeURIComponent(String(proposal.id))}`, { status: "execution-failed", execution_result: { ok: false, error: message }, updated_at: new Date().toISOString() }).catch(() => {});
-      await emitUserNotification({ kind: body.mode === "paper" ? "paper-order-rejected" : "live-order-update", title: `${String(opportunity.symbol)} order rejected`, body: message, priority: "high", eventKey: `execution:${proposal.id}:rejected`, actionUrl: "/dashboard/notifications", data: { proposalId: proposal.id, symbol: opportunity.symbol, quantity, mode: body.mode, status: "rejected" } }).catch(() => {});
+      await update("trade_proposals", `owner_id=eq.${user.id}&id=eq.${encodeURIComponent(String(proposal.id))}`, { status: executionError instanceof EntryBlockedError && body.mode==="paper"?"risk-blocked":"execution-failed", execution_result: { ok: false, error: message }, updated_at: new Date().toISOString() }).catch(() => {});
+      await emitUserNotification({ kind: body.mode === "paper" ? "paper-order-rejected" : "live-order-update", title: `${String(opportunity.symbol)} · ${executionError instanceof EntryBlockedError?"Order blocked":"Check order status"}`, body: message, priority: "high", eventKey: `execution:${proposal.id}:rejected`, actionUrl: "/dashboard/notifications", data: { proposalId: proposal.id, symbol: opportunity.symbol, quantity, mode: body.mode, status: "rejected" } }).catch(() => {});
       return fail("APPROVED_TRADE_EXECUTION_FAILED", message, 502);
     }
   } catch (error) {

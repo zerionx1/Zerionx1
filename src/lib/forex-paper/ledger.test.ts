@@ -6,6 +6,14 @@ const quote=(symbol:string,bid:number,ask:number,eventTime=now)=>({symbol,bid,as
 const mark=(symbol:string,bid:number,ask:number):FxMark=>({pair:quote(symbol,bid,ask),quoteUsd:null,usdInr:quote("USDINR",100,100)});
 const marks=(m:FxMark)=>new Map([[m.pair.symbol,m]]);
 describe("internal INR Forex paper ledger",()=>{
+  it("reserves the last request for an exit",()=>{
+    const m=mark("EURUSD",1.1,1.101),l=createFxLedger(1000000);
+    l.requests=Object.fromEntries(Array.from({length:4998},(_,i)=>[id(i+10),"used"]));
+    const order={requestId:id(1),symbol:"EURUSD",side:"buy" as const,units:1};
+    const opened=openFx(l,order,marks(m),now);
+    expect(()=>openFx(opened,{...order,requestId:id(2)},marks(m),now)).toThrow(/capacity/);
+    expect(closeFx(opened,id(3),id(1),m,now).positions).toHaveLength(0);
+  });
   it("uses ask entry and bid exit for longs, never mid-price",()=>{
     const initial=createFxLedger(1000000);
     const opened=openFx(initial,{requestId:id(1),symbol:"EURUSD",side:"buy",units:1000},marks(mark("EURUSD",1.1,1.101)),now);
