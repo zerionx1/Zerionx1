@@ -9,7 +9,7 @@ do $$ begin
 end $$;
 set local role service_role;
 insert into public.zerion_forex_paper_ledgers(owner_id,ledger) values
-('63ce8818-f8fa-4b5e-ae22-7ce5085a5187','{"version":1,"currency":"USD","balanceCents":100000,"positions":[],"history":[],"requests":{}}');
+('63ce8818-f8fa-4b5e-ae22-7ce5085a5187','{"version":2,"currency":"INR","balancePaise":100000,"positions":[],"history":[],"requests":{}}');
 do $$ declare affected integer; begin
   update public.zerion_forex_paper_ledgers set revision=1 where owner_id='63ce8818-f8fa-4b5e-ae22-7ce5085a5187' and revision=0;
   get diagnostics affected=row_count;

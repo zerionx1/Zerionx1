@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { paperMoney, type PaperDisplayRate } from "@/lib/forex-paper/display-money";
 import {
   ArrowUpRight,
   CheckCircle2,
@@ -15,12 +16,14 @@ export function AccountCommandCenter({
   strategies,
   alerts,
   watchlistCount,
+  usdInr = null,
 }: {
   account: PaperAccount|null;
   positions: PaperPosition[]|null;
   strategies: StrategyDefinition[]|null;
   alerts: number|null;
   watchlistCount: number|null;
+  usdInr?: PaperDisplayRate|null;
 }) {
   const setup = [
     { label: "Complete your profile", done: true, href: "/dashboard/settings" },
@@ -30,13 +33,13 @@ export function AccountCommandCenter({
   ];
   const completed = setup.filter((item) => item.done===true).length;
   const known=setup.every(item=>item.done!==null);
-  const money=(value:number|undefined)=>account&&typeof value==="number"?`${account.currency} ${value.toLocaleString()}`:"Unavailable";
+  const money=(value:number|undefined)=>paperMoney(value,account?.currency??"",usdInr);
   const cards = [
     ["Paper equity", money(account?.equity)],
     ["Available cash", money(account?.cashBalance)],
     ["Buying power", money(account?.buyingPower)],
     ["Total P&L", money(account?.totalPnl)],
-  ];
+  ] as const;
 
   return (
     <div className="zx-home-command space-y-6">
@@ -44,7 +47,7 @@ export function AccountCommandCenter({
         {([
           ["Paper trading", "Simulated account and orders", "/dashboard/paper/overview"],
           ["Live trading", "Connected broker balances only", "/dashboard/live-trading/overview"],
-          ["Forex", "Indicative research and separate USD sandbox", "/dashboard/markets/forex"],
+          ["Forex", "Indicative research and INR paper ledger", "/dashboard/markets/forex"],
           ["Indian market", "NIFTY 50 and Indian instruments", "/dashboard/markets"],
           ["Positions", "Separate paper and live position tracks", "/dashboard/positions"],
           ["Charts", "Charting and analysis", "/dashboard/charts"],
@@ -61,7 +64,8 @@ export function AccountCommandCenter({
         </div>
         <div className="x1-hero-value">
           <span>Virtual paper equity</span>
-          <strong>{money(account?.equity)}</strong>
+          <strong>{money(account?.equity).primary}</strong>
+          <small>{money(account?.equity).secondary??"USD equivalent unavailable"}</small>
           {account&&<small className={account.totalPnl >= 0 ? "zx-positive" : "zx-negative"}>
             {account.totalPnl >= 0 ? "+" : ""}{account.totalPnl.toLocaleString()} all-time
           </small>}
@@ -72,7 +76,8 @@ export function AccountCommandCenter({
         {cards.map(([label, value]) => (
           <article className="x1-metric-card" key={label}>
             <span>{label}</span>
-            <strong>{value}</strong>
+            <strong>{value.primary}</strong>
+            <small>{value.secondary??"USD equivalent unavailable"}</small>
             <small>Simulated ledger · not real funds</small>
           </article>
         ))}

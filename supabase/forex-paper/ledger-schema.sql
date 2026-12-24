@@ -5,12 +5,12 @@ create table public.zerion_forex_paper_ledgers (
   revision integer not null default 0 check (revision >= 0),
   ledger jsonb not null check (
     jsonb_typeof(ledger) = 'object'
-    and (ledger->>'currency') is not distinct from 'USD'
-    and (ledger->>'version') is not distinct from '1'
+    and (ledger->>'currency') is not distinct from 'INR'
+    and (ledger->>'version') is not distinct from '2'
     and jsonb_typeof(ledger->'positions') is not distinct from 'array'
     and jsonb_typeof(ledger->'history') is not distinct from 'array'
     and jsonb_typeof(ledger->'requests') is not distinct from 'object'
-    and jsonb_typeof(ledger->'balanceCents') is not distinct from 'number'
+    and jsonb_typeof(ledger->'balancePaise') is not distinct from 'number'
   ),
   updated_at timestamptz not null default now()
 );

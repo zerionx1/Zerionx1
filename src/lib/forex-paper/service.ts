@@ -4,14 +4,15 @@ import { currentUser } from "@/lib/supabase/rest";
 import { hasPermission } from "@/lib/auth/permissions";
 import { adminRest } from "@/lib/supabase/admin-rest";
 import { assertNewEntryAllowed } from "@/lib/risk/entry-safety";
+import { readPaperUsdInr } from "@/lib/forex-paper/display-rate";
 import { ForexResearchClient } from "@/lib/market-data/providers/biquote/research-client";
 import { closeFx, createFxLedger, forexPair, markFxLedger, openFx, replayed, requestFingerprint, validateFxQuote, type FxLedger, type FxMark, type FxQuote, type OpenFx } from "./ledger";
 
 const money=z.number().int().safe();
 const positive=z.number().finite().positive();
-const position=z.object({id:z.string().uuid(),symbol:z.string(),side:z.enum(["buy","sell"]),units:z.number().int().min(1).max(1_000_000),entry:positive,marginCents:money.positive(),openedAt:positive});
-const deal=z.object({id:z.string().uuid(),symbol:z.string(),side:z.enum(["buy","sell"]),units:positive,entry:positive,exit:positive,profitCents:money,closedAt:positive});
-const ledgerSchema=z.object({version:z.literal(1),currency:z.literal("USD"),balanceCents:money,positions:z.array(position).max(20),history:z.array(deal).max(5000),requests:z.record(z.string(),z.string())});
+const position=z.object({id:z.string().uuid(),symbol:z.string(),side:z.enum(["buy","sell"]),units:z.number().int().min(1).max(1_000_000),entry:positive,marginPaise:money.positive(),openedAt:positive});
+const deal=z.object({id:z.string().uuid(),symbol:z.string(),side:z.enum(["buy","sell"]),units:positive,entry:positive,exit:positive,profitPaise:money,closedAt:positive});
+const ledgerSchema=z.object({version:z.literal(2),currency:z.literal("INR"),balancePaise:money,positions:z.array(position).max(20),history:z.array(deal).max(5000),requests:z.record(z.string(),z.string())});
 const rowSchema=z.object({owner_id:z.string().uuid(),revision:z.number().int().nonnegative(),ledger:ledgerSchema});
 type LedgerRow=z.infer<typeof rowSchema>;
 const TABLE="zerion_forex_paper_ledgers";
@@ -46,15 +47,17 @@ async function fetchMarks(symbols:readonly string[]){
     }
     return cached;
   }
+  async function usdInrQuote(){try{return await quote("USDINR");}catch{try{return await quote("INRUSD");}catch{return null;}}}
   const rows=await Promise.all([...new Set(symbols)].map(async symbol=>{
     try{
       const {base,quote:currency}=forexPair(symbol),pair=await quote(symbol);
       let quoteUsd:FxQuote|null=null;
-      if(currency!=="USD"&&base!=="USD"){
+      if(currency!=="INR"&&base!=="INR"&&currency!=="USD"&&base!=="USD"){
         try{quoteUsd=await quote(currency+"USD");}
         catch{quoteUsd=await quote("USD"+currency);}
       }
-      return [symbol,{pair,quoteUsd}] as const;
+      const usdInr=currency==="INR"||base==="INR"?null:await usdInrQuote();
+      return [symbol,{pair,quoteUsd,usdInr}] as const;
     }catch{return null;}
   }));
   const marks=new Map<string,FxMark>();for(const row of rows)if(row)marks.set(row[0],row[1]);return marks;
@@ -66,17 +69,18 @@ export async function createInternalForexAccount(balance:number){
   try{
     const rows=await adminRest<unknown[]>(TABLE,{method:"POST",body:JSON.stringify({owner_id:owner,ledger})});
     if(!rows.length||rowSchema.parse(rows[0]).owner_id!==owner)throw new Error("Creation not confirmed");
-  }catch(error){const existing=await load(owner);if(!existing||existing.ledger.balanceCents!==ledger.balanceCents)throw error;}
+  }catch(error){const existing=await load(owner);if(!existing||existing.ledger.balancePaise!==ledger.balancePaise)throw error;}
 }
 export async function readInternalForexAccount(){
   checkEnabled();const {id:owner}=await currentUser();const row=await load(owner);
   if(!row)return {state:"missing" as const};
   const marks=await fetchMarks(row.ledger.positions.map(p=>p.symbol));
   const summary=markFxLedger(row.ledger,marks,Date.now());
-  const usd=(v:number|null)=>v===null?null:v/100;
-  return {state:"ready" as const,account:{currency:"USD",balance:row.ledger.balanceCents/100,equity:usd(summary.equityCents),freeMargin:usd(summary.freeMarginCents),margin:summary.marginCents/100},
-    positions:summary.positions.map(p=>({id:p.id,symbol:p.symbol,side:p.side,units:p.units,openPrice:p.entry,currentPrice:p.exit,profit:usd(p.profitCents)})),
-    history:row.ledger.history.slice(-30).reverse().map(p=>({...p,profit:p.profitCents/100}))};
+  const inr=(v:number|null)=>v===null?null:v/100;
+  const rate=await readPaperUsdInr();
+  return {state:"ready" as const,account:{currency:"INR",usdInr:rate,balance:row.ledger.balancePaise/100,equity:inr(summary.equityPaise),freeMargin:inr(summary.freeMarginPaise),margin:summary.marginPaise/100},
+    positions:summary.positions.map(p=>({id:p.id,symbol:p.symbol,side:p.side,units:p.units,openPrice:p.entry,currentPrice:p.exit,profit:inr(p.profitPaise)})),
+    history:row.ledger.history.slice(-30).reverse().map(p=>({...p,profit:p.profitPaise/100}))};
 }
 export async function placeInternalForexOrder(input:OpenFx){
   checkEnabled();const owner=await paperOwner(),symbol=forexPair(input.symbol).symbol;

@@ -3,47 +3,48 @@ import { closeFx, createFxLedger, forexPair, markFxLedger, openFx, type FxMark }
 const now=1760000000000;
 const id=(n:number)=>"12345678-1234-1234-1234-"+String(n).padStart(12,"0");
 const quote=(symbol:string,bid:number,ask:number,eventTime=now)=>({symbol,bid,ask,eventTime,quality:"indicative" as const,executable:false as const});
-const mark=(symbol:string,bid:number,ask:number):FxMark=>({pair:quote(symbol,bid,ask),quoteUsd:null});
+const mark=(symbol:string,bid:number,ask:number):FxMark=>({pair:quote(symbol,bid,ask),quoteUsd:null,usdInr:quote("USDINR",100,100)});
 const marks=(m:FxMark)=>new Map([[m.pair.symbol,m]]);
-describe("internal USD Forex paper ledger",()=>{
+describe("internal INR Forex paper ledger",()=>{
   it("uses ask entry and bid exit for longs, never mid-price",()=>{
-    const initial=createFxLedger(10000);
+    const initial=createFxLedger(1000000);
     const opened=openFx(initial,{requestId:id(1),symbol:"EURUSD",side:"buy",units:1000},marks(mark("EURUSD",1.1,1.101)),now);
-    expect(markFxLedger(opened,marks(mark("EURUSD",1.1,1.101)),now).equityCents).toBe(999900);
+    expect(markFxLedger(opened,marks(mark("EURUSD",1.1,1.101)),now).equityPaise).toBe(99990000);
     const closed=closeFx(opened,id(2),id(1),mark("EURUSD",1.12,1.121),now);
-    expect(closed.balanceCents).toBe(1001900);expect(closed.history[0]?.profitCents).toBe(1900);
+    expect(closed.balancePaise).toBe(100190000);expect(closed.history[0]?.profitPaise).toBe(190000);
     expect(initial.positions).toHaveLength(0);
   });
   it("uses bid entry and ask exit for shorts",()=>{
-    const opened=openFx(createFxLedger(10000),{requestId:id(1),symbol:"EURUSD",side:"sell",units:1000},marks(mark("EURUSD",1.1,1.101)),now);
+    const opened=openFx(createFxLedger(1000000),{requestId:id(1),symbol:"EURUSD",side:"sell",units:1000},marks(mark("EURUSD",1.1,1.101)),now);
     const closed=closeFx(opened,id(2),id(1),mark("EURUSD",1.08,1.081),now);
-    expect(closed.history[0]?.profitCents).toBe(1900);
+    expect(closed.history[0]?.profitPaise).toBe(190000);
   });
   it("converts non-USD quote currency using side-aware conversion",()=>{
-    const opened=openFx(createFxLedger(10000),{requestId:id(1),symbol:"EURGBP",side:"buy",units:1000},marks({pair:quote("EURGBP",.85,.851),quoteUsd:quote("GBPUSD",1.25,1.251)}),now);
-    const closed=closeFx(opened,id(2),id(1),{pair:quote("EURGBP",.86,.861),quoteUsd:quote("GBPUSD",1.25,1.251)},now);
-    expect(closed.history[0]?.profitCents).toBe(1125);
+    const opened=openFx(createFxLedger(1000000),{requestId:id(1),symbol:"EURGBP",side:"buy",units:1000},marks({pair:quote("EURGBP",.85,.851),quoteUsd:quote("GBPUSD",1.25,1.251),usdInr:quote("USDINR",100,100)}),now);
+    const closed=closeFx(opened,id(2),id(1),{pair:quote("EURGBP",.86,.861),quoteUsd:quote("GBPUSD",1.25,1.251),usdInr:quote("USDINR",100,100)},now);
+    expect(closed.history[0]?.profitPaise).toBe(112500);
   });
   it("converts inverted USDJPY without inventing a USD rate",()=>{
-    const opened=openFx(createFxLedger(10000),{requestId:id(1),symbol:"USDJPY",side:"buy",units:1000},marks(mark("USDJPY",150,150.1)),now);
-    expect(opened.positions[0]?.marginCents).toBe(100000);
+    const opened=openFx(createFxLedger(1000000),{requestId:id(1),symbol:"USDJPY",side:"buy",units:1000},marks(mark("USDJPY",150,150.1)),now);
+    expect(opened.positions[0]?.marginPaise).toBe(10006667);
     const closed=closeFx(opened,id(2),id(1),mark("USDJPY",151,151.1),now);
-    expect(closed.history[0]?.profitCents).toBe(596);
+    expect(closed.history[0]?.profitPaise).toBe(59563);
   });
   it("rejects missing conversion, stale quotes, excessive size and non-currency symbols",()=>{
-    const l=createFxLedger(100),order={requestId:id(1),symbol:"EURUSD",side:"buy" as const,units:1000};
+    const l=createFxLedger(1000),order={requestId:id(1),symbol:"EURUSD",side:"buy" as const,units:1000};
     expect(()=>openFx(l,order,marks(mark("EURUSD",1,1.001)),now)).toThrow(/margin/);
     expect(()=>openFx(l,{...order,symbol:"EURGBP",units:1},marks(mark("EURGBP",.8,.81)),now)).toThrow(/conversion/);
     expect(()=>openFx(l,{...order,units:1},marks({pair:quote("EURUSD",1,1.01,now-21000),quoteUsd:null}),now)).toThrow(/Fresh/);
     expect(()=>forexPair("BTCUSD")).toThrow();
+    expect(()=>openFx(l,{...order,units:1},marks({...mark("EURUSD",1,1.01),usdInr:null}),now)).toThrow(/INR conversion/);
   });
   it("replays identical actions without duplicate fills and rejects reused IDs",()=>{
     const input={requestId:id(1),symbol:"EURUSD",side:"buy" as const,units:100};
-    const m=marks(mark("EURUSD",1,1.01)),l=openFx(createFxLedger(1000),input,m,now);
+    const m=marks(mark("EURUSD",1,1.01)),l=openFx(createFxLedger(100000),input,m,now);
     expect(openFx(l,input,new Map(),now)).toBe(l);
     expect(()=>openFx(l,{...input,units:101},m,now)).toThrow(/already used/);
     const closed=closeFx(l,id(2),id(1),mark("EURUSD",1.1,1.11),now);
     expect(closeFx(closed,id(2),id(1),mark("EURUSD",1.1,1.11),now)).toBe(closed);
-    expect(markFxLedger(l,new Map(),now).equityCents).toBeNull();
+    expect(markFxLedger(l,new Map(),now).equityPaise).toBeNull();
   });
 });
