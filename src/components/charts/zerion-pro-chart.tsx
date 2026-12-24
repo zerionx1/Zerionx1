@@ -157,6 +157,7 @@ export function ZerionProChart({
   const [pan, setPan] = useState(0);
   const [hoverIndex, setHoverIndex] = useState<number | null>(null);
   const [tool, setTool] = useState<Tool>("cursor");
+  const [quickDraw, setQuickDraw] = useState<{ anchor: Anchor; x: number; y: number } | null>(null);
   const [pending, setPending] = useState<Anchor | null>(null);
   const [drawings, setDrawings] = useState<Drawing[]>([]);
   const [history, setHistory] = useState<Drawing[][]>([]);
@@ -329,7 +330,7 @@ export function ZerionProChart({
   useEffect(()=>{const t=setInterval(()=>setClock(Date.now()),1000);return()=>clearInterval(t)},[]);
   const remaining = Math.max(0, (candles.length ? Date.parse(candles.at(-1)!.time) + TIMEFRAME_MS[timeframe] : 0) - (clock || Date.now()));
 
-  function anchorFromEvent(event: React.PointerEvent<HTMLDivElement>): Anchor | null {
+  function anchorFromEvent(event: { clientX: number; clientY: number; currentTarget: HTMLDivElement }): Anchor | null {
     if(!visible.length)return null;
     const rect=event.currentTarget.getBoundingClientRect();
     const {left,top,plotW,chartH}=chartGeometry(rect.width,rect.height,indicators);
@@ -355,6 +356,23 @@ export function ZerionProChart({
     commit([...drawings,{id:crypto.randomUUID(),tool,a:pending,b:a}]);setPending(null);
   }
 
+  function openQuickDraw(anchor: Anchor, x: number, y: number) {
+    setPending(null);
+    setQuickDraw({anchor,x,y});
+  }
+  function chooseQuickDraw(next: "hline" | "vline" | "trend" | "fib") {
+    if (!quickDraw) return;
+    if (next === "hline" || next === "vline") {
+      commit([...drawings,{id:crypto.randomUUID(),tool:next,a:quickDraw.anchor}]);
+      setTool("cursor");
+    } else {
+      setTool(next);
+      setPending(quickDraw.anchor);
+    }
+    setQuickDraw(null);
+    stageRef.current?.focus();
+  }
+
   const toggle=(key:Indicator)=>setIndicators(cur=>{const n=new Set(cur);n.has(key)?n.delete(key):n.add(key);return n});
 
   return <div ref={wrapperRef} className="zx-terminal-canvas">
@@ -371,7 +389,7 @@ export function ZerionProChart({
       <button onClick={()=>setPan(0)}>Latest</button>
     </div>
     <div className="zx-chart-toolbar">
-      {(["cursor","trend","hline","vline","ray","rect","fib","text","erase"] as Tool[]).map(k=><button key={k} onClick={()=>{setTool(k);setPending(null)}} aria-pressed={tool===k} aria-label={toolLabels[k]} title={toolLabels[k]} className={`rounded border px-2 py-1 ${tool===k?"border-[#F3F6F2] bg-[#F1F7FC]":"border-[#F3F6F2]"}`}>{toolLabels[k]}</button>)}
+      {(["cursor","trend","hline","vline","ray","rect","fib","text","erase"] as Tool[]).map(k=><button key={k} onClick={()=>{setTool(k);setPending(null);setQuickDraw(null)}} aria-pressed={tool===k} aria-label={toolLabels[k]} title={toolLabels[k]} className={`rounded border px-2 py-1 ${tool===k?"border-[#F3F6F2] bg-[#F1F7FC]":"border-[#F3F6F2]"}`}>{toolLabels[k]}</button>)}
       <button onClick={undo} className="rounded border border-[#F3F6F2] px-2 py-1">Undo</button>
       <button onClick={redoOnce} className="rounded border border-[#F3F6F2] px-2 py-1">Redo</button>
       <button onClick={()=>{if(drawings.length&&window.confirm("Clear all drawings for this chart?"))commit([])}} className="rounded border border-[#F3F6F2] px-2 py-1">Clear</button>
@@ -382,8 +400,13 @@ export function ZerionProChart({
       <span className="ml-auto">Candle {Math.floor(remaining/60000).toString().padStart(2,"0")}:{Math.floor((remaining%60000)/1000).toString().padStart(2,"0")}</span>
     </div>
     <div ref={stageRef} className="zx-pro-chart-stage relative w-full touch-none select-none" style={{height:`max(${Math.min(height, 410 + (indicators.has("volume")?64:0) + (indicators.has("rsi")?75:0) + (indicators.has("macd")?75:0) + (indicators.has("atr")?65:0))}px, 55dvh)`}}
+      tabIndex={0} role="group" aria-label="Interactive candlestick chart. Right click or press Shift F10 for drawing tools."
+      onContextMenu={e=>{ e.preventDefault(); const a=anchorFromEvent(e); if(a){ const r=e.currentTarget.getBoundingClientRect(); openQuickDraw(a,e.clientX-r.left,e.clientY-r.top); } }}
+      onKeyDown={e=>{if(e.key==="Escape"){setQuickDraw(null);setPending(null);setTool("cursor");return;} if(e.target!==e.currentTarget)return; if((e.shiftKey&&e.key==="F10")||e.key==="ContextMenu"){e.preventDefault();const r=e.currentTarget.getBoundingClientRect(),g=chartGeometry(r.width,r.height,indicators);const a=anchorFromEvent({clientX:r.left+g.left+g.plotW/2,clientY:r.top+g.top+g.chartH/2,currentTarget:e.currentTarget});if(a)openQuickDraw(a,g.left+g.plotW/2,g.top+g.chartH/2);}}}
       onWheel={e=>{setVisibleCount(v=>Math.max(10,Math.min(300,Math.round(v*(e.deltaY>0?1.15:.87)))));}}
       onPointerDown={e=>{
+        if(e.button!==0 || (e.target instanceof Element && e.target.closest("[data-quick-draw]")))return;
+        if(quickDraw){setQuickDraw(null);return;}
         pointers.current.set(e.pointerId,{x:e.clientX,y:e.clientY});
         e.currentTarget.setPointerCapture(e.pointerId);
         if(pointers.current.size===2){const pts=[...pointers.current.values()];pinch.current={distance:Math.max(1,Math.hypot(pts[0]!.x-pts[1]!.x,pts[0]!.y-pts[1]!.y)),count:viewport.count};drag.current=null;return;}
@@ -402,7 +425,12 @@ export function ZerionProChart({
       onPointerUp={e=>{pointers.current.delete(e.pointerId);drag.current=null;pinch.current=null;}}
       onPointerCancel={e=>{pointers.current.delete(e.pointerId);drag.current=null;pinch.current=null;}}
       onPointerLeave={()=>setHoverIndex(null)}>
-      <canvas ref={canvasRef} className="absolute inset-0" aria-label={`${symbol} candlestick chart`}/>
+      <canvas ref={canvasRef} className="absolute inset-0" aria-label={symbol + " candlestick chart"}/>
+      {quickDraw && <div data-quick-draw role="group" aria-label="Quick drawing tools" className="x1-luxury-panel absolute z-20 flex flex-col gap-2 p-3" style={{left:Math.max(0,Math.min(quickDraw.x,size.width-220)),top:Math.max(0,Math.min(quickDraw.y,size.height-210)),width:220}} onPointerDown={e=>e.stopPropagation()} onContextMenu={e=>{e.preventDefault();e.stopPropagation();}}>
+        <strong>Draw at selected price</strong>
+        {(["hline","vline","trend","fib"] as const).map(k=><button key={k} type="button" className="zx-secondary-action" onClick={()=>chooseQuickDraw(k)}>{toolLabels[k]}</button>)}
+        <button type="button" className="zx-secondary-action" onClick={()=>{setQuickDraw(null);stageRef.current?.focus();}}>Cancel</button>
+      </div>}
     </div>
     {priceLines.filter(line=>line.exit).map(line=><div key={line.id} className="zx-chart-toolbar"><span>{line.label} · {fmt(line.price)}</span><button disabled={exitBusyId===line.id} onClick={()=>onExitPriceLine?.(line)}>Review exit</button></div>)}
   </div>;

@@ -25,7 +25,7 @@ const marketCards: {
   { kind: "indian-options", label: "Options", description: "Search strikes, CE/PE and expiries" },
   { kind: "commodity", label: "Commodities", description: "MCX instruments through provider search" },
   { kind: "crypto", label: "Crypto", description: "CoinDCX live markets" },
-  { kind: "forex", label: "Forex", description: "Amplify/Exness connector phase pending" },
+  { kind: "forex", label: "Forex", description: "Biquote research, separate paper and MT5 accounts" },
   { kind: "us-equity", label: "US Stocks", description: "Provider integration pending" },
   { kind: "etf", label: "ETFs", description: "Exchange-traded funds" },
 ];
@@ -55,8 +55,9 @@ export function MultiMarketExplorer() {
       fetch(`/api/markets/overview?market=${active}`, { cache: "no-store" })
         .then((response) => response.json())
         .then((body: { data?: MarketOverviewItem[] }) => {
-          if (mounted) setRows(body.data ?? []);
+          if (mounted) setRows((body.data ?? []).map(item=>({...item,quote:item.quote?.source === "provider" ? item.quote : null})));
         })
+        .catch(() => { if (mounted) setRows([]); })
         .finally(() => {
           if (mounted) setLoading(false);
         });
@@ -79,7 +80,7 @@ export function MultiMarketExplorer() {
           <button
             type="button"
             key={card.kind}
-            onClick={() => setActive(card.kind)}
+            onClick={() => { if (card.kind === "forex") router.push("/dashboard/markets/forex"); else setActive(card.kind); }}
             className={`zx-market-category-card ${
               active === card.kind ? "is-active" : ""
             }`}
@@ -140,7 +141,7 @@ export function MultiMarketExplorer() {
                       )}
                       {item.quote.changePercent.toFixed(2)}%
                     </span>
-                    <small>Provider live</small>
+                    <small>{item.quote.delayed ? "Provider · delayed" : "Provider quote"} · {new Date(item.quote.timestamp).toLocaleTimeString()}</small>
                   </div>
                 ) : (
                   <div className="zx-market-result-empty">

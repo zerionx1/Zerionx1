@@ -202,13 +202,13 @@ export function UnifiedPositionsCenter({ initialMode = "paper" }: { initialMode?
   const [exitBusy, setExitBusy] = useState("");
   const [message, setMessage] = useState("");
   const [syncedAt, setSyncedAt] = useState<Date | null>(null);
-  const inFlight = useRef(false);
+  const inFlight = useRef(new Set<ViewMode>());
 
   const rows = useMemo(() => [...paper, ...forexPaper, ...upstox, ...coindcx, ...mt5], [paper, forexPaper, upstox, coindcx, mt5]);
 
   const load = useCallback(async (manual = false) => {
-    if (inFlight.current) return;
-    inFlight.current = true;
+    if (inFlight.current.has(mode)) return;
+    inFlight.current.add(mode);
     if (manual) setBusy(true);
 
     const get = async (url: string) => {
@@ -251,7 +251,7 @@ export function UnifiedPositionsCenter({ initialMode = "paper" }: { initialMode?
       await Promise.allSettled(jobs);
       setSyncedAt(new Date());
     } finally {
-      inFlight.current = false;
+      inFlight.current.delete(mode);
       if (manual) setBusy(false);
     }
   }, [mode]);

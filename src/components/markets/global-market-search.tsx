@@ -40,12 +40,12 @@ export function GlobalMarketSearch({ onAdd }: { onAdd?: (instrument: MarketInstr
     return () => { clearTimeout(timer); controller.abort(); };
   }, [query, market, workspace]);
 
-  function search(value: string) { setRows([]); setError(""); setLoading(Boolean(value.trim())); setQuery(value); }
+  function search(value: string) { if (value === query) return; setRows([]); setError(""); setLoading(Boolean(value.trim())); setQuery(value); }
   return <section className="x1-luxury-panel space-y-3 p-4">
     <div className="flex flex-wrap gap-2" aria-label="Market selection">
       {groups.map(([value,label]) => <button type="button" key={value} aria-pressed={workspace === value} className={"luxury-filter " + (workspace === value ? "luxury-filter--active" : "")} onClick={() => {
         if (value === workspace) return;
-        setWorkspace(value); setMarket(""); search("");
+        setWorkspace(value); setMarket(""); setRows([]); setError(""); setLoading(false); setQuery("");
       }}>{label}</button>)}
     </div>
     <label className="flex items-center gap-3 rounded-2xl border px-4">
@@ -54,7 +54,7 @@ export function GlobalMarketSearch({ onAdd }: { onAdd?: (instrument: MarketInstr
       {loading && <LoaderCircle className="h-5 w-5 animate-spin" aria-label="Searching"/>}
     </label>
     <div className="flex flex-wrap gap-2" aria-label="Popular instruments">
-      {marketSuggestions[workspace].map(symbol => <button key={symbol} type="button" className="zx-secondary-action" onClick={() => { setMarket(""); search(symbol); }}>{symbol}</button>)}
+      {marketSuggestions[workspace].map(symbol => <button key={symbol} type="button" className="zx-secondary-action" onClick={() => { if (market) { setMarket(""); setRows([]); setError(""); setLoading(true); } search(symbol); }}>{symbol}</button>)}
     </div>
     {workspace === "india" && <div className="flex flex-wrap gap-2" aria-label="Indian market segments">{indianFilters.map(([label,value]) => <button key={label} type="button" aria-pressed={market === value} className={"luxury-filter " + (market === value ? "luxury-filter--active" : "")} onClick={() => { if (market !== value) { setRows([]); setError(""); setLoading(Boolean(query.trim())); setMarket(value); } }}>{label}</button>)}</div>}
     {workspace === "forex" && <p className="text-sm">Indicative research only. Broker execution and paper accounts are separate.</p>}
