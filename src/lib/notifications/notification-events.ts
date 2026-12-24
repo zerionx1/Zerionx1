@@ -1,6 +1,6 @@
 import "server-only";
 
-import webpush from "web-push";
+import {sendPushToUser} from "./web-push";
 import { currentUser, insert, select, update } from "@/lib/supabase/rest";
 
 export type ZerionNotificationKind =
@@ -31,15 +31,6 @@ export type NotificationEventInput = {
   data?: Record<string, unknown>;
 };
 
-function configurePush() {
-  const publicKey = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY;
-  const privateKey = process.env.VAPID_PRIVATE_KEY;
-  const subject = process.env.VAPID_SUBJECT ?? "mailto:alerts@zerionx1.app";
-  if (!publicKey || !privateKey) return false;
-  webpush.setVapidDetails(subject, publicKey, privateKey);
-  return true;
-}
-
 export async function emitUserNotification(input: NotificationEventInput) {
   const user = await currentUser();
 
@@ -64,52 +55,11 @@ export async function emitUserNotification(input: NotificationEventInput) {
   });
   const notification = rows[0];
 
-  if (!notification || !configurePush()) return notification;
-
-  const subscriptions = await select(
-    "push_subscriptions",
-    `owner_id=eq.${user.id}&enabled=eq.true`,
-  );
-
-  let delivered = false;
-  await Promise.all(
-    subscriptions.map(async (row) => {
-      try {
-        await webpush.sendNotification(
-          {
-            endpoint: String(row.endpoint),
-            keys: {
-              p256dh: String(row.p256dh),
-              auth: String(row.auth),
-            },
-          },
-          JSON.stringify({
-            title: input.title,
-            body: input.body,
-            icon: "/icons/icon-192.png",
-            badge: "/icons/icon-192.png",
-            url: input.actionUrl ?? "/dashboard/notifications",
-            data: input.data ?? {},
-          }),
-        );
-        delivered = true;
-      } catch (error) {
-        const code =
-          error && typeof error === "object" && "statusCode" in error
-            ? Number((error as { statusCode?: number }).statusCode)
-            : 0;
-        if (code === 404 || code === 410) {
-          await update(
-            "push_subscriptions",
-            `id=eq.${String(row.id)}&owner_id=eq.${user.id}`,
-            { enabled: false, updated_at: new Date().toISOString() },
-          );
-        }
-      }
-    }),
-  );
-
-  if (delivered) {
+  if (!notification || ["system-warning","stale-market-feed"].includes(input.kind)) return notification;
+  const mode=input.data?.mode==="live"||input.kind==="live-order-update"?"Real":input.data?.mode==="paper"||input.kind.startsWith("paper-")?"Paper":"";
+  const category=mode?"trade_fills":/threshold|stop-loss|target|disconnected/.test(input.kind)?"risk_events":"market_alerts";
+  const delivery=await sendPushToUser(user.id,{title:(mode?mode+" · ":"")+input.title,body:input.body,tag:String(notification.id),url:input.actionUrl,category}).catch(()=>null);
+  if(delivery?.sent){
     await update(
       "user_notifications",
       `id=eq.${String(notification.id)}&owner_id=eq.${user.id}`,

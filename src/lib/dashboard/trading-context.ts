@@ -18,22 +18,22 @@ export type TradingWorkspaceContext = {
   updatedAt?: string;
 };
 
-const key = (mode: TradingWorkspaceMode) => `zerion:workspace:${mode}:v4`;
+const key = (owner:string, mode: TradingWorkspaceMode) => `zerion:workspace:${owner}:${mode}:v5`;
 
-export function readTradingContext(mode: TradingWorkspaceMode): TradingWorkspaceContext | null {
-  if (typeof window === "undefined") return null;
+export function readTradingContext(owner:string, mode: TradingWorkspaceMode): TradingWorkspaceContext | null {
+  if (!owner || typeof window === "undefined") return null;
   try {
-    const value = JSON.parse(window.localStorage.getItem(key(mode)) ?? "null");
+    const value = JSON.parse(window.localStorage.getItem(key(owner,mode)) ?? "null");
     return value && typeof value === "object" ? (value as TradingWorkspaceContext) : null;
   } catch {
     return null;
   }
 }
 
-export function writeTradingContext(mode: TradingWorkspaceMode, value: TradingWorkspaceContext) {
-  if (typeof window === "undefined") return;
+export function writeTradingContext(owner:string, mode: TradingWorkspaceMode, value: TradingWorkspaceContext) {
+  if (!owner || typeof window === "undefined") return;
   try {
-    window.localStorage.setItem(key(mode), JSON.stringify({ ...value, updatedAt: new Date().toISOString() }));
+    window.localStorage.setItem(key(owner,mode), JSON.stringify({ ...value, updatedAt: new Date().toISOString() }));
   } catch {
     // Storage can be unavailable in private browser modes.
   }

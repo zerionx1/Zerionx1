@@ -4,7 +4,6 @@ import Link from "next/link";
 import { LoaderCircle, RefreshCw, Search } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { ZerionProviderChart } from "@/components/markets/zerion-provider-chart";
-import { IndianProviderHealthStrip } from "@/components/markets/indian-provider-health-strip";
 import type { MarketInstrument } from "@/types/market";
 
 type Contract = {
@@ -131,7 +130,6 @@ export function FnoCommandCenter() {
 
   return (
     <div className="space-y-6">
-      <IndianProviderHealthStrip />
       <section className="panel">
         <div className="flex flex-col gap-4 xl:flex-row xl:items-end xl:justify-between">
           <div>

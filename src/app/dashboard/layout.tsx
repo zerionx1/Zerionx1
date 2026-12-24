@@ -1,8 +1,7 @@
-import { DashboardShell } from "@/components/dashboard/shell";
-import { UpgradeNudge } from "@/components/billing/upgrade-nudge";
-import { requirePermission } from "@/lib/auth/require-permission";
-
+import {DashboardShell} from "@/components/dashboard/shell";
+import {AppOnly} from "@/components/mobile/app-entry";
+import {requirePermission} from "@/lib/auth/require-permission";
 export default async function Layout({children}:{children:React.ReactNode}){
-  await requirePermission("dashboard.read");
-  return <DashboardShell>{children}<UpgradeNudge/></DashboardShell>;
+ const {user}=await requirePermission("dashboard.read");
+ return <AppOnly><DashboardShell owner={user.id} founder={user.role==="founder"}>{children}</DashboardShell></AppOnly>;
 }

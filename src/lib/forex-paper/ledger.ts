@@ -79,6 +79,8 @@ export function markFxLedger(ledger:FxLedger,marks:ReadonlyMap<string,FxMark>,no
 export function openFx(ledger:FxLedger,input:OpenFx,marks:ReadonlyMap<string,FxMark>,now:number):FxLedger{
   const pair=forexPair(input.symbol),fingerprint=requestFingerprint(input);
   if(replayed(ledger,input.requestId,fingerprint))return ledger;
+  // Keep space for a close request for every open position.
+  if(Object.keys(ledger.requests).length+ledger.positions.length+2>MAX_REQUESTS)throw new Error("Paper ledger request capacity reached");
   if(input.side!=="buy"&&input.side!=="sell"||!Number.isSafeInteger(input.units)||input.units<1||input.units>1_000_000||ledger.positions.length>=MAX_POSITIONS)throw new Error("Unsupported paper order");
   const mark=marks.get(pair.symbol);if(!mark)throw new Error("Paper quote unavailable");
   const {q,ask}=inrRates(pair.symbol,mark,now),entry=input.side==="buy"?q.ask:q.bid;

@@ -8,6 +8,12 @@ const controls={mode:"paper",dailyMaxLoss:100,dailyProfitTarget:null,maxLossPerT
 const quote={source:"provider",delayed:false,timestamp:new Date().toISOString(),price:100} as MarketQuote;
 const base={account,controls,quote,positions:[],orders:[],side:"buy" as const,quantity:5,stopLoss:95,target:110};
 describe("paper entry protection",()=>{
+ it.each(["forex:XAUUSD","coindcx:B-BTC_USDT","coindcx-futures:B-ETH_USDT"])("does not book %s as rupees",instrumentId=>{
+  expect(paperEntryGuard({...base,account:{...account,currency:"INR"},quote:{...quote,instrumentId}})).toMatch(/currency/);
+ });
+ it.each(["upstox:NSE_INDEX|Nifty 50","coindcx:I-BTC_INR"])("permits same-currency quotes for %s",instrumentId=>{
+  expect(paperEntryGuard({...base,account:{...account,currency:"INR"},quote:{...quote,instrumentId}})).toBeNull();
+ });
  it("allows a recent price with valid risk geometry",()=>expect(paperEntryGuard(base)).toBeNull());
  it("rejects stale prices and missing stops",()=>{expect(paperEntryGuard({...base,quote:{...quote,timestamp:"2020-01-01T00:00:00Z"}})).toMatch(/recent/);expect(paperEntryGuard({...base,stopLoss:undefined})).toMatch(/stop loss/)});
  it("blocks daily losses and excessive trade risk",()=>{expect(paperEntryGuard({...base,account:{...account,dailyPnl:-100}})).toMatch(/daily loss/);expect(paperEntryGuard({...base,quantity:20})).toMatch(/maximum risk/)});

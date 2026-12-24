@@ -6,6 +6,12 @@ import { executableQuote } from "@/lib/market-data/executable-quote";
 export function paperEntryGuard(input:{account:PaperAccount;positions:PaperPosition[];orders:PaperOrder[];quote:MarketQuote;controls:TradingRiskControls;side:"buy"|"sell";quantity:number;stopLoss?:number;target?:number}):string|null{
  const {account,positions,orders,quote,controls,side,quantity,stopLoss,target}=input;
  if(!executableQuote(quote))return "A recent market price is required. Try again when prices are available.";
+ // This ledger books fills in the account currency. A display rate is not a fill rate.
+ const instrument=quote.instrumentId??"";
+ const currency=/^forex:/i.test(instrument)?instrument.slice(-3).toUpperCase()
+  :/^coindcx(?:-futures)?:/i.test(instrument)?instrument.split("_").at(-1)?.toUpperCase()
+  :/^upstox:/i.test(instrument)?"INR":null;
+ if(currency&&account.currency&&currency!==account.currency)return "Choose a market quoted in your paper account currency. Cross-currency fills are unavailable.";
  if(!Number.isFinite(quantity)||quantity<=0)return "Enter a valid quantity.";
  if(!Number.isFinite(account.equity)||account.equity<=0)return "Your paper balance is insufficient.";
  if(stopLoss!==undefined&&(!Number.isFinite(stopLoss)||stopLoss<=0||(side==="buy"?stopLoss>=quote.price:stopLoss<=quote.price)))return "Stop loss must be on the correct side of the current price.";

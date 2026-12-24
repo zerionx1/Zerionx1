@@ -1,4 +1,5 @@
 "use client";
+import {useTradingMode} from "@/components/mobile/trading-mode";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { LogOut, RefreshCw } from "lucide-react";
@@ -190,8 +191,8 @@ function forexPaperRows(rows: Record<string, unknown>[], internal = false): Posi
   }));
 }
 
-export function UnifiedPositionsCenter({ initialMode = "paper" }: { initialMode?: ViewMode }) {
-  const [mode, setMode] = useState<ViewMode>(initialMode);
+export function UnifiedPositionsCenter() {
+  const {mode}=useTradingMode();
   const [paper, setPaper] = useState<PositionRow[]>([]);
   const [forexPaper, setForexPaper] = useState<PositionRow[]>([]);
   const [internalForex, setInternalForex] = useState<PositionRow[]>([]);
@@ -293,7 +294,7 @@ export function UnifiedPositionsCenter({ initialMode = "paper" }: { initialMode?
   }, [mode]);
 
   const visible = useMemo(() => rows.filter(row => row.mode === mode), [rows, mode]);
-  const sources = mode === "paper" ? ["Paper", "Zerion Forex (INR)", "Legacy Forex sandbox (USD)"] : ["Upstox", "CoinDCX", "Exness MT5"];
+  const sources = mode === "paper" ? ["Paper", ...(internalForex.length?["Zerion Forex (INR)"]:[]), ...(forexPaper.length?["Legacy Forex sandbox (USD)"]:[])] : ["Upstox", "CoinDCX", "Exness MT5"];
 
   async function exitPosition(row: PositionRow) {
     if (row.mode !== mode || row.exitKind === "none" || exitBusy || sourceState[row.broker] !== "Updated") return;
@@ -375,24 +376,10 @@ export function UnifiedPositionsCenter({ initialMode = "paper" }: { initialMode?
             <small>{sourceState[source] ?? "Not loaded"}</small>
           </article>)}
         </div>
-        <p className="text-sm">P&amp;L is shown per position; amounts in different account currencies are not added together.</p>
       </section>
 
       <section className="x1-luxury-panel">
         <div className="zx-position-toolbar">
-          <div className="zx-position-tabs">
-            {(["paper", "live"] as const).map((value) => (
-              <button
-                key={value}
-                className={mode === value ? "is-active" : ""}
-                type="button"
-                aria-pressed={mode === value}
-                onClick={() => { setMode(value); setSyncedAt(null); setMessage(""); }}
-              >
-                {value === "paper" ? "Paper" : "Live"}
-              </button>
-            ))}
-          </div>
           <button
             className="zx-secondary-action"
             onClick={() => void load(true)}

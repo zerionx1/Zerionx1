@@ -42,6 +42,7 @@ async function requestOnce<T>(
   credentials: Mt5UserCredentials,
   payload: Json,
   idempotencyKey?: string,
+  timeoutMs = 65_000,
 ): Promise<T> {
   const url = `${bridgeUrl()}${path}`;
   const safeOrigin = (() => {
@@ -55,7 +56,7 @@ async function requestOnce<T>(
   console.info("[ZERION_MT5_DIAG] request", { origin: safeOrigin, path });
 
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 65_000);
+  const timeout = setTimeout(() => controller.abort(), timeoutMs);
 
   try {
     const response = await fetch(url, {
@@ -154,6 +155,9 @@ export const mt5BridgeClient = {
     post<Json>("/positions", credentials),
   marketSymbols: (credentials: Mt5UserCredentials, query: string) =>
     post<Json>("/market/symbols", credentials, { market: { query } }),
+  // Do not queue wake-up retries for the auto-refreshing quote board.
+  quoteTick: (credentials: Mt5UserCredentials, symbol: string) => requestOnce<Json>("/market/tick", credentials, { market: { symbol } }, undefined, 5000),
+  quoteCandles: (credentials: Mt5UserCredentials, symbol: string) => requestOnce<Json>("/market/candles", credentials, { market: { symbol, timeframe:"5m", count:50 } }, undefined, 5000),
   marketTick: (credentials: Mt5UserCredentials, symbol: string) => post<Json>("/market/tick", credentials, { market: { symbol } }),
   marketCandles: (credentials: Mt5UserCredentials, symbol: string, timeframe: string, count = 500) => post<Json>("/market/candles", credentials, { market: { symbol, timeframe, count } }),
   orderPlace: (credentials: Mt5UserCredentials, order: Json, key: string) =>

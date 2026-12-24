@@ -4,7 +4,7 @@ const frames:Partial<Record<Timeframe,number>>={"1m":60000,"5m":300000,"15m":900
 export function previewPair(market:string,symbol:string){
  if(market!=="crypto")return null;
  const v=symbol.trim().toUpperCase().replace(/^COINDCX:/,"");
- const pairs:Record<string,string>={"BTC/USDT":"B-BTC_USDT","ETH/USDT":"B-ETH_USDT","SOL/USDT":"B-SOL_USDT"};
+ const pairs:Record<string,string>={"BTC/USDT":"B-BTC_USDT","ETH/USDT":"B-ETH_USDT","XRP/USDT":"B-XRP_USDT","SOL/USDT":"B-SOL_USDT"};
  return pairs[v]??(Object.values(pairs).includes(v)?v:null);
 }
 export function completedPreviewCandles(rows:Candle[],timeframe:Timeframe,now=Date.now()){

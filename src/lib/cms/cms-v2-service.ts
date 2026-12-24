@@ -1,6 +1,26 @@
 import "server-only";
 
-import { insert, remove, select, update } from "@/lib/supabase/rest";
+import {adminRest} from "@/lib/supabase/admin-rest";
+import {requirePermission} from "@/lib/auth/require-permission";
+// Drafts are private under RLS. Only explicitly authorized editors can mutate them.
+type Table="cms_blocks_v2"|"cms_pages_v2";
+function uuid(id:string){
+ if(!/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(id))throw new Error("Invalid CMS id");
+ return id
+}
+async function select(table:Table,query:string){
+ await requirePermission("admin.read");
+ return adminRest<Record<string,unknown>[]>(table+"?"+query)
+}
+async function write(table:Table,method:string,path:string,data?:unknown){
+ await requirePermission("admin.write");
+ const rows=await adminRest<Record<string,unknown>[]>(table+path,{method,body:JSON.stringify(data)});
+ if(rows.length!==1)throw Error("CMS change could not be saved");
+ return rows
+}
+const insert=(table:Table,data:unknown)=>write(table,"POST","",data);
+const update=(table:Table,query:string,data:unknown)=>write(table,"PATCH","?"+query,data);
+const remove=(table:Table,query:string)=>write(table,"DELETE","?"+query);
 import type { CmsBlockType } from "@/types/cms-v2";
 
 type SaveCmsPageInput = {
@@ -28,7 +48,7 @@ export async function listCmsPages() {
 
 export async function getCmsPage(id: string) {
   const page = (
-    await select("cms_pages_v2", `id=eq.${id}&limit=1`)
+    await select("cms_pages_v2", `id=eq.${uuid(id)}&limit=1`)
   )[0];
 
   if (!page) {
@@ -37,7 +57,7 @@ export async function getCmsPage(id: string) {
 
   const blocks = await select(
     "cms_blocks_v2",
-    `page_id=eq.${id}&order=position.asc`,
+    `page_id=eq.${uuid(id)}&order=position.asc`,
   );
 
   return { page, blocks };
@@ -64,7 +84,7 @@ export async function saveCmsPage(
   id: string,
   input: SaveCmsPageInput,
 ) {
-  return update("cms_pages_v2", `id=eq.${id}`, {
+  return update("cms_pages_v2", `id=eq.${uuid(id)}`, {
     ...(input.title !== undefined
       ? { title: input.title }
       : {}),
@@ -92,7 +112,7 @@ export async function createCmsBlock(
   const now = new Date().toISOString();
 
   return insert("cms_blocks_v2", {
-    page_id: pageId,
+    page_id: uuid(pageId),
     block_type: type,
     title: type === "hero" ? "New hero heading" : "New section",
     subtitle: "",
@@ -111,7 +131,7 @@ export async function saveCmsBlock(
   id: string,
   input: SaveCmsBlockInput,
 ) {
-  return update("cms_blocks_v2", `id=eq.${id}`, {
+  return update("cms_blocks_v2", `id=eq.${uuid(id)}`, {
     ...(input.title !== undefined
       ? { title: input.title }
       : {}),
@@ -141,5 +161,5 @@ export async function saveCmsBlock(
 }
 
 export async function deleteCmsBlock(id: string) {
-  return remove("cms_blocks_v2", `id=eq.${id}`);
+  return remove("cms_blocks_v2", `id=eq.${uuid(id)}`);
 }

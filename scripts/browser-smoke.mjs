@@ -110,6 +110,7 @@ async function run(){
    await page.waitForFunction(()=>document.querySelector("canvas")?.width>100);
    const count=()=>status.getAttribute("data-visible-count").then(Number);
    const offset=()=>status.getAttribute("data-history-offset").then(Number);
+   assert.ok(await chart.locator(".zx-chart-toolbar button").evaluateAll(buttons=>buttons.length>0&&buttons.every(b=>b.scrollWidth<=b.clientWidth+1&&b.getBoundingClientRect().height>=42)),"Chart control clipped at "+width);
    const initial=await count();
    await chart.getByRole("button",{name:"Zoom in",exact:true}).click();
    await page.waitForFunction(n=>Number(document.querySelector(".zx-chart-ohlc").dataset.visibleCount)<n,initial);
