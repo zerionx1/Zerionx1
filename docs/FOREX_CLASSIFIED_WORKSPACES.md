@@ -11,3 +11,5 @@ Baseline: main a12104af37cfebce42f63bd0ebf347e4f679a2a1. PR #5 and #13 were alre
 - Added chart right-click and keyboard drawing menu, one-click horizontal/vertical lines and two-point trend/Fibonacci. Forex market cards route to the dedicated workspace; sample quotes are suppressed in market explorer. Search repeat and overlapping mode fetch behavior corrected.
 
 - CI identified strict tuple inference in dashboard navigation; corrected with const tuple inference. Browser fixture now covers quick drawing (tap, keyboard, Fibonacci and undo) and descriptive cursor label.
+
+- Dashboard has separate paper/live mode routes. Live cards use selected-broker responses only; switching aborts previous requests, rejects mismatched broker data, excludes MT5 demo balances, and displays absent values as unavailable. Unit tests cover broker isolation and currency display.
