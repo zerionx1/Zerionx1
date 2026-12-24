@@ -1,6 +1,9 @@
 'use client';
 import { useEffect } from 'react';
-import { usePathname, useSearchParams } from 'next/navigation';
-import { recordActivity } from '@/lib/activity/client';
-import { saveRouteSnapshot } from '@/lib/navigation/route-state';
-export function RouteActivityTracker(){const pathname=usePathname();const params=useSearchParams();useEffect(()=>{const search=params.toString();void saveRouteSnapshot({pathname,search,scrollY:window.scrollY,capturedAt:new Date().toISOString()});void recordActivity('navigation','route_view',{search},pathname);},[pathname,params]);return null;}
+export function RouteActivityTracker(){
+  useEffect(()=>{
+    // Remove legacy full URLs. The installed app now stores only recent screen names.
+    try {localStorage.removeItem("zx1:last-route")}catch{}
+  },[]);
+  return null;
+}

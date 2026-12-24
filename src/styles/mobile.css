@@ -135,3 +135,13 @@ body#zerion-app :is(button,input,a,summary):focus-visible {outline:3px solid var
 .z-terminal .z-balance :is(a,span,p,h1,b,button){color:var(--brand-paper)!important}
 .z-terminal .zx-broker-card {background:#F8F6EEA6!important}
 }
+
+/* Preserve tap targets and labels while the toolbar scrolls horizontally. */
+@layer mobile-first {
+ body#zerion-app .zx-terminal-canvas .zx-chart-toolbar {gap:6px!important;align-items:center!important;overscroll-behavior-inline:contain}
+ body#zerion-app .zx-chart-toolbar > * {flex:0 0 auto!important;white-space:nowrap!important}
+ body#zerion-app .zx-chart-toolbar button {min-height:44px!important;min-width:44px!important;border:1px solid #D9C9B252!important;border-radius:12px!important;transform:none!important;transition:none!important}
+ body#zerion-app .zx-chart-toolbar button:active {box-shadow:inset 0 0 0 2px #C96F4F!important}
+ body#zerion-app .zx-chart-toolbar button:disabled {opacity:.65!important}
+ body#zerion-app .z-study span {overflow-wrap:anywhere}
+}

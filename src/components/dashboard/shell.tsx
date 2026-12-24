@@ -1,4 +1,5 @@
 "use client";
+import {screenHistory} from "@/lib/activity/screen-history";
 import Link from "next/link";
 import {usePathname,useRouter} from "next/navigation";
 import {useState,useEffect,useRef,type ReactNode} from "react";
@@ -24,13 +25,14 @@ export function DashboardShell({children,owner,founder}:{children:ReactNode;owne
  }
  useEffect(()=>{
   dialog.current?.close();
+  screenHistory(owner,path);
   const q=new URLSearchParams(location.search).get("mode");
   let saved:string|null=null;
   try{saved=sessionStorage.getItem(storage)}catch{}
   const next=path.startsWith("/dashboard/live-trading")?"live":path.startsWith("/dashboard/paper")||path.endsWith("/forex/paper")?"paper":q==="live"||q==="paper"?q:saved==="live"?"live":"paper";
   change(next);try{sessionStorage.setItem(storage,next)}catch{}
   setReady(true);
- },[path,storage]);
+ },[owner,path,storage]);
  async function logout(){
   try{
    const registration=await navigator.serviceWorker?.getRegistration();
@@ -38,6 +40,7 @@ export function DashboardShell({children,owner,founder}:{children:ReactNode;owne
    if(push)await push.unsubscribe();
    const {error}=await createBrowserSupabaseClient().auth.signOut({scope:"local"});
    if(error)throw error;
+   try{sessionStorage.removeItem("zx-history-"+owner);sessionStorage.removeItem(storage)}catch{}
    await fetch("/api/auth/sync",{method:"DELETE"});location.replace("/login");
   }catch{error(true)}
  }

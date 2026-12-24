@@ -259,10 +259,18 @@ export function ZerionProChart({
     const x=(i:number)=>left+((i+.5)/visible.length)*plotW;
     const y=(p:number)=>top+((hi-p)/range)*chartH;
 
-    ctx.fillStyle="#2E3A2F";ctx.fillRect(0,0,width,height);ctx.font="11px Arial, sans-serif";ctx.lineWidth=1;
+    ctx.fillStyle="#2E3A2F";ctx.fillRect(0,0,width,height);ctx.font="11px system-ui, sans-serif";ctx.lineWidth=1;
     for(let i=0;i<=6;i++){const yy=top+chartH*i/6;ctx.strokeStyle="#6B7F5B";ctx.beginPath();ctx.moveTo(left,yy);ctx.lineTo(width-right,yy);ctx.stroke();ctx.fillStyle="#F8F6EE";ctx.fillText(fmt(hi-range*i/6),width-right+6,yy+4)}
-    const timeLines=Math.min(width<480?4:7,visible.length);
-    for(let i=0;i<timeLines;i++){const idx=Math.round(i*(visible.length-1)/Math.max(1,timeLines-1)),xx=x(idx);ctx.strokeStyle="#6B7F5B";ctx.beginPath();ctx.moveTo(xx,top);ctx.lineTo(xx,top+chartH);ctx.stroke();ctx.fillStyle="#F8F6EE";ctx.fillText(new Date(visible[idx]!.time).toLocaleString([],{month:"short",day:"numeric",...(timeframe==="1d"||timeframe==="1w"?{}:{hour:"2-digit",minute:"2-digit"})}),Math.max(left,xx-25),height-10)}
+    const timeLines=Math.min(7,visible.length,Math.max(2,Math.floor(plotW/86)));
+    const timeFormat=new Intl.DateTimeFormat(undefined,{month:"short",day:"numeric",...(timeframe==="1d"||timeframe==="1w"?{}:{hour:"2-digit",minute:"2-digit"})});
+    let labelEnd=0;
+    for(let i=0;i<timeLines;i++){
+      const idx=Math.round(i*(visible.length-1)/Math.max(1,timeLines-1)),xx=x(idx);
+      ctx.strokeStyle="#6B7F5B";ctx.beginPath();ctx.moveTo(xx,top);ctx.lineTo(xx,top+chartH);ctx.stroke();
+      const label=timeFormat.format(new Date(visible[idx]!.time)),w=ctx.measureText(label).width;
+      const begin=Math.max(left,Math.min(width-w-6,xx-w/2));
+      if(begin>=labelEnd){ctx.fillStyle="#F8F6EE";ctx.fillText(label,begin,height-10);labelEnd=begin+w+12}
+    }
     const slot=plotW/visible.length,bodyW=Math.max(1,Math.min(18,slot*.72));
     visible.forEach((c,i)=>{const xx=x(i),color=c.close>=c.open?"#D9C9B2":"#C96F4F";ctx.strokeStyle=color;ctx.fillStyle=color;ctx.beginPath();ctx.moveTo(xx,y(c.high));ctx.lineTo(xx,y(c.low));ctx.stroke();const y1=y(c.open),y2=y(c.close);ctx.fillRect(xx-bodyW/2,Math.min(y1,y2),bodyW,Math.max(1.5,Math.abs(y2-y1)))});
 
@@ -400,18 +408,16 @@ export function ZerionProChart({
     {items.length>0&&<div className="z-study"><span>{marks.length?marks.map(m=>m.name).join(" · "):"Strategies hidden"}</span><button disabled={busy} onClick={()=>void save(items.map(s=>({...s,hidden:!!marks.length})))}>{marks.length?"Hide":"Show all"}</button></div>}
     <div className="zx-chart-toolbar">
       <strong className="mr-1">{symbol}</strong><span className="rounded border border-[#F8F6EE] px-2 py-1">{timeframe}</span>
-      {(["sma","ema","vwap","volume","rsi","macd","bb","atr","supertrend"] as Indicator[]).map(k=><button key={k} onClick={()=>toggle(k)} aria-pressed={indicators.has(k)} className={`rounded border px-2 py-1 ${indicators.has(k)?"border-[#F8F6EE] bg-[#F8F6EE]":"border-[#F8F6EE]"}`}>{k.toUpperCase()}</button>)}
       <button onClick={()=>setVisibleCount(v=>Math.max(10,Math.round(v*.8)))} className="rounded border border-[#F8F6EE] px-2 py-1" aria-label="Zoom in">Zoom +</button>
       <button onClick={()=>setVisibleCount(v=>Math.min(300,Math.round(v*1.25)))} className="rounded border border-[#F8F6EE] px-2 py-1" aria-label="Zoom out">Zoom -</button>
       <button onClick={()=>{setVisibleCount(72);setPan(0)}} className="rounded border border-[#F8F6EE] px-2 py-1">Fit</button>
-      <button onClick={()=>{if(document.fullscreenElement)void document.exitFullscreen().catch(()=>{});else void wrapperRef.current?.requestFullscreen?.().catch(()=>{});}} className="rounded border border-[#F8F6EE] px-2 py-1">Fullscreen</button>
-      <button aria-pressed={showAnalysis} onClick={()=>setShowAnalysis(v=>!v)}>Analysis</button>
       <button onClick={()=>setPan(viewport.pan+Math.max(1,Math.round(viewport.count/3)))} disabled={viewport.pan>=candles.length-viewport.count} aria-label="Earlier candles">←</button>
       <button onClick={()=>setPan(Math.max(0,viewport.pan-Math.max(1,Math.round(viewport.count/3))))} disabled={viewport.pan===0} aria-label="Later candles">→</button>
       <button onClick={()=>setPan(0)}>Latest</button>
+      <button onClick={()=>{if(document.fullscreenElement)void document.exitFullscreen().catch(()=>{});else void wrapperRef.current?.requestFullscreen?.().catch(()=>{});}} className="rounded border border-[#F8F6EE] px-2 py-1">Fullscreen</button>
+      <button aria-pressed={showAnalysis} onClick={()=>setShowAnalysis(v=>!v)}>Analysis</button>
+      {(["sma","ema","vwap","volume","rsi","macd","bb","atr","supertrend"] as Indicator[]).map(k=><button key={k} onClick={()=>toggle(k)} aria-pressed={indicators.has(k)} className={`rounded border px-2 py-1 ${indicators.has(k)?"border-[#F8F6EE] bg-[#F8F6EE]":"border-[#F8F6EE]"}`}>{k.toUpperCase()}</button>)}
     </div>
-    {message&&<p role="alert">{message}</p>}
-    {items.length>0&&<div className="z-study"><span>{marks.length?marks.map(m=>m.name).join(" · "):"Strategies hidden"}</span><button disabled={busy} onClick={()=>void save(items.map(s=>({...s,hidden:!!marks.length})))}>{marks.length?"Hide":"Show all"}</button></div>}
     <div className="zx-chart-toolbar">
       {(["cursor","trend","hline","vline","ray","rect","fib","text","erase"] as Tool[]).map(k=><button key={k} onClick={()=>{setTool(k);setPending(null);setQuickDraw(null);setPickQuickDraw(false)}} aria-pressed={tool===k} aria-label={toolLabels[k]} title={toolLabels[k]} className={`rounded border px-2 py-1 ${tool===k?"border-[#F8F6EE] bg-[#F8F6EE]":"border-[#F8F6EE]"}`}>{toolLabels[k]}</button>)}
       <button type="button" aria-pressed={pickQuickDraw} className="rounded border px-2 py-1" onClick={()=>{setPickQuickDraw(v=>!v);setPending(null);setQuickDraw(null);setTool("cursor");}}>Quick draw</button>
