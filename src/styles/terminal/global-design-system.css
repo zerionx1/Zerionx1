@@ -1,8 +1,8 @@
 /* Canonical brand, typography and surface roles. First-layer important rules beat legacy overrides. */
 :root{
- --brand-ink:#2E3A2F!important;--brand-paper:#F8F6EE!important;--brand-accent:#6B7F5B!important;
- --brand-ink-rgb:46,58,47!important;--brand-paper-rgb:248,246,238!important;--brand-accent-rgb:107,127,91!important;
- --brand-border:#2E3A2F29!important;--brand-soft:#2E3A2F0D!important;--brand-frost:#F8F6EEF5!important;
+ --brand-sage:#6B7F5B;--brand-sand:#D9C9B2;--brand-clay:#C96F4F;--brand-ink:#2E3A2F!important;--brand-paper:#F8F6EE!important;--brand-accent:#2E3A2F!important;
+ --brand-ink-rgb:46,58,47!important;--brand-paper-rgb:248,246,238!important;--brand-accent-rgb:46,58,47!important;
+ --brand-border:#2E3A2F29!important;--brand-soft:#2E3A2F0D!important;--brand-frost:#F8F6EEAD!important;
  --brand-heading:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif!important;
  --brand-body:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif!important;
  --brand-number:ui-monospace,"SFMono-Regular",Consolas,monospace!important;
@@ -86,8 +86,8 @@ body#zerion-app .zx-premium-footer .zx-eyebrow{color:var(--brand-paper)!importan
 body#zerion-app :is(.zx-market-feature,.zx-capability,.zx-plan) svg{color:var(--brand-accent)!important}
 body#zerion-app .zx-market-number{opacity:1!important}
 body#zerion-app .zx-site-hero h1{font-size:clamp(2.6rem,6vw,5.8rem)!important}
-body#zerion-app :is(.zx-positive,.positive){color:#16734D!important}
-body#zerion-app :is(.zx-negative,.negative){color:#9A2436!important}
+body#zerion-app :is(.zx-positive,.positive){color:var(--brand-ink)!important}
+body#zerion-app :is(.zx-negative,.negative){color:var(--brand-ink)!important;text-decoration:underline dotted var(--brand-clay)!important}
 body#zerion-app .x1-hero-value :is(.zx-positive,.zx-negative){color:var(--brand-paper)!important}
 @media(max-width:1023px){body#zerion-app .x1-metric-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important}body#zerion-app .zx-home-two-column{grid-template-columns:minmax(0,1fr)!important}body#zerion-app .x1-hero-panel{min-width:0!important}body#zerion-app .zx-site-nav{display:none!important}body#zerion-app .zx-site-menu-toggle{display:flex!important}}
 @media(max-width:480px){body#zerion-app .dashboard-page{padding-inline:12px!important}body#zerion-app .x1-metric-card{padding:12px!important}body#zerion-app .x1-metric-card strong{font-size:17px!important}body#zerion-app .x1-hero-value{width:100%!important}body#zerion-app .zx-live-toast{max-height:150px!important}body#zerion-app .zx-site-main{padding-inline:12px!important}}
@@ -108,3 +108,57 @@ body#zerion-app #zerion-public-site .zx-product-tabs button[aria-pressed="true"]
 
 /* Do not interpolate contrasting foreground/background pairs through unreadable intermediate colors. */
 body#zerion-app .zx-product-tabs button{transition-property:transform,box-shadow!important;animation:none!important}
+
+/* Earthy Minimal: canonical glass materials, not opaque card overlays.
+   Important declarations in this first layer intentionally outrank legacy theme layers. */
+:root {
+ --glass-canvas:radial-gradient(ellipse at 10% 8%,#6B7F5B66,transparent 52%),radial-gradient(ellipse at 95% 28%,#C96F4F38,transparent 48%),linear-gradient(150deg,#F8F6EE 12%,#D9C9B2 100%);
+ --glass-light:linear-gradient(145deg,#F8F6EECF,#F8F6EE82);
+ --glass-dark:linear-gradient(145deg,#2E3A2FF2,#2E3A2FD9);
+ --glass-edge:1px solid #F8F6EEB3;
+ --glass-shadow:0 12px 36px #2E3A2F18,inset 0 1px 0 #F8F6EEB3;
+}
+body#zerion-app,body#zerion-app :is(.x1-app-shell,.zx-site,.marketing-page,.auth-page){
+ background:var(--glass-canvas)!important;color:var(--brand-ink)!important;
+}
+body#zerion-app :is(.dashboard-page,.zx-site-main,.content-page,.zx-pricing-page,.legal-document,.page-heading,.x1-page-heading,.x1-hero-panel){
+ background:transparent!important;color:var(--brand-ink)!important;
+}
+body#zerion-app :is(.panel,.x1-luxury-panel,.x1-metric-card,.x1-card,.x1-menu-group,.x1-profile-card,.zx-provider-intro,.zx-broker-card,.zx-strategy-card,.zx-intel-card,.zx-intel-news,.zx-agent-inbox,.zx-agent-notification,.zx-position-card,.zx-position-summary,.zx-trade-card,.zx-chart-commandbar,.zx-chart-stage,.zx-chart-execution,.zx-live-panel,.zx-terminal-shell,.zx-billing-summary,.zx-pricing-card,.quote-card,.signal-card,.order-ticket,.glass-panel,.faq-card,.content-page__grid>section,.auth-card,.zx-notification-popover,.zx-live-toast){
+ background:var(--glass-light)!important;border:var(--glass-edge)!important;
+ border-radius:20px!important;box-shadow:var(--glass-shadow)!important;
+ backdrop-filter:blur(18px) saturate(125%)!important;-webkit-backdrop-filter:blur(18px) saturate(125%)!important;
+ color:var(--brand-ink)!important;min-width:0!important;
+}
+body#zerion-app :is(.x1-sidebar,.zx-site-header,.zx-site-menu,.zx-premium-footer,.x1-hero-value){
+ background:var(--glass-dark)!important;border-color:#D9C9B266!important;
+ backdrop-filter:blur(20px)!important;-webkit-backdrop-filter:blur(20px)!important;
+ color:var(--brand-paper)!important;
+}
+body#zerion-app :is(.x1-sidebar,.zx-site-header,.zx-site-menu,.zx-premium-footer,.x1-hero-value) :is(h1,h2,h3,h4,p,span,small,strong,a,label,button,li){color:var(--brand-paper)!important}
+body#zerion-app :is(.x1-mobile-header,.x1-mobile-nav,.x1-topbar){
+ background:#F8F6EEC9!important;border-color:#D9C9B2!important;
+ backdrop-filter:blur(20px) saturate(125%)!important;-webkit-backdrop-filter:blur(20px) saturate(125%)!important;
+ box-shadow:0 4px 24px #2E3A2F14!important;
+}
+body#zerion-app :is(.x1-sidebar-link.is-active,.x1-sidebar-link:hover,.x1-mobile-nav__item.is-active){
+ background:#D9C9B2!important;color:var(--brand-ink)!important;border-radius:12px!important;
+}
+body#zerion-app :is(.x1-sidebar-link.is-active,.x1-sidebar-link:hover,.x1-mobile-nav__item.is-active) *{color:var(--brand-ink)!important}
+body#zerion-app :is(.zx-primary-action,.x1-primary-link,.zx-auth-submit,.zx-exit-action,.zx-position-exit){
+ border-radius:14px!important;box-shadow:inset 0 1px 0 #F8F6EE33,0 5px 16px #2E3A2F24!important;
+}
+body#zerion-app :is(.zx-icon-tile,.x1-setup-row,.x1-summary-list>div,.x1-position-list>div){
+ background:#D9C9B266!important;border-color:#6B7F5B66!important;color:var(--brand-ink)!important;
+}
+body#zerion-app :is(.zx-notification-count,.x1-progress>span){background:var(--brand-clay)!important;color:var(--brand-ink)!important}
+body#zerion-app :is(.zx-plan-featured,.zx-market-feature){border-top:3px solid var(--brand-clay)!important}
+body#zerion-app .auth-page__brand{color:var(--brand-ink)!important}
+body#zerion-app :is(input:not([type=checkbox]):not([type=radio]),textarea,select){background:#F8F6EEDB!important;border-color:#6B7F5B!important;border-radius:12px!important}
+body#zerion-app :is(button,a,input,select,textarea,summary):focus-visible{outline:2px solid var(--brand-ink)!important;outline-offset:3px!important}
+body#zerion-app :is(.zx-site-button,.zx-primary-action,.x1-primary-link,.zx-auth-submit,.x1-mobile-nav__item):active{transform:scale(.98)!important;transition:none!important}
+body#zerion-app :is(.zx-site-button,.zx-primary-action,.x1-primary-link,.zx-auth-submit,.x1-mobile-nav__item){touch-action:manipulation;transition:transform 100ms ease!important}
+@supports not (backdrop-filter:blur(1px)){
+ body#zerion-app :is(.panel,.x1-metric-card,.glass-panel,.auth-card,.zx-notification-popover,.x1-mobile-nav){background:var(--brand-paper)!important}
+}
+@media(prefers-reduced-motion:reduce){body#zerion-app :is(button,a){transition:none!important}}
