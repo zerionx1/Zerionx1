@@ -41,14 +41,14 @@ export function AccountCommandCenter({
   return (
     <div className="zx-home-command space-y-6">
       <section className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3" aria-label="Trading workspaces">
-        {[
+        {([
           ["Paper trading", "Simulated account and orders", "/dashboard/paper/overview"],
           ["Live trading", "Connected broker balances only", "/dashboard/live-trading/overview"],
           ["Forex", "Indicative research and separate USD sandbox", "/dashboard/markets/forex"],
           ["Indian market", "NIFTY 50 and Indian instruments", "/dashboard/markets"],
           ["Positions", "Separate paper and live position tracks", "/dashboard/positions"],
           ["Charts", "Charting and analysis", "/dashboard/charts"],
-        ].map(([label,description,href]) => <Link key={label} href={href} className="x1-metric-card"><strong>{label}</strong><small>{description}</small><ArrowUpRight aria-hidden="true" className="h-4 w-4"/></Link>)}
+        ] as const).map(([label,description,href]) => <Link key={label} href={href} className="x1-metric-card"><strong>{label}</strong><small>{description}</small><ArrowUpRight aria-hidden="true" className="h-4 w-4"/></Link>)}
       </section>
       <section className="x1-hero-panel zx-home-hero">
         <div>

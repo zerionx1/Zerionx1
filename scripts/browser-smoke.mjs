@@ -120,12 +120,30 @@ async function run(){
    assert.ok(await offset()>0);
    await chart.getByRole("button",{name:"Latest",exact:true}).click();
    assert.equal(await offset(),0);
-   const cursor=chart.getByRole("button",{name:"cursor",exact:true});
+   const cursor=chart.getByRole("button",{name:"Crosshair / pan",exact:true});
    assert.equal(await cursor.getAttribute("aria-pressed"),"true");
    const colors=await cursor.evaluate(el=>{const ctx=document.createElement("canvas").getContext("2d");const convert=color=>{ctx.clearRect(0,0,1,1);ctx.fillStyle=color;ctx.fillRect(0,0,1,1);return [...ctx.getImageData(0,0,1,1).data].slice(0,3)};return {fg:convert(getComputedStyle(el).color),bg:convert(getComputedStyle(el).backgroundColor)};});
    function luminance(color){return color.map(n=>n/255).map(n=>n<=.04045?n/12.92:((n+.055)/1.055)**2.4).reduce((s,n,i)=>s+n*[.2126,.7152,.0722][i],0)}
    const a=luminance(colors.fg),b=luminance(colors.bg);
    assert.ok((Math.max(a,b)+.05)/(Math.min(a,b)+.05)>=4.5,"Selected chart control lacks contrast");
+   const stage=chart.locator(".zx-pro-chart-stage");
+   const drawingCount=()=>status.getAttribute("data-drawing-count").then(Number);
+   const beforeDraw=await drawingCount();
+   await chart.getByRole("button",{name:"Quick draw",exact:true}).click();
+   const box=await stage.boundingBox();assert.ok(box&&box.width>100);
+   await stage.click({position:{x:Math.floor(box.width*.4),y:Math.floor(box.height*.25)}});
+   const quick=chart.getByRole("group",{name:"Quick drawing tools"});
+   await quick.waitFor();
+   await quick.getByRole("button",{name:"Horizontal line",exact:true}).click();
+   assert.equal(await drawingCount(),beforeDraw+1);
+   await stage.focus();
+   await stage.press("Shift+F10");
+   await quick.waitFor();
+   await quick.getByRole("button",{name:"Fibonacci retracement",exact:true}).click();
+   await stage.click({position:{x:Math.floor(box.width*.65),y:Math.floor(box.height*.3)}});
+   assert.equal(await drawingCount(),beforeDraw+2);
+   await chart.getByRole("button",{name:"Undo",exact:true}).click();
+   assert.equal(await drawingCount(),beforeDraw+1);
    await page.screenshot({path:"browser-smoke-output/chart-"+width+".png",fullPage:true});
    await page.close();
   }

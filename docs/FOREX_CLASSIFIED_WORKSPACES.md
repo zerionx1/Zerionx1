@@ -9,3 +9,5 @@ Baseline: main a12104af37cfebce42f63bd0ebf347e4f679a2a1. PR #5 and #13 were alre
 - Not complete: internal Forex ledger replacing the external Biquote simulator; full live MT5 eligibility, terminal reachability, demo certification, provider display rights, authenticated end-to-end testing, and remaining dashboard/chart UX work. No live execution activation, real orders or deployment performed. Existing execution safety gates remain in place. CI must pass before merge.
 
 - Added chart right-click and keyboard drawing menu, one-click horizontal/vertical lines and two-point trend/Fibonacci. Forex market cards route to the dedicated workspace; sample quotes are suppressed in market explorer. Search repeat and overlapping mode fetch behavior corrected.
+
+- CI identified strict tuple inference in dashboard navigation; corrected with const tuple inference. Browser fixture now covers quick drawing (tap, keyboard, Fibonacci and undo) and descriptive cursor label.
