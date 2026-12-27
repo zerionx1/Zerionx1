@@ -2,6 +2,7 @@ import { gunzip } from "node:zlib";
 import { promisify } from "node:util";
 import {
   mapUpstoxInstrument,
+  canonicalUpstoxKey,
   upstoxMarketKind,
   type UpstoxInstrumentRow,
 } from "@/lib/market-data/providers/upstox/instrument-map";
@@ -54,19 +55,42 @@ export async function GET(req: Request) {
       };
       cache.set(exchange, entry);
     }
+    const canonical = query ? canonicalUpstoxKey(query) : undefined;
     const matches = (await entry.rows).filter((r) =>
       id
         ? "upstox:" + r.instrument_key === id
         : (!market || market === upstoxMarketKind(r)) &&
           (!query ||
+            canonical === r.instrument_key ||
             [r.trading_symbol, r.name, r.short_name, r.instrument_key].some(
               (s) => s?.toUpperCase().includes(query),
             )),
     );
+    if (query && !id) {
+      function rank(r: UpstoxInstrumentRow) {
+        const ticker = String(r.trading_symbol || "").toUpperCase();
+        if (r.instrument_key === canonical || ticker === query) return 0;
+        if (r.segment?.endsWith("_EQ") && r.instrument_type === "EQ") {
+          if (ticker.startsWith(query)) return 1;
+          return 2;
+        }
+        if (r.segment?.endsWith("_INDEX")) return 3;
+        return 4;
+      }
+      matches.sort((a, b) => rank(a) - rank(b));
+    }
     const response = ok(
       matches
         .slice(page * 40, page * 40 + 40)
-        .map(mapUpstoxInstrument)
+        .map((row) => {
+          const symbol =
+            row.instrument_key === "NSE_INDEX|Nifty 50"
+              ? "NIFTY 50"
+              : row.instrument_key === "NSE_INDEX|Nifty Bank"
+                ? "BANKNIFTY"
+                : row.trading_symbol;
+          return mapUpstoxInstrument({ ...row, trading_symbol: symbol });
+        })
         .filter(Boolean),
     );
     response.headers.set("X-Total", String(matches.length));

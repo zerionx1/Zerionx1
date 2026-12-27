@@ -8,6 +8,7 @@ it("browses all pages and resolves the exact stock key from a name search", asyn
     segment: "NSE_EQ",
     trading_symbol: "XYZ" + i,
     name: "Tata Ltd",
+    instrument_type: i === 9 ? "EQ" : "NE",
   }));
   vi.stubGlobal(
     "fetch",
@@ -16,7 +17,9 @@ it("browses all pages and resolves the exact stock key from a name search", asyn
   try {
     const first = await GET(new Request("http://localhost/?q=tata"));
     expect(first.headers.get("X-Total")).toBe("46");
-    expect((await first.json()).data).toHaveLength(40);
+    const page = (await first.json()).data;
+    expect(page).toHaveLength(40);
+    expect(page[0].symbol).toBe("XYZ9");
     expect(
       (await (await GET(new Request("http://localhost/?page=1"))).json()).data,
     ).toHaveLength(6);

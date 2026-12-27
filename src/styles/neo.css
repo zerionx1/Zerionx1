@@ -442,3 +442,36 @@
     }
   }
 }
+@layer neo {
+  #zerion-app #zerion-public-site .zx-site-hero .zx-hero-copy {
+    box-shadow: none !important;
+    background: none !important;
+    border: 0 !important;
+    padding: 0 !important;
+  }
+  #zerion-app #zerion-public-site .zx-site-hero .zx-hero-media {
+    mix-blend-mode: normal !important;
+    filter: none !important;
+  }
+  #zerion-app #zerion-public-site .zx-site-hero .zx-hero-shade {
+    background: linear-gradient(
+      90deg,
+      #421b29 0%,
+      #421b29dc 38%,
+      #702b4040 100%
+    ) !important;
+  }
+  @media (max-width: 720px) {
+    #zerion-app #zerion-public-site .zx-site-hero {
+      padding: 170px 24px 30px !important;
+    }
+    #zerion-app #zerion-public-site .zx-site-hero .zx-hero-shade {
+      background: linear-gradient(
+        180deg,
+        #421b2926,
+        #421b29f0 32%,
+        #421b29 100%
+      ) !important;
+    }
+  }
+}
