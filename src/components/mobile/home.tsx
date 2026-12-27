@@ -1,14 +1,24 @@
 "use client";
 import {useEffect,useState} from "react";
 import Link from "next/link";
-import {ArrowUpRight,ChevronRight,Eye,EyeOff,RefreshCw} from "lucide-react";
+import {ArrowUpRight,ChevronRight,Eye,EyeOff,RefreshCw,Bell,Layers,MessageCircle,ChartCandlestick,History,ShieldCheck} from "lucide-react";
 import {coreSymbols,symbolKey as key} from "@/config/core-symbols";
 import {isRecentMarketEvent} from "@/lib/market-data/quote-time";
 import {paperMoney,type PaperDisplayRate} from "@/lib/forex-paper/display-money";
 import {LiveTradingCommandCenter} from "@/components/live/live-trading-command-center";
 import type {MarketQuote} from "@/types/market";
 import type {PaperAccount} from "@/types/paper-trading";
+import dynamic from "next/dynamic";
 import {useTradingMode} from "./trading-mode";
+const HomeChart=dynamic(()=>import("@/components/markets/zerion-provider-chart").then(m=>m.ZerionProviderChart),{ssr:false,loading:()=> <p role="status">Loading chart…</p>});
+function ChartPreview(){
+ const [symbol,setSymbol]=useState<string>(coreSymbols[0]);
+ return <section className="z-card z-preview">
+  <div className="z-row"><h2>Market chart</h2><Link className="z-control" href={"/dashboard/charts?symbol="+encodeURIComponent(symbol)}>Full chart <ArrowUpRight size={16}/></Link></div>
+  <div className="z-symbols" role="group" aria-label="Chart instrument">{coreSymbols.map(s=><button key={s} aria-pressed={symbol===s} onClick={()=>setSymbol(s)}>{s}</button>)}</div>
+  <HomeChart key={symbol} symbol={symbol} instrument={null} timeframe="5m" height={480}/>
+ </section>;
+}
 export function MarketBoard({group="all"}:{group?:"india"|"forex"|"crypto"|"all"}){
  const groupsToShow=["india","forex","crypto"];
  const [quotes,setQuotes]=useState<MarketQuote[]>([]),[loading,setLoading]=useState(true),[refresh,reload]=useState(0);
@@ -40,12 +50,12 @@ export function MarketBoard({group="all"}:{group?:"india"|"forex"|"crypto"|"all"
   document.addEventListener("visibilitychange",focus);
   return()=>{controller.abort();timers.forEach(clearTimeout);document.removeEventListener("visibilitychange",focus)};
  },[refresh,group]);
- return <section className="z-card z-board"><div className="z-row"><h2><Link href="/dashboard/markets">Markets ↗</Link></h2><button className="z-icon" aria-label="Refresh markets" onClick={()=>reload(v=>v+1)}><RefreshCw size={18}/></button></div>
+ return <section className="z-card z-board"><div className="z-row"><h2><Link href="/dashboard/markets">Markets<ArrowUpRight size={17}/></Link></h2><button className="z-icon" aria-label="Refresh markets" onClick={()=>reload(v=>v+1)}><RefreshCw size={18}/></button></div>
  {coreSymbols.map((s,i)=>{
   if(group!=="all"&&groupsToShow[Math.floor(i/2)]!==group)return null;
   const q=quotes.find(x=>x.source==="provider"&&key(x.symbol)===key(s)&&Number.isFinite(x.price)&&x.price>0);
   const fresh=q&&!q.delayed&&isRecentMarketEvent(q.timestamp);
-  return <Link key={s} href={"/dashboard/charts?symbol="+encodeURIComponent(s)}><span className="z-code">{["N","B","Au","€","₿","Ξ"][i]}</span><span><strong>{s}</strong><small>{i<2?"India · INR":i<4?"Forex · USD":"Crypto · USDT"}</small></span><span className="z-quote"><b>{q?q.price.toLocaleString("en-IN",{maximumFractionDigits:5}):"—"}</b><small>{fresh?"Live":q?"Last quote":loading?"Updating…":"No quote"}</small></span><ChevronRight size={16}/></Link>
+  return <Link key={s} href={"/dashboard/charts?symbol="+encodeURIComponent(s)}><span className="z-code" aria-hidden="true">{["N","B","Au","€","₿","Ξ"][i]}</span><span><strong>{s}</strong><small>{i<2?"India · INR":i<4?"Forex · USD":"Crypto · USDT"}</small></span><span className="z-move">{q&&Number.isFinite(q.changePercent)?(q.changePercent>0?"+":"")+q.changePercent.toFixed(2)+"%":"—"}</span><span className="z-quote"><b>{q?q.price.toLocaleString("en-IN",{maximumFractionDigits:5}):"—"}</b><small>{fresh?"Live":q?"Last quote":loading?"Updating…":"No quote"}</small></span><ChevronRight size={16}/></Link>
  })}</section>
 }
 export function MobileHome({account,rate}:{account:PaperAccount|null;rate:PaperDisplayRate|null}){
@@ -56,10 +66,18 @@ export function MobileHome({account,rate}:{account:PaperAccount|null;rate:PaperD
  const money=(x:unknown)=>paperMoney(x,account?.currency??"INR",conversion);
  const equity=money(account?.equity);
  return <main className="z-home">
+ <div className="z-overview"><h1>Overview</h1><Link href="/dashboard/notifications" className="z-solid"><Bell size={17}/>Trade ideas</Link></div>
+ <div className="z-account-stack">
  {mode==="paper"?<section className="z-card z-balance"><div className="z-row"><span>Paper balance</span><button className="z-icon" aria-label={hide?"Show balance":"Hide balance"} onClick={()=>setHide(v=>!v)}>{hide?<EyeOff size={19}/>:<Eye size={19}/>}</button></div>
- <h1>{hide?"••••••":equity.primary}</h1>{!hide&&equity.secondary&&<p>{equity.secondary}</p>}
+ <h2 className="z-equity">{hide?"••••••":equity.primary}</h2>{!hide&&equity.secondary&&<p>{equity.secondary}</p>}
  {account?<div className="z-split"><span>Available<b>{hide?"••••":money(account.buyingPower).primary}</b></span><span>Total P&amp;L<b>{hide?"••••":money(account.totalPnl).primary}</b></span></div>:<button onClick={()=>location.reload()}>Retry</button>}
  <Link href="/dashboard/paper/account">Manage funds<ArrowUpRight size={16}/></Link></section>:<LiveTradingCommandCenter compact/>}
- <div className="z-actions"><Link className="z-solid" href={mode==="paper"?"/dashboard/paper/order":"/dashboard/brokers"}>{mode==="paper"?"Paper order":"Brokers"}<ArrowUpRight size={17}/></Link><Link className="z-solid" href="/dashboard/notifications">Trade ideas<ChevronRight size={17}/></Link></div>
- <MarketBoard/><div className="z-card zx-links">{[["markets","Markets"],["markets/fno","Option chain"],["brokers","Connect brokers"],["ai","AI chat"]].map(([to,title])=><Link key={to} href={"/dashboard/"+to}>{title}<ArrowUpRight size={16}/></Link>)}</div></main>
+ {mode==="paper"&&<div className="z-actions"><Link className="z-solid" href="/dashboard/paper/order">Paper order<ArrowUpRight size={17}/></Link><Link className="z-solid" href="/dashboard/positions?mode=paper">Positions</Link></div>}
+ <nav aria-label="Quick access" className="z-card zx-links">
+ {([["markets/fno","Option chain",Layers],["ai","AI chat",MessageCircle],[mode==="live"?"live-trading/history":"paper/history","History",History],["risk","Risk limits",ShieldCheck],["charts","Charts",ChartCandlestick],["strategies","Strategies",ArrowUpRight]] as const).map(([to,title,Icon])=><Link key={to} href={"/dashboard/"+to}><Icon size={17}/>{title}</Link>)}
+ </nav>
+ </div>
+ <MarketBoard/>
+ <ChartPreview/>
+ </main>
 }

@@ -32,6 +32,22 @@ export function LiveTradingCommandCenter({ compact = false }: { compact?: boolea
 
   const summary = current && !current.error ? liveAccountMetrics(broker, current.data) : null;
   const selected = brokers.find(item => item.id === broker);
+  if(compact)return <section className="z-card z-live-summary">
+    <div className="z-row"><h2>Real account</h2>
+      <button className="z-icon" aria-label="Refresh account" disabled={!current} onClick={()=>setRefresh(v=>v+1)}><RefreshCw size={18} className={!current?"animate-spin":""}/></button>
+    </div>
+    <div className="z-brokers" role="group" aria-label="Live broker selection">
+      {brokers.map(({id,provider,icon:Icon})=><button key={id} type="button" aria-pressed={broker===id} onClick={()=>{if(id!==broker){setSnapshot(null);setBroker(id)}}}>
+        <Icon size={20}/><strong>{id==="upstox"?"India":id==="coindcx"?"Crypto":"Forex"}</strong><small>{provider}</small>
+      </button>)}
+    </div>
+    <div role="status" className="z-account-state">
+      {!current?"Checking "+selected?.provider+"…":current.error?<><strong>{selected?.provider} data unavailable</strong><p>Check your connection in Brokers, then refresh.</p></>:summary?.message}
+      {!!summary?.metrics.length&&<dl>{summary.metrics.map(m=><div key={m.label}><dt>{m.label}</dt><dd>{m.value}</dd></div>)}</dl>}
+      {current?.time&&<small>Updated {new Date(current.time).toLocaleTimeString()}</small>}
+    </div>
+    <div className="z-actions"><Link className="z-solid" href="/dashboard/brokers">Brokers</Link><Link className="z-solid" href="/dashboard/positions?mode=live">Positions</Link></div>
+  </section>;
   return <div className="space-y-5">
     {!compact && <section className="zx-command-hero"><div><p className="eyebrow">Live trading command center</p><h1>Connected accounts</h1><p>Broker accounts are separate from simulated trading.</p></div><div className="zx-command-orb"><Activity/></div></section>}
     <section className="grid gap-3 sm:grid-cols-3" aria-label="Live broker selection">

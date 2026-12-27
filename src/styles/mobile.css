@@ -161,15 +161,136 @@ body#zerion-app :is(button,input,a,summary):focus-visible {outline:3px solid var
  }
  body#zerion-app .zx-wide-nav a[aria-current=page]{color:#F8F6EE!important;background:#2E3A2F!important}
 }
-@media(min-width:960px){
- .z-terminal :is(.z-content,.z-bar,.z-mode-line,.zx-wide-nav){width:min(100%,1240px);margin-inline:auto}
- .zx-wide-nav{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;padding:6px 10px;margin-top:14px}
- .zx-wide-nav a{padding:0 12px;border-radius:15px}
+.zx-popup{position:fixed;z-index:999;right:16px;top:76px;width:min(380px,calc(100% - 32px));display:grid;gap:12px;border-left:5px solid #C96F4F}
+
+/* The header keeps account mode visible across every workspace. */
+.z-terminal {--space:clamp(14px,1.5vw,24px);--page:min(100%,1440px)}
+.z-terminal :is(.z-content,.z-bar,.zx-wide-nav){width:var(--page);margin-inline:auto}
+.z-terminal .z-bar{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:10px 16px}
+.z-bar .z-mode-line{margin:0 0 0 auto;width:auto;padding:0;gap:14px}
+.z-bar .z-mode-line span{order:-1}
+.z-terminal .z-content{padding-top:var(--space);min-width:0}
+.z-terminal .z-home{gap:var(--space);align-items:stretch}
+.z-home>*{min-width:0}
+.z-home :is(.z-overview,.z-preview){grid-column:1/-1}
+.z-overview,.z-account-stack,.z-live-summary,.z-preview{display:flex;gap:16px}
+.z-overview{align-items:center;justify-content:space-between}
+.z-overview h1{letter-spacing:-.04em}
+.z-account-stack,.z-live-summary,.z-preview{flex-direction:column;min-width:0}
+.z-home .z-card{padding:clamp(16px,1.7vw,26px)}
+.z-home .z-board{display:flex;flex-direction:column}
+.z-home .z-board>a{flex:1;gap:14px;font-size:16px;padding-block:10px}
+.z-home .z-board small{font-size:13px}
+.z-board .z-move{margin-left:auto;font-size:13px;white-space:nowrap}
+.z-home .z-board a .z-quote{margin-left:0;min-width:100px}
+.z-home .z-code{width:44px;height:44px}
+.z-live-summary,.z-home .z-balance{flex:1}
+.z-home .z-balance{display:flex;flex-direction:column;justify-content:space-between;gap:14px}
+.z-account-state{font-size:15px;line-height:1.55;flex:1}
+.z-account-state dl,.z-brokers,.z-symbols{display:grid;gap:10px;grid-template-columns:repeat(3,minmax(0,1fr))}
+.z-account-state dl{grid-template-columns:repeat(2,minmax(0,1fr));margin-bottom:6px}
+.z-account-state dd{font-weight:700;font-size:18px;overflow-wrap:anywhere}
+.z-account-state dt,.z-account-state small{font-size:13px}
+.z-brokers button,.z-symbols button{border:1px solid #2E3A2F24;border-radius:16px;padding:12px 4px;display:grid;justify-items:center;gap:4px}
+.z-brokers small{font-size:12px}
+.z-brokers strong{font-size:16px}
+.z-symbols{grid-template-columns:repeat(6,minmax(0,1fr))}
+.z-symbols button{font-size:14px;font-weight:600}
+.z-preview .z-control{display:flex}
+.z-home .zx-links{gap:4px 16px}
+.z-home .zx-links a{gap:10px;min-height:44px;font-size:15px}
+.zx-links a svg{flex-shrink:0}
+.z-home .z-board a:hover,.zx-links a:hover,.zx-wide-nav a:hover{background:#6B7F5B19}
+@layer mobile-first {
+ body#zerion-app .z-terminal .z-home .z-equity{color:#F8F6EE!important;font-size:clamp(26px,3vw,42px)!important;overflow-wrap:anywhere}
+ body#zerion-app .z-terminal :is(.z-brokers,.z-symbols) button[aria-pressed=true]{background:#2E3A2F!important;color:#F8F6EE!important}
+ body#zerion-app .z-terminal .z-brokers button[aria-pressed=true] *{color:inherit!important}
+ body#zerion-app .z-terminal .z-home .z-board>a .z-quote{margin-left:0!important}
+}
+@media(min-width:960px) and (orientation:landscape){
+ .z-terminal{padding:0 clamp(18px,3vw,60px) 48px}
+ .zx-wide-nav{display:flex;align-items:center;justify-content:space-between;padding:6px 10px;margin-top:14px}
+ .zx-wide-nav a{padding:0 clamp(6px,.85vw,16px);border-radius:15px;white-space:nowrap}
  .z-terminal .z-dock{display:none}
- .z-home{grid-template-columns:minmax(0,4fr) minmax(0,6fr);align-items:start}
- .z-home .z-board{grid-column:2;grid-row:1/4}
- .z-home .z-actions,.z-home .zx-links{grid-column:1}
+ .z-home{grid-template-columns:minmax(0,45fr) minmax(0,55fr)}
  .z-terminal .z-strategies{grid-template-columns:repeat(3,minmax(0,1fr))}
  .z-terminal .z-library{max-width:1100px;margin-inline:auto;width:100%}
 }
-.zx-popup{position:fixed;z-index:999;right:16px;top:76px;width:min(380px,calc(100% - 32px));display:grid;gap:12px;border-left:5px solid #C96F4F}
+@media(min-width:960px) and (max-width:1100px) and (orientation:landscape){
+ .zx-wide-nav a{font-size:13px;padding-inline:6px}
+ .z-home .z-board>a{gap:9px;font-size:15px}
+}
+@media(min-width:660px) and (orientation:portrait){
+ .z-terminal{padding-inline:3vw;--space:22px}
+ .z-home .z-board>a{min-height:86px;font-size:20px}
+ .z-home .z-board :is(small,.z-move),.z-home .zx-links a,.z-account-state,.z-brokers strong{font-size:17px}
+ .z-home .z-board a .z-quote{min-width:134px}
+ .z-brokers small,.z-terminal .z-dock a,.z-symbols button{font-size:15px}
+ .z-terminal .z-dock{width:92%}
+ .z-terminal .z-dock svg{height:26px;width:26px}
+}
+@media(max-width:700px){
+ .z-terminal .z-bar{gap:6px;padding:8px}
+ .z-bar .z-mode-line span{display:none}
+ .z-bar .z-mode button{padding-inline:11px}
+ .z-symbols{grid-template-columns:repeat(3,minmax(0,1fr))}
+ .z-home .z-board>a{gap:8px;font-size:14px}
+ .z-board .z-move{display:none}
+ .z-home .z-board a .z-quote{margin-left:auto;min-width:0}
+ .z-home .z-code{width:34px;height:34px}
+ .z-home .z-board small{font-size:12px}
+ .z-terminal .z-home .zx-links a{font-size:14px;gap:6px}
+ .z-brokers{gap:6px}
+ .z-brokers strong{font-size:14px}
+ .z-brokers small{font-size:11px}
+ .z-solid{padding-inline:10px}
+ .z-home .z-board>a svg{margin-left:0}
+ .z-home .z-board>a>span:nth-child(2){flex:1}
+}
+@media(max-width:460px){
+ .z-bar .z-brand{font-size:14px;margin-right:auto}
+ .z-bar .z-brand img{display:none}
+ .z-bar .z-mode-line{margin-left:0}
+ .z-bar .z-mode button{padding-inline:9px;font-size:13px}
+ .z-bar .z-icon{width:40px}
+ .z-home .z-board>a svg{display:none}
+}
+@media(max-width:359px){
+ .z-bar .z-brand{font-size:12px}
+ .z-bar .z-mode button{padding-inline:6px}
+ .z-home .z-board .z-code{display:none}
+ .z-home .zx-links{gap:4px}
+}
+@layer mobile-first {
+ body#zerion-app .z-terminal .z-home :is(.z-live-summary,.z-preview) h2{font-size:21px!important;line-height:1.25!important}
+ body#zerion-app .z-terminal .z-dock{background:#F8F6EEF7!important}
+ body#zerion-app .z-terminal .z-home .z-brokers small{font-size:13px!important;line-height:1.4!important}
+ body#zerion-app .z-terminal .z-home .z-brokers strong{font-size:16px!important}
+}
+.z-content:not(:has(.z-home)) .z-move{display:none}
+.z-terminal .z-content{padding-bottom:env(safe-area-inset-bottom)}
+.z-home .z-live-summary .z-account-state:empty{display:none}
+.z-home .z-board h2 a{border:0;min-height:44px}
+@media(max-width:959px),(orientation:portrait){
+ .z-home .zx-links a:nth-child(n+5){display:none}
+ .z-home .zx-links{padding-block:10px}
+ .z-home .z-live-summary{gap:12px}
+ .z-home .z-brokers button{padding-block:9px}
+}
+@media(max-width:370px){
+ .z-terminal .z-bar .z-brand{font-size:0;gap:0}
+ .z-terminal .z-bar .z-brand img{display:block;width:30px;height:30px}
+ .z-terminal .z-bar{gap:3px}
+ .z-home .z-brokers button{padding-inline:1px}
+}
+@media(min-width:960px) and (orientation:landscape) and (max-height:820px){
+ .z-terminal{--space:14px}
+ .z-terminal .z-bar{padding-block:5px}
+ .zx-wide-nav{margin-top:10px;padding-block:4px}
+ .z-home .z-card{padding:14px 20px}
+ .z-home .zx-links{grid-template-columns:repeat(3,minmax(0,1fr));gap:2px 6px}
+ .z-home .zx-links a{font-size:14px;gap:5px}
+ .z-home .z-live-summary,.z-home .z-account-stack{gap:12px}
+ .z-home .z-brokers button{padding-block:8px}
+ .z-home .z-board>a{min-height:60px;padding-block:6px}
+}
