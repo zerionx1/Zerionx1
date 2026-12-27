@@ -9,7 +9,8 @@ export const rules=[
  ["VWMA trend","Close crosses the volume-weighted average."],
  ["Stochastic turn","Range oscillator returns through 20 or 80."],
  ["Keltner breakout","Price clears the EMA by two average true ranges."],
- ["Trend pullback","Fast average is reclaimed in the direction of the trend."]
+ ["Trend pullback","Fast average is reclaimed in the direction of the trend."],
+ ["MACD crossover","MACD crosses its nine-period signal line."]
 ] as const;
 export const profiles={"India":[9,21],"Forex":[12,26],"Crypto":[14,34]} as const;
 export type Setting={id:string;name:string;rule:number;fast:number;slow:number;hidden:boolean};
@@ -23,11 +24,12 @@ export function evaluateRule(bars:Candle[],s:Setting):Mark[]{
  if(!validSetting(s))return [];
  const {rule,fast,slow}=s;
  const marks:Mark[]=[];
- let fastEMA=0,slowEMA=0,last=NaN,prevLower=NaN,prevUpper=NaN;
+ let signal=0,fastEMA=0,slowEMA=0,last=NaN,prevLower=NaN,prevUpper=NaN;
  for(let i=0;i<bars.length;i++){
   const bar=bars[i]!,p=bar.close;
   fastEMA=i?fastEMA+(p-fastEMA)*2/(fast+1):p;
   slowEMA=i?slowEMA+(p-slowEMA)*2/(slow+1):p;
+  signal+=.2*(fastEMA-slowEMA-signal);
   if(i<slow)continue;
   const prev=bars[i-1]!.close;
   let a=0,b=0,hi=-Infinity,lo=Infinity,volume=0,weight=0,gains=0,loss=0,atr=0,squares=0;
@@ -46,6 +48,7 @@ export function evaluateRule(bars:Candle[],s:Setting):Mark[]{
   const mid=a/slow,sd=Math.sqrt(Math.max(0,squares/slow-mid*mid));
   let up=false,down=false,value=NaN;
   switch(rule){
+   case 10:value=fastEMA-slowEMA-signal;break;
    case 0:value=fastEMA-slowEMA;break;
    case 1:value=p>hi?1:p<lo?-1:0;break;
    case 2:{

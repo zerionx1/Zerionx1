@@ -8,7 +8,7 @@ const controls={mode:"paper",dailyMaxLoss:100,dailyProfitTarget:null,maxLossPerT
 const quote={source:"provider",delayed:false,timestamp:new Date().toISOString(),price:100} as MarketQuote;
 const base={account,controls,quote,positions:[],orders:[],side:"buy" as const,quantity:5,stopLoss:95,target:110};
 describe("paper entry protection",()=>{
- it.each(["forex:XAUUSD","coindcx:B-BTC_USDT","coindcx-futures:B-ETH_USDT"])("does not book %s as rupees",instrumentId=>{
+ it.each(["forex:XAUUSDm","forex:XAUUSD","coindcx:B-BTC_USDT","coindcx-futures:B-ETH_USDT"])("does not book %s as rupees",instrumentId=>{
   expect(paperEntryGuard({...base,account:{...account,currency:"INR"},quote:{...quote,instrumentId}})).toMatch(/currency/);
  });
  it.each(["upstox:NSE_INDEX|Nifty 50","coindcx:I-BTC_INR"])("permits same-currency quotes for %s",instrumentId=>{

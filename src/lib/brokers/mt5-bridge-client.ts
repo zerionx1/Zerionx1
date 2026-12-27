@@ -154,7 +154,7 @@ export const mt5BridgeClient = {
   positions: (credentials: Mt5UserCredentials) =>
     post<Json>("/positions", credentials),
   marketSymbols: (credentials: Mt5UserCredentials, query: string) =>
-    post<Json>("/market/symbols", credentials, { market: { query } }),
+    requestOnce<Json>("/market/symbols", credentials, { market: { query } },undefined,6500),
   // Do not queue wake-up retries for the auto-refreshing quote board.
   quoteTick: (credentials: Mt5UserCredentials, symbol: string) => requestOnce<Json>("/market/tick", credentials, { market: { symbol } }, undefined, 5000),
   quoteCandles: (credentials: Mt5UserCredentials, symbol: string) => requestOnce<Json>("/market/candles", credentials, { market: { symbol, timeframe:"5m", count:50 } }, undefined, 5000),

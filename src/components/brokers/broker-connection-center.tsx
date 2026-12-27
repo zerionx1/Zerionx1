@@ -41,13 +41,23 @@ type Health = {
 };
 
 export function BrokerConnectionCenter() {
+  const [market,setMarket]=useState<"india"|"crypto"|"forex">("india");
+  const [bridge,showBridge]=useState("Checking MT5 gateway…");
+  useEffect(()=>{
+   if(market!=="forex")return;
+   const c=new AbortController();
+   const check=()=>fetch("/api/brokers/mt5-health",{cache:"no-store",signal:c.signal}).then(r=>r.json()).then(b=>{
+     if(!c.signal.aborted)showBridge(b.data?.ready?"Gateway and terminal worker reachable. Account verification is separate.":b.data?.gatewayReachable?"Gateway online. Terminal worker is still starting.":"Gateway unavailable. Retry shortly.");
+   }).catch(()=>{if(!c.signal.aborted)showBridge("Unable to check MT5 status.")});
+   void check();const t=setInterval(()=>void check(),30000);
+   return ()=>{c.abort();clearInterval(t)};
+  },[market]);
   const [replaceKey,expand]=useState(false);
   const [catalog, setCatalog] = useState<Broker[]>([]),
     [connections, setConnections] = useState<Connection[]>([]),
     [config, setConfig] = useState<Config>({}),
     [health, setHealth] = useState<Record<string, Health>>({});
-  const [market, setMarket] = useState<"india" | "crypto" | "forex">("india"),
-    [busy, setBusy] = useState<string | null>(null),
+  const [busy, setBusy] = useState<string | null>(null),
     [message, setMessage] = useState("");
   const [coinDcxApiKey, setCoinDcxApiKey] = useState(""),
     [coinDcxApiSecret, setCoinDcxApiSecret] = useState("");
@@ -284,11 +294,26 @@ export function BrokerConnectionCenter() {
                     ? "Your account is connected."
                     : b.description}
               </p>
+              {b.key==="coindcx"&&<details className="z-card" open={!connected&&!saved}>
+                <summary>Where do I get my CoinDCX API keys?</summary>
+                <ol className="list-decimal pl-5 space-y-2">
+                 <li>Sign in on the <a href="https://coindcx.com/" target="_blank" rel="noopener noreferrer"><u>CoinDCX website ↗</u></a> and select your profile icon.</li>
+                 <li>Open Profile → API Dashboard → Create API Key. Name it Zerion X1.</li>
+                 <li>Grant only the permissions you need. Keep withdrawals off and complete CoinDCX verification.</li>
+                 <li>Copy the key and secret into the matching fields below. Save the secret privately before closing CoinDCX.</li>
+                 <li>Connect, then check the account status. If a secret was lost, revoke that key and create a replacement.</li>
+                </ol>
+              </details>}
+              {b.key==="exness-mt5"&&!connected&&<details className="z-card" open>
+                <summary>Connect an Exness MT5 account</summary><p role="status">{bridge}</p>
+                <p>In Exness Personal Area, open My Accounts → your MT5 account → Account information. Copy the numeric login and exact server. Match Demo or Real. Use the trading password for this account.</p>
+                <p>If the bridge is offline, retry verification when it returns. Saving credentials alone does not confirm the connection.</p>
+              </details>}
               {b.key==="coindcx"&&saved&&!connected&&<button className="z-control" onClick={()=>expand(!replaceKey)}>{replaceKey?"Use saved connection":"Use a different API key"}</button>}
               {b.key === "coindcx" && !connected && (!saved||replaceKey) ? (
                 <div className="zx-coindcx-connect">
                   <label>
-                    <small>In CoinDCX, open Profile → API dashboard and create your own key. Keep withdrawals disabled.</small>
+
                     <span>CoinDCX API Key</span>
                     <input
                       value={coinDcxApiKey}

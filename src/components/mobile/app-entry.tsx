@@ -8,7 +8,7 @@ export function installed(){
  return window.matchMedia("(display-mode: standalone)").matches || (navigator as Navigator & {standalone?:boolean}).standalone===true;
 }
 export function afterLogin(){
- return installed()?"/dashboard":"/install";
+ return "/dashboard";
 }
 type Prompt=Event & {prompt:()=>Promise<void>;userChoice:Promise<{outcome:string}>};
 const InstallContext=createContext<Prompt|null>(null);
@@ -24,14 +24,6 @@ export function AppEntry({children}:{children:ReactNode}){
   return ()=>{window.removeEventListener("beforeinstallprompt",ready);window.removeEventListener("appinstalled",done)};
  },[]);
  return <InstallContext.Provider value={prompt}>{children}</InstallContext.Provider>;
-}
-export function AppOnly({children}:{children:ReactNode}){
- const [show,setShow]=useState(false);
- useEffect(()=>{
-  if(!installed()){location.replace("/install");return}
-  setShow(true);
- },[]);
- return show?<>{children}</>:<main className="z-wait"><Link href="/install">Open Zerion X1</Link></main>;
 }
 export function InstallApp(){
  const prompt=useContext(InstallContext);

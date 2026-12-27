@@ -10,7 +10,7 @@ import {DeterministicMarketAlertRuntime} from "@/components/alerts/deterministic
 import {DynamicTrailingRuntime} from "@/components/risk/dynamic-trailing-runtime";
 import {createBrowserSupabaseClient} from "@/lib/supabase/client";
 const tabs=[["Home","",Home],["Charts","/charts",ChartCandlestick],["Strategies","/strategies",Layers],["Positions","/positions",Wallet]] as const;
-const menu=[["Markets","/markets",Globe],["Watchlist","/watchlists",Bookmark],["Brokers","/brokers",Plug],["Trade ideas","/notifications",Bell],["Risk limits","/risk",ShieldCheck],["Backtests","/backtests",ChartNoAxesCombined],["Journal","/journal",Notebook],["Account","/account",SlidersHorizontal]] as const;
+const menu=[["AI chat","/ai",PanelsTopLeft],["Option chain","/markets/fno",Layers],["Markets","/markets",Globe],["Watchlist","/watchlists",Bookmark],["Brokers","/brokers",Plug],["Trade ideas","/notifications",Bell],["Risk limits","/risk",ShieldCheck],["Backtests","/backtests",ChartNoAxesCombined],["Journal","/journal",Notebook],["Account","/account",SlidersHorizontal]] as const;
 export function DashboardShell({children,owner,founder}:{children:ReactNode;owner:string;founder:boolean}){
  const path=usePathname(),router=useRouter(),dialog=useRef<HTMLDialogElement>(null);
  const [mode,change]=useState<Mode>("paper");
@@ -50,6 +50,7 @@ export function DashboardShell({children,owner,founder}:{children:ReactNode;owne
  <header className="z-bar"><button className="z-icon" aria-label="Main menu" onClick={()=>dialog.current?.showModal()}><Menu/></button>
  <Link href="/dashboard" className="z-brand"><img src="/zerion-x1-mark.svg" width="34" height="34" alt=""/>ZERION X1</Link>
  <Link href="/dashboard/notifications" className="z-icon" aria-label="Notifications"><Bell size={21}/></Link></header>
+ <nav className="zx-wide-nav" aria-label="Workspace">{[...tabs,...menu.slice(0,5)].map(([name,to,Icon])=><Link key={to} aria-current={path==="/dashboard"+to?"page":undefined} href={"/dashboard"+to}><Icon size={16}/>{name}</Link>)}</nav>
  <div className="z-mode-line"><SwitchMode/><span>{mode==="live"?"Real account":"Virtual funds"}</span></div>
  <div className="z-content" key={mode}>{children}</div>
  <nav aria-label="Main tabs" className="z-dock">{tabs.map(([title,to,Icon])=><Link key={to} href={"/dashboard"+to} aria-current={path==="/dashboard"+to?"page":undefined}><Icon size={21}/>{title}</Link>)}</nav>

@@ -8,7 +8,7 @@ export function paperEntryGuard(input:{account:PaperAccount;positions:PaperPosit
  if(!executableQuote(quote))return "A recent market price is required. Try again when prices are available.";
  // This ledger books fills in the account currency. A display rate is not a fill rate.
  const instrument=quote.instrumentId??"";
- const currency=/^forex:/i.test(instrument)?instrument.slice(-3).toUpperCase()
+ const currency=/^forex:/i.test(instrument)?instrument.slice(9,12).toUpperCase()
   :/^coindcx(?:-futures)?:/i.test(instrument)?instrument.split("_").at(-1)?.toUpperCase()
   :/^upstox:/i.test(instrument)?"INR":null;
  if(currency&&account.currency&&currency!==account.currency)return "Choose a market quoted in your paper account currency. Cross-currency fills are unavailable.";

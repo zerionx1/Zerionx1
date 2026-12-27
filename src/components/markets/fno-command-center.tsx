@@ -1,8 +1,9 @@
 "use client";
 
+import {useTradingMode} from "@/components/mobile/trading-mode";
 import Link from "next/link";
 import { LoaderCircle, RefreshCw, Search } from "lucide-react";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState, useRef } from "react";
 import { ZerionProviderChart } from "@/components/markets/zerion-provider-chart";
 import type { MarketInstrument } from "@/types/market";
 
@@ -52,6 +53,7 @@ const fmt = (value: number | null, digits = 2) =>
   value == null ? "—" : value.toLocaleString(undefined, { maximumFractionDigits: digits });
 
 export function FnoCommandCenter() {
+  const {mode}=useTradingMode();
   const [underlying, setUnderlying] = useState("NIFTY 50");
   const [custom, setCustom] = useState("");
   const [expiry, setExpiry] = useState("");
@@ -61,43 +63,39 @@ export function FnoCommandCenter() {
   const [busy, setBusy] = useState(true);
   const [message, setMessage] = useState("");
 
+  const request=useRef<AbortController|null>(null);
   const load = useCallback(async () => {
+    request.current?.abort();
+    const controller=new AbortController();
+    request.current=controller;
+    const {signal}=controller;
     setBusy(true);
     setMessage("");
     try {
-      const [optionsResponse, searchResponse] = await Promise.all([
-        fetch(
-          `/api/markets/options?underlying=${encodeURIComponent(underlying)}${expiry ? `&expiry=${encodeURIComponent(expiry)}` : ""}`,
-          { cache: "no-store" },
-        ),
-        fetch(
-          `/api/markets/search?q=${encodeURIComponent(underlying)}`,
-          { cache: "no-store" },
-        ),
-      ]);
-      const [body, searchBody] = await Promise.all([
-        optionsResponse.json(),
-        searchResponse.json(),
-      ]);
-      if (!optionsResponse.ok)
-        throw new Error(body.error?.message ?? "Option chain unavailable");
-      const next = body.data as Payload;
+      const params=new URLSearchParams({underlying});
+      if(expiry)params.set("expiry",expiry);
+      const res=await fetch("/api/markets/options?"+params,{cache:"no-store",signal});
+      const body=await res.json();
+      if(signal.aborted)return;
+      if(!res.ok)throw new Error(body.error?.message??"Option chain unavailable");
+      const next=body.data as Payload & {underlyingInstrument:MarketInstrument};
+      if(next.requested!==underlying||next.underlyingInstrument.providerKey!==next.underlying)throw new Error("Underlying mismatch");
       setData(next);
-      if (!expiry && next.expiry) setExpiry(next.expiry);
-      setUnderlyingInstrument(
-        ((searchBody.data ?? []) as MarketInstrument[]).find((row) =>
-          row.id.startsWith("upstox:") && row.providerAvailability !== "unavailable",
-        ) ?? null,
-      );
+      setUnderlyingInstrument(next.underlyingInstrument);
     } catch (error) {
+      if(signal.aborted)return;
       setMessage(error instanceof Error ? error.message : "Option chain unavailable");
       setData(null);
     } finally {
-      setBusy(false);
+      if(!signal.aborted)setBusy(false);
     }
   }, [expiry, underlying]);
 
-  useEffect(() => { void load(); }, [load]);
+  useEffect(() => {
+    void load();
+    const id=setInterval(()=>{if(!document.hidden)void load()},30000);
+    return ()=>{clearInterval(id);request.current?.abort()};
+  }, [load]);
 
   const contractByKey = useMemo(() => {
     const map = new Map<string, Contract>();
@@ -123,7 +121,7 @@ export function FnoCommandCenter() {
   };
 
   function choose(value: string) {
-    setUnderlying(value);
+    if(value===underlying)return; request.current?.abort();setUnderlyingInstrument(null);setUnderlying(value);
     setExpiry("");
     setData(null);
   }
@@ -185,13 +183,13 @@ export function FnoCommandCenter() {
           <div><p className="eyebrow">OPTION CHAIN</p><h3>{underlying} · {data?.expiry || "expiry"}</h3></div>
           <label className="min-w-[190px]">
             Expiry
-            <select value={expiry} onChange={(e) => setExpiry(e.target.value)}>
+            <select value={expiry||data?.expiry||""} onChange={(e) => {request.current?.abort();setData(null);setExpiry(e.target.value)}}>
               {(data?.expiries ?? []).map((value) => <option key={value}>{value}</option>)}
             </select>
           </label>
         </div>
         {message ? <div className="zx-error-banner mt-4">{message}</div> : null}
-        {busy ? (
+        {busy&&!data ? (
           <div className="flex min-h-48 items-center justify-center"><LoaderCircle className="h-6 w-6 animate-spin" /></div>
         ) : (
           <div className="mt-4 overflow-x-auto">
@@ -211,15 +209,15 @@ export function FnoCommandCenter() {
                   const callContract = callKey ? contractByKey.get(callKey) : undefined;
                   const putContract = putKey ? contractByKey.get(putKey) : undefined;
                   return (
-                    <tr key={`${row.strike_price ?? index}-${row.expiry_date ?? ""}`} className="border-t border-[#E6D8C3]">
+                    <tr key={`${row.strike_price ?? index}-${row.expiry_date ?? ""}`} className="border-t border-[#D9C9B2]">
                       <td>{fmt(numberFrom(callMD, "oi", "open_interest"), 0)}</td>
                       <td>{fmt(numberFrom(callMD, "volume", "vol"), 0)}</td>
                       <td>{fmt(numberFrom(callG, "iv", "implied_volatility"))}<small className="block opacity-60">Δ {fmt(numberFrom(callG,"delta"),3)} · Γ {fmt(numberFrom(callG,"gamma"),4)} · Θ {fmt(numberFrom(callG,"theta"),2)} · V {fmt(numberFrom(callG,"vega"),2)}</small></td>
-                      <td><Link href={href(callKey)} className="inline-block min-w-16 rounded-lg px-3 py-3 hover:bg-[#F7F4ED]">{fmt(numberFrom(callMD, "ltp", "last_price"))}</Link></td>
-                      <td><div className="flex gap-1"><Link className="luxury-filter" href={paperHref(callKey)}>Paper</Link><Link className="luxury-filter" href={liveHref(callKey)}>Live</Link></div><small className="mt-1 block max-w-48 break-all opacity-60">{callContract?`Lot ${callContract.lotSize} · ${callKey}`:(callKey??"—")}</small></td>
-                      <td className="bg-[#F7F4ED]/[.035] py-3 font-semibold">{fmt(Number(row.strike_price ?? 0))}</td>
-                      <td><div className="flex gap-1"><Link className="luxury-filter" href={paperHref(putKey)}>Paper</Link><Link className="luxury-filter" href={liveHref(putKey)}>Live</Link></div><small className="mt-1 block max-w-48 break-all opacity-60">{putContract?`Lot ${putContract.lotSize} · ${putKey}`:(putKey??"—")}</small></td>
-                      <td><Link href={href(putKey)} className="inline-block min-w-16 rounded-lg px-3 py-3 hover:bg-[#F7F4ED]">{fmt(numberFrom(putMD, "ltp", "last_price"))}</Link></td>
+                      <td><Link href={href(callKey)} className="inline-block min-w-16 rounded-lg px-3 py-3 hover:bg-[#F8F6EE]">{fmt(numberFrom(callMD, "ltp", "last_price"))}</Link></td>
+                      <td><div className="flex gap-1">{callContract&&callContract.lotSize>0?<Link className="luxury-filter" href={mode==="paper"?paperHref(callKey):liveHref(callKey)}>{mode==="paper"?"Paper":"Real"}</Link>:"—"}</div><small className="mt-1 block max-w-48 break-all opacity-60">{callContract?`Lot ${callContract.lotSize} · ${callKey}`:(callKey??"—")}</small></td>
+                      <td className="bg-[#F8F6EE]/[.035] py-3 font-semibold">{fmt(Number(row.strike_price ?? 0))}</td>
+                      <td><div className="flex gap-1">{putContract&&putContract.lotSize>0?<Link className="luxury-filter" href={mode==="paper"?paperHref(putKey):liveHref(putKey)}>{mode==="paper"?"Paper":"Real"}</Link>:"—"}</div><small className="mt-1 block max-w-48 break-all opacity-60">{putContract?`Lot ${putContract.lotSize} · ${putKey}`:(putKey??"—")}</small></td>
+                      <td><Link href={href(putKey)} className="inline-block min-w-16 rounded-lg px-3 py-3 hover:bg-[#F8F6EE]">{fmt(numberFrom(putMD, "ltp", "last_price"))}</Link></td>
                       <td>{fmt(numberFrom(putG, "iv", "implied_volatility"))}<small className="block opacity-60">Δ {fmt(numberFrom(putG,"delta"),3)} · Γ {fmt(numberFrom(putG,"gamma"),4)} · Θ {fmt(numberFrom(putG,"theta"),2)} · V {fmt(numberFrom(putG,"vega"),2)}</small></td>
                       <td>{fmt(numberFrom(putMD, "volume", "vol"), 0)}</td>
                       <td>{fmt(numberFrom(putMD, "oi", "open_interest"), 0)}</td>

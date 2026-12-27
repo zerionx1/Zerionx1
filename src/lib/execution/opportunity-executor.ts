@@ -1,3 +1,4 @@
+import {tradeGeometry} from "@/lib/risk/trade-geometry";
 import { executableQuote } from "@/lib/market-data/executable-quote";
 import "server-only";
 import { paperEntryGuard } from "@/lib/risk/paper-entry-guard";
@@ -81,6 +82,8 @@ async function executePaper(plan: ApprovedTradePlan) {
   const quote=await quoteStore.get(plan.instrumentId||plan.symbol).catch(()=>null);
   if (!executableQuote(quote,plan.instrumentId||undefined)) throw new Error(`No fresh provider quote for ${plan.symbol}`);
 
+  const current=tradeGeometry(plan.side,quote.price,plan.stopLoss,plan.takeProfit);
+  if(!current.valid||current.riskReward+1e-9<3) throw new EntryBlockedError("Price moved outside the approved 1:3 setup.");
   const perUnitRisk = Math.abs(quote.price - plan.stopLoss);
   if (!(perUnitRisk > 0)) throw new Error("Invalid trade risk distance");
   const budget = riskBudget(account.equity, controls);
@@ -177,6 +180,7 @@ function upstoxFundsTotal(value: Row) {
 
 async function resolveUpstoxInstrument(plan: ApprovedTradePlan) {
   const fromPlan = String(plan.instrumentId ?? "").replace(/^upstox:/i, "");
+  if(/^NSE_INDEX[|]/i.test(fromPlan))throw new EntryBlockedError("Choose a tradable contract in the option chain and review its own prices.");
   if (fromPlan.includes("|")) return { instrumentToken: fromPlan, lotSize: 1 };
   const query = encodeURIComponent(plan.symbol);
   const result = await upstoxJson(`/v2/instruments/search?query=${query}`);
@@ -185,7 +189,7 @@ async function resolveUpstoxInstrument(plan: ApprovedTradePlan) {
     const key = String(r.instrument_key ?? r.instrument_token ?? "");
     const name = String(r.trading_symbol ?? r.name ?? r.short_name ?? "");
     return key.includes("|") && baseSymbol(name) === baseSymbol(plan.symbol);
-  }) ?? rows.find((r) => String(r.instrument_key ?? r.instrument_token ?? "").includes("|"));
+  });
   if (!hit) throw new Error(`No tradeable Upstox instrument found for ${plan.symbol}`);
   return {
     instrumentToken: String(hit.instrument_key ?? hit.instrument_token),
@@ -313,6 +317,7 @@ if (futuresId.toLowerCase().startsWith("coindcx-futures:")) {
 async function executeMt5(plan: ApprovedTradePlan) {
   const controls = await getRiskControls("live");
   const credentials = await getConnectedMt5Credentials();
+  if(credentials.environment!=="real")throw new EntryBlockedError("A verified real MT5 account is required.");
   const account = (await mt5BridgeClient.account(credentials)) as Row;
   const balance = n(account.equity) || n(account.balance);
   const budget = riskBudget(balance, controls);

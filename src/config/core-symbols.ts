@@ -1,4 +1,4 @@
-export const coreSymbols=["NIFTY 50","BANKNIFTY","XAUUSD","XRP/USDT","BTC/USDT","ETH/USDT"] as const;
+export const coreSymbols=["NIFTY 50","BANKNIFTY","XAUUSD","EURUSD","BTC/USDT","ETH/USDT"] as const;
 
 // Normalize display names only. Never use a display alias as a broker order ID.
 export function symbolKey(value:unknown):string{

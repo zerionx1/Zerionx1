@@ -1,3 +1,5 @@
+import {adminSelect} from "@/lib/supabase/admin-rest";
+import {reversals} from "@/lib/agents/reversal";
 import { runZerionScan } from "@/lib/agents/orchestrator";
 import { persistDevelopingSetups } from "@/lib/agents/developing-store";
 import { persistScanOpportunities } from "@/lib/agents/opportunity-store";
@@ -17,7 +19,10 @@ export async function POST() {
     ]);
     const delivery = await dispatchOpportunityNotifications(persisted);
 
+    const open=await adminSelect("agent_opportunities","status=eq.active&select=id,symbol,direction,analysis&limit=100");
     return ok({
+      warnings:reversals(open,scan.candidates),
+      ideas:persisted.map(row=>({id:String(row.id),symbol:String(row.symbol)})),
       scannedAt: scan.scannedAt,
       scannedSymbols: symbols,
       quotesReceived: scan.candidates.length,

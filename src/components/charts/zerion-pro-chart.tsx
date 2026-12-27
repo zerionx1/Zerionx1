@@ -111,8 +111,8 @@ function rsi(c: Candle[], p = 14) {
     return 100 - 100 / (1 + rs);
   });
 }
-function macd(c: Candle[]) {
-  const fast = ema(c, 12), slow = ema(c, 26);
+function macd(c: Candle[],a=12,b=26) {
+  const fast = ema(c, a), slow = ema(c, b);
   const line = c.map((_, i) => fast[i]! - slow[i]!);
   const signal: number[] = [];
   const k = 2 / 10;
@@ -171,7 +171,15 @@ export function ZerionProChart({
   const [drawings, setDrawings] = useState<Drawing[]>([]);
   const [history, setHistory] = useState<Drawing[][]>([]);
   const [redo, setRedo] = useState<Drawing[][]>([]);
-  const [indicators, setIndicators] = useState<Set<Indicator>>(new Set());
+  const [manual, setIndicators] = useState<Set<Indicator>>(new Set());
+  const macdRule=items.find(s=>!s.hidden&&s.rule===10);
+  const bands=items.find(s=>!s.hidden&&s.rule===2);
+  const indicators=useMemo(()=>{
+    const result=new Set(manual);
+    if(macdRule)result.add("macd");
+    if(bands)result.add("bb");
+    return result;
+  },[manual,macdRule,bands]);
 
   const viewport = useMemo(() => chartViewport(candles.length, visibleCount, pan), [candles.length, visibleCount, pan]);
   const visible = useMemo(() => candles.slice(viewport.start, viewport.end), [candles, viewport]);
@@ -198,9 +206,9 @@ export function ZerionProChart({
 
   const series = useMemo(() => {
     const slice = <T,>(values:T[])=>values.slice(viewport.start,viewport.end);
-    const m=macd(candles);
-    return {sma:slice(sma(candles,20)),ema:slice(ema(candles,20)),vwap:slice(vwap(candles)),bb:slice(bollinger(candles)),atr:slice(atr(candles)),rsi:slice(rsi(candles)),macd:{line:slice(m.line),signal:slice(m.signal),hist:slice(m.hist)},supertrend:slice(supertrend(candles))};
-  }, [candles,viewport]);
+    const m=macd(candles,macdRule?.fast,macdRule?.slow);
+    return {sma:slice(sma(candles,20)),ema:slice(ema(candles,20)),vwap:slice(vwap(candles)),bb:slice(bollinger(candles,bands?.slow)),atr:slice(atr(candles)),rsi:slice(rsi(candles)),macd:{line:slice(m.line),signal:slice(m.signal),hist:slice(m.hist)},supertrend:slice(supertrend(candles))};
+  }, [candles,viewport,macdRule,bands]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -291,7 +299,7 @@ export function ZerionProChart({
     if(indicators.has("ema"))line(series.ema,"#F8F6EE");
     if(indicators.has("vwap"))line(series.vwap,"#F8F6EE");
     if(indicators.has("supertrend"))line(series.supertrend,"#F8F6EE",1.5);
-    if(indicators.has("bb")){line(series.bb.map(v=>v?.upper??null),"#F8F6EE");line(series.bb.map(v=>v?.mid??null),"#F8F6EE");line(series.bb.map(v=>v?.lower??null),"#F8F6EE")}
+    if(indicators.has("bb")){line(series.bb.map(v=>v?.upper??null),"#F8F6EE");line(series.bb.map(v=>v?.mid??null),"#C96F4F");line(series.bb.map(v=>v?.lower??null),"#F8F6EE")}
 
     if(indicators.has("volume")){
       const vTop=top+chartH+8,vBottom=vTop+48,maxV=Math.max(...visible.map(c=>Number(c.volume??0)),1);
@@ -309,7 +317,7 @@ export function ZerionProChart({
       const topM=panelTop,bottomM=topM+70,maxAbs=Math.max(...series.macd.hist.map(Math.abs),...series.macd.line.map(Math.abs),1e-9),my=(v:number)=>(topM+bottomM)/2-v/maxAbs*(bottomM-topM)/2*.85;
       ctx.strokeStyle="#F8F6EE";ctx.beginPath();ctx.moveTo(left,my(0));ctx.lineTo(width-right,my(0));ctx.stroke();
       series.macd.hist.forEach((v,i)=>{ctx.fillStyle=v>=0?"#D9C9B2":"#C96F4F";ctx.fillRect(x(i)-bodyW/2,Math.min(my(v),my(0)),bodyW,Math.max(1,Math.abs(my(v)-my(0))))});
-      const ml=(vals:number[],color:string)=>{ctx.strokeStyle=color;ctx.beginPath();vals.forEach((v,i)=>i?ctx.lineTo(x(i),my(v)):ctx.moveTo(x(i),my(v)));ctx.stroke()};ml(series.macd.line,"#F8F6EE");ml(series.macd.signal,"#F8F6EE");ctx.fillStyle="#F8F6EE";ctx.fillText("MACD",left+4,topM+10);
+      const ml=(vals:number[],color:string)=>{ctx.strokeStyle=color;ctx.beginPath();vals.forEach((v,i)=>i?ctx.lineTo(x(i),my(v)):ctx.moveTo(x(i),my(v)));ctx.stroke()};ml(series.macd.line,"#F8F6EE");ml(series.macd.signal,"#C96F4F");ctx.fillStyle="#F8F6EE";ctx.fillText("MACD",left+4,topM+10);
     }
 
     if(livePrice!=null&&livePrice>=lo&&livePrice<=hi){const yy=y(livePrice);ctx.setLineDash([5,4]);ctx.strokeStyle="#F8F6EE";ctx.beginPath();ctx.moveTo(left,yy);ctx.lineTo(width-right,yy);ctx.stroke();ctx.setLineDash([]);ctx.fillStyle="#F8F6EE";ctx.fillRect(width-right,yy-10,right,20);ctx.fillStyle="#2E3A2F";ctx.fillText(fmt(livePrice),width-right+5,yy+4)}

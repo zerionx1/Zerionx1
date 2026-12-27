@@ -1,3 +1,4 @@
+import {tradeGeometry} from "@/lib/risk/trade-geometry";
 import type { ZerionScanResult } from "./types";
 
 type Candidate = ZerionScanResult["candidates"][number];
@@ -8,7 +9,10 @@ export const SUGGESTED_MIN_RISK_REWARD = 3;
 
 export function qualifiesForPublication(candidate: Candidate) {
   const plan = candidate.tradePlan;
+  if(plan.side!=="buy"&&plan.side!=="sell")return false;
+  const levels=tradeGeometry(plan.side,Number(plan.entry),Number(plan.stopLoss),Number(plan.targets[0]));
   return (
+    levels.valid && levels.riskReward+1e-9>=3 &&
     candidate.direction !== "neutral" &&
     candidate.confidence >= QUALIFIED_MIN_CONFIDENCE &&
     plan.qualityScore >= QUALIFIED_MIN_QUALITY &&

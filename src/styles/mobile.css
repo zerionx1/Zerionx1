@@ -145,3 +145,31 @@ body#zerion-app :is(button,input,a,summary):focus-visible {outline:3px solid var
  body#zerion-app .zx-chart-toolbar button:disabled {opacity:.65!important}
  body#zerion-app .z-study span {overflow-wrap:anywhere}
 }
+
+.zx-wide-nav{display:none}
+.zx-groups{display:flex;width:100%;gap:4px}
+.zx-groups button{flex:1;padding-inline:4px;min-height:44px}
+.zx-links{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.zx-links a,.zx-wide-nav a{display:flex;align-items:center;gap:6px;font-size:14px;font-weight:600;min-height:40px}
+.z-board h2 a{border:0;min-height:0!important;font-size:18px}
+.z-library>*{min-width:0}
+@layer mobile-first {
+ body#zerion-app .z-terminal :is(.panel,.zx-chart-commandbar,.zx-chart-stage,.zx-broker-card,.zx-risk-preview,.zx-wide-nav){
+ background:linear-gradient(135deg,#F8F6EECC,#F8F6EE70)!important;
+ border:var(--edge)!important;border-radius:22px!important;box-shadow:var(--lift)!important;
+ backdrop-filter:var(--frost)!important;-webkit-backdrop-filter:var(--frost)!important;color:#2E3A2F!important
+ }
+ body#zerion-app .zx-wide-nav a[aria-current=page]{color:#F8F6EE!important;background:#2E3A2F!important}
+}
+@media(min-width:960px){
+ .z-terminal :is(.z-content,.z-bar,.z-mode-line,.zx-wide-nav){width:min(100%,1240px);margin-inline:auto}
+ .zx-wide-nav{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;padding:6px 10px;margin-top:14px}
+ .zx-wide-nav a{padding:0 12px;border-radius:15px}
+ .z-terminal .z-dock{display:none}
+ .z-home{grid-template-columns:minmax(0,4fr) minmax(0,6fr);align-items:start}
+ .z-home .z-board{grid-column:2;grid-row:1/4}
+ .z-home .z-actions,.z-home .zx-links{grid-column:1}
+ .z-terminal .z-strategies{grid-template-columns:repeat(3,minmax(0,1fr))}
+ .z-terminal .z-library{max-width:1100px;margin-inline:auto;width:100%}
+}
+.zx-popup{position:fixed;z-index:999;right:16px;top:76px;width:min(380px,calc(100% - 32px));display:grid;gap:12px;border-left:5px solid #C96F4F}

@@ -5,7 +5,7 @@ import { resolveScanUniverse } from "@/lib/agents/scan-universe";
 import { dispatchOpportunityNotifications } from "@/lib/notifications/opportunity-dispatch";
 import { fail, ok } from "@/lib/security/api-response";
 
-function allowed(request:Request){const secret=process.env.CRON_SECRET;return Boolean(secret&&request.headers.get("authorization")===`Bearer ${secret}`)}
+function allowed(request:Request){return [process.env.CRON_SECRET,process.env.ZERION_SCAN_TOKEN].some(secret=>!!secret&&request.headers.get("authorization")===`Bearer ${secret}`)}
 async function run(request:Request){
   if(!allowed(request))return fail("UNAUTHORIZED","Cron authorization required",401);
   try{

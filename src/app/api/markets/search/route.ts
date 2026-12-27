@@ -1,6 +1,7 @@
 import { NextRequest } from "next/server";
 import { getCoinDcxFuturesActiveInstruments, getCoinDcxMarketDetails } from "@/lib/brokers/coindcx-core";
 import { getConnectedMt5Credentials } from "@/lib/brokers/connection-store";
+import {scannerMt5} from "@/lib/market-data/candle-service";
 import { mt5BridgeClient } from "@/lib/brokers/mt5-bridge-client";
 import { sanitizedUpstoxError } from "@/lib/brokers/upstox-errors";
 import { searchMarketCatalog } from "@/lib/market/market-catalog";
@@ -8,9 +9,7 @@ import { isIndianMarket } from "@/lib/market-data/providers/upstox/instrument-ma
 import { markIndianStaticUnavailable } from "@/lib/market-data/providers/upstox/provider-availability";
 import { searchUpstoxIndianInstruments } from "@/lib/market-data/providers/upstox/instrument-resolver";
 import { getServerSession } from "@/lib/supabase/server-auth";
-import { ForexResearchClient } from "@/lib/market-data/providers/biquote/research-client";
-import { forexResearchEnabled } from "@/lib/market-data/providers/biquote/demo-service";
-import { belongsToWorkspace, matchForexCatalog } from "@/lib/market/workspace-search";
+import { belongsToWorkspace } from "@/lib/market/workspace-search";
 import { ok, fail } from "@/lib/security/api-response";
 import type { MarketInstrument, MarketKind } from "@/types/market";
 
@@ -38,9 +37,9 @@ async function crypto(query: string) {
   const out: MarketInstrument[] = [];
   try {
     for (const row of await getCoinDcxMarketDetails()) {
-      const pair = String(row.pair ?? ""), code = String(row.coindcx_name ?? ""), base = String(row.base_currency_short_name ?? ""), quote = String(row.target_currency_short_name ?? ""), symbol = base && quote ? `${base}/${quote}` : code.replace("_", "/");
+      const pair = String(row.pair ?? ""), code = String(row.coindcx_name ?? ""), base = String(row.base_currency_short_name ?? ""), quote = String(row.target_currency_short_name ?? ""), symbol = /^B-[A-Z0-9]+_[A-Z0-9]+$/i.test(pair)?pair.slice(2).replace("_","/"):base && quote ? `${quote}/${base}` : code.replace("_", "/");
       if (!`${pair}${code}${base}${quote}${symbol}`.toUpperCase().replace(/[^A-Z0-9]/g, "").includes(normalized)) continue;
-      out.push({ id: `coindcx:${pair || code}`, symbol, displayName: `${symbol} · Spot`, market: "crypto", exchange: "COINDCX", currency: quote || "USDT", tickSize: 1e-8, lotSize: 1e-8, enabled: true, providerRequired: true });
+      out.push({ id: `coindcx:${pair || code}`, symbol, displayName: `${symbol} · Spot`, market: "crypto", exchange: "COINDCX", currency: symbol.split("/")[1] || base || "USDT", tickSize: 1e-8, lotSize: 1e-8, enabled: true, providerRequired: true });
     }
   } catch {}
   try {
@@ -55,7 +54,8 @@ async function crypto(query: string) {
 
 async function forex(query: string) {
   try {
-    const credentials = await getConnectedMt5Credentials();
+    const credentials = await getConnectedMt5Credentials().catch(()=>scannerMt5());
+    if(!credentials)return [];
     const body = await mt5BridgeClient.marketSymbols(credentials, query) as { symbols?: Record<string, unknown>[] };
     return (body.symbols ?? []).map((row) => ({
       id: `forex:${String(row.name ?? "")}`, symbol: String(row.name ?? ""), displayName: String(row.description ?? row.name ?? ""),
@@ -71,19 +71,10 @@ export async function GET(request: NextRequest) {
   const market = request.nextUrl.searchParams.get("market") as MarketKind | null;
   const workspace = request.nextUrl.searchParams.get("workspace");
   if (workspace === "forex") {
-    if (!(await getServerSession())) return fail("AUTH_REQUIRED", "Sign in to search Forex research instruments.", 401);
-    if (!forexResearchEnabled()) return fail("FOREX_UNAVAILABLE", "Forex research is not enabled.", 503);
+    if (!(await getServerSession())) return fail("AUTH_REQUIRED","Sign in to access MT5.",401);
     if (!query.trim()) return ok([]);
-    try {
-      const rows = matchForexCatalog(await new ForexResearchClient().symbols(), query);
-      return ok(rows.map(row => ({
-        id: "biquote-research:" + row.symbol, symbol: row.symbol, displayName: row.description,
-        market: "forex" as const, exchange: "BIQUOTE", currency: "", tickSize: 0, lotSize: 0,
-        enabled: true, providerRequired: true, provider: "biquote-indicative",
-      } satisfies MarketInstrument)));
-    } catch {
-      return fail("FOREX_UNAVAILABLE", "Forex catalogue is currently unavailable.", 503);
-    }
+    const rows=await forex(query.replace(/[\s/]/g,""));
+    return rows.length ? ok(rows) : fail("FOREX_UNAVAILABLE","No matching MT5 symbol. Check your Exness connection and server in Brokers.",503);
   }
   if (workspace === "india") {
     if (!query.trim()) return ok([]);

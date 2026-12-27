@@ -1,4 +1,5 @@
 import "server-only";
+import {matchMt5} from "./core-chart";
 
 import { getCoinDcxFuturesTrades, getCoinDcxTicker } from "@/lib/brokers/coindcx-core";
 import { mt5BridgeClient } from "@/lib/brokers/mt5-bridge-client";
@@ -49,7 +50,7 @@ async function resolve(requested: string): Promise<Resolved | null> {
   const cached = resolutionCache.get(cacheKey); if (cached) return cached;
   let resolved: Resolved | null = null;
   if (requested.toLowerCase().startsWith("forex:") || isForex(requested)) {
-    const symbol = requested.replace(/^forex:/i, "").trim().toUpperCase();
+    const symbol = requested.replace(/^forex:/i, "").trim().replace("/","");
     resolved = { requested, symbol, instrumentId: `forex:${symbol}`, provider: "forex", providerKey: symbol };
   } else if (requested.toLowerCase().startsWith("coindcx-futures:")) {
     const pair = cryptoPair(requested);
@@ -163,6 +164,13 @@ async function scannerMt5Credentials():Promise<Mt5UserCredentials|null>{
 
 async function mt5Quote(resolved: Resolved, credentials: Mt5UserCredentials): Promise<MarketQuote | null> {
   try {
+    if(["EURUSD","XAUUSD"].includes(resolved.providerKey)){
+      const body=await mt5BridgeClient.marketSymbols(credentials,resolved.providerKey);
+      const symbols=Array.isArray(body.symbols)?body.symbols.map(r=>({symbol:String(r.name??"")})):[];
+      const hit=matchMt5(symbols,resolved.providerKey);
+      if(!hit)return null;
+      resolved={...resolved,providerKey:hit.symbol,instrumentId:"forex:"+hit.symbol};
+    }
     const [tickPayload, candlePayload] = await Promise.all([mt5BridgeClient.quoteTick(credentials, resolved.providerKey), mt5BridgeClient.quoteCandles(credentials, resolved.providerKey).catch(()=>({candles:[]}))]);
     const tick = tickPayload as Row, candles = Array.isArray((candlePayload as { candles?: unknown[] }).candles) ? (candlePayload as { candles: Row[] }).candles : [];
     const latest = candles.at(-1) ?? {}, previous = candles.at(-2) ?? latest;

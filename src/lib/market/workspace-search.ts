@@ -3,14 +3,14 @@ import type { MarketInstrument } from "@/types/market";
 export type MarketWorkspace = "india" | "forex" | "crypto";
 export const marketSuggestions: Record<MarketWorkspace, readonly string[]> = {
   india: ["NIFTY 50", "BANKNIFTY", "RELIANCE", "TCS"],
-  forex: ["EURUSD", "GBPUSD", "USDJPY", "AUDUSD", "USDCHF", "USDCAD", "NZDUSD"],
+  forex: ["XAUUSD","EURUSD", "GBPUSD", "USDJPY", "AUDUSD", "USDCHF", "USDCAD", "NZDUSD"],
   crypto: ["BTC", "ETH", "SOL"],
 };
 
 export function belongsToWorkspace(row: MarketInstrument, workspace: MarketWorkspace) {
   if (workspace === "india") return row.id.startsWith("upstox:") && (row.market.startsWith("indian-") || row.market === "commodity" || row.market === "etf");
   if (workspace === "crypto") return row.market === "crypto" && (row.id.startsWith("coindcx:") || row.id.startsWith("coindcx-futures:"));
-  return row.market === "forex" && row.id.startsWith("biquote-research:");
+  return row.market === "forex" && row.id.startsWith("forex:");
 }
 
 export function workspaceInstrumentHref(row: MarketInstrument) {

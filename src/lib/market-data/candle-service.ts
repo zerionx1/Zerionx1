@@ -103,7 +103,7 @@ function aggregate(rows: Candle[], tf: Timeframe) {
     }));
 }
 
-function scannerMt5(): Mt5UserCredentials | null {
+export function scannerMt5(): Mt5UserCredentials | null {
   // Dedicated data account only; never borrow another user's trading credentials.
   const login = process.env.MT5_DATA_LOGIN?.trim() ?? "";
   const password = process.env.MT5_DATA_PASSWORD ?? "";
@@ -152,7 +152,7 @@ export async function loadMarketCandles(
       provider = "mt5";
       const symbol = id.replace(/^forex:/i, "");
       const credentials =
-        mode === "scanner" ? scannerMt5() : await getConnectedMt5Credentials();
+        mode === "scanner" ? scannerMt5() : await getConnectedMt5Credentials().catch(()=>scannerMt5());
       if (!credentials) {
         throw new Error("No connected MT5 account is available for Forex candles");
       }

@@ -9,12 +9,13 @@ import {LiveTradingCommandCenter} from "@/components/live/live-trading-command-c
 import type {MarketQuote} from "@/types/market";
 import type {PaperAccount} from "@/types/paper-trading";
 import {useTradingMode} from "./trading-mode";
-function MarketBoard(){
+export function MarketBoard({group="all"}:{group?:"india"|"forex"|"crypto"|"all"}){
+ const groupsToShow=["india","forex","crypto"];
  const [quotes,setQuotes]=useState<MarketQuote[]>([]),[loading,setLoading]=useState(true),[refresh,reload]=useState(0);
  useEffect(()=>{
   const controller=new AbortController();
   const timers:number[]=[];
-  const groups=[coreSymbols.slice(0,2),coreSymbols.slice(2,3),coreSymbols.slice(3)];
+  const groups=[coreSymbols.slice(0,2),coreSymbols.slice(2,4),coreSymbols.slice(4)].filter((_,i)=>group==="all"||["india","forex","crypto"][i]===group);
   let pending=groups.length;
   async function load(group:typeof groups[number],first=false){
    const requested=new Set(group.map(key));
@@ -38,12 +39,13 @@ function MarketBoard(){
   groups.forEach(group=>void load(group,true));
   document.addEventListener("visibilitychange",focus);
   return()=>{controller.abort();timers.forEach(clearTimeout);document.removeEventListener("visibilitychange",focus)};
- },[refresh]);
- return <section className="z-card z-board"><div className="z-row"><h2>Markets</h2><button className="z-icon" aria-label="Refresh markets" onClick={()=>reload(v=>v+1)}><RefreshCw size={18}/></button></div>
+ },[refresh,group]);
+ return <section className="z-card z-board"><div className="z-row"><h2><Link href="/dashboard/markets">Markets ↗</Link></h2><button className="z-icon" aria-label="Refresh markets" onClick={()=>reload(v=>v+1)}><RefreshCw size={18}/></button></div>
  {coreSymbols.map((s,i)=>{
+  if(group!=="all"&&groupsToShow[Math.floor(i/2)]!==group)return null;
   const q=quotes.find(x=>x.source==="provider"&&key(x.symbol)===key(s)&&Number.isFinite(x.price)&&x.price>0);
   const fresh=q&&!q.delayed&&isRecentMarketEvent(q.timestamp);
-  return <Link key={s} href={"/dashboard/charts?symbol="+encodeURIComponent(s)}><span className="z-code">{["N","B","Au","X","₿","Ξ"][i]}</span><span><strong>{s}</strong><small>{i<2?"India · INR":i===2?"Gold · USD":"Crypto · USDT"}</small></span><span className="z-quote"><b>{q?q.price.toLocaleString("en-IN",{maximumFractionDigits:5}):"—"}</b><small>{fresh?"Live":q?"Last quote":loading?"Updating…":"No quote"}</small></span><ChevronRight size={16}/></Link>
+  return <Link key={s} href={"/dashboard/charts?symbol="+encodeURIComponent(s)}><span className="z-code">{["N","B","Au","€","₿","Ξ"][i]}</span><span><strong>{s}</strong><small>{i<2?"India · INR":i<4?"Forex · USD":"Crypto · USDT"}</small></span><span className="z-quote"><b>{q?q.price.toLocaleString("en-IN",{maximumFractionDigits:5}):"—"}</b><small>{fresh?"Live":q?"Last quote":loading?"Updating…":"No quote"}</small></span><ChevronRight size={16}/></Link>
  })}</section>
 }
 export function MobileHome({account,rate}:{account:PaperAccount|null;rate:PaperDisplayRate|null}){
@@ -59,5 +61,5 @@ export function MobileHome({account,rate}:{account:PaperAccount|null;rate:PaperD
  {account?<div className="z-split"><span>Available<b>{hide?"••••":money(account.buyingPower).primary}</b></span><span>Total P&amp;L<b>{hide?"••••":money(account.totalPnl).primary}</b></span></div>:<button onClick={()=>location.reload()}>Retry</button>}
  <Link href="/dashboard/paper/account">Manage funds<ArrowUpRight size={16}/></Link></section>:<LiveTradingCommandCenter compact/>}
  <div className="z-actions"><Link className="z-solid" href={mode==="paper"?"/dashboard/paper/order":"/dashboard/brokers"}>{mode==="paper"?"Paper order":"Brokers"}<ArrowUpRight size={17}/></Link><Link className="z-solid" href="/dashboard/notifications">Trade ideas<ChevronRight size={17}/></Link></div>
- <MarketBoard/></main>
+ <MarketBoard/><div className="z-card zx-links">{[["markets","Markets"],["markets/fno","Option chain"],["brokers","Connect brokers"],["ai","AI chat"]].map(([to,title])=><Link key={to} href={"/dashboard/"+to}>{title}<ArrowUpRight size={16}/></Link>)}</div></main>
 }

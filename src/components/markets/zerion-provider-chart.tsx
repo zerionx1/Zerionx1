@@ -9,7 +9,7 @@ import type { Candle, MarketInstrument, Timeframe } from "@/types/market";
 
 type Props = { instrument:MarketInstrument|null; symbol:string; timeframe:Timeframe; height?:number; priceLines?:ChartPriceLine[]; onExitPriceLine?:(line:ChartPriceLine)=>void; exitBusyId?:string };
 const identity=(value:string)=>value.trim().toUpperCase();
-const symbolKey=(value:string)=>identity(value).replace(/[^A-Z0-9]/g,"");
+import {chartSearch,chartMatch} from "@/lib/market/core-chart";
 const backed=(instrument:MarketInstrument)=>/^(upstox|coindcx|coindcx-futures|forex):/i.test(instrument.id)&&instrument.providerAvailability!=="unavailable";
 export function ZerionProviderChart(props:Props) {
  return <ProviderChart key={JSON.stringify([props.instrument?.id??props.symbol,props.timeframe])} {...props}/>;
@@ -27,11 +27,10 @@ function ProviderChart({instrument,symbol,timeframe,height=700,priceLines=[],onE
      try{
        let selected=instrument&&backed(instrument)?instrument:null;
        if(!selected){
-         const response=await fetch("/api/markets/search?q="+encodeURIComponent(symbol),{cache:"no-store",signal:controller.signal});
+         const response=await fetch(chartSearch(symbol),{cache:"no-store",signal:controller.signal});
          const body=await response.json();
          const rows=(body.data??[]) as MarketInstrument[];
-         const wanted=symbolKey(symbol);
-         selected=rows.find(row=>backed(row)&&(symbolKey(row.symbol)===wanted||symbolKey(row.displayName)===wanted||(wanted==="NIFTY"&&symbolKey(row.symbol)==="NIFTY50")))??null;
+         selected=chartMatch(rows,symbol)??null;
        }
        if(!selected)throw new Error("Instrument not available");
        if(controller.signal.aborted)return;
@@ -42,7 +41,7 @@ function ProviderChart({instrument,symbol,timeframe,height=700,priceLines=[],onE
        const rows=normalizeProviderCandles((body.data?.candles??[]) as Candle[]);
        if(!rows.length)throw new Error("No historical prices");
        if(!controller.signal.aborted){setCandles(rows);setMessage(body.data?.cached?"Saved price history":"Provider price history");}
-     }catch{if(!controller.signal.aborted)setMessage("Price history is temporarily unavailable. Try again.");}
+     }catch{if(!controller.signal.aborted)setMessage(/^(XAUUSD|EURUSD)/i.test(symbol)?"MT5 prices unavailable. Check Exness in Brokers and search for the exact server symbol.":"Price history is temporarily unavailable. Try again.");}
      finally{if(!controller.signal.aborted)setLoading(false);}
    }
    void load();return()=>controller.abort();
