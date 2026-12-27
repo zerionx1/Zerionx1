@@ -1,7 +1,7 @@
 "use client";
 import {screenHistory} from "@/lib/activity/screen-history";
 import Link from "next/link";
-import {usePathname,useRouter} from "next/navigation";
+import {usePathname,useRouter,useSearchParams} from "next/navigation";
 import {useState,useEffect,useRef,type ReactNode} from "react";
 import {Bell,ChartCandlestick,ChartNoAxesCombined,Wallet,Home,Menu,X,Layers,Notebook,ShieldCheck,SlidersHorizontal,Globe,Plug,Bookmark,LogOut,PanelsTopLeft,ArrowUpRight,History} from "lucide-react";
 import {TradingMode,SwitchMode,type Mode} from "@/components/mobile/trading-mode";
@@ -17,6 +17,20 @@ export function DashboardShell({children,owner,founder}:{children:ReactNode;owne
  const [ready,setReady]=useState(false);
  const [logoutError,error]=useState(false);
  const storage="zx-mode-"+owner;
+ const params=useSearchParams();
+ const visited=useRef(false);
+ const [canBack,back]=useState(false);
+ useEffect(()=>{
+  if(visited.current||history.state?.zxBack)back(true);
+  if(visited.current)history.replaceState({...history.state,zxBack:true},"",location.href);
+  visited.current=true;
+  if(path!=="/dashboard/charts")return;
+  try{
+   const k=storage+"-chart",saved=sessionStorage.getItem(k);
+   if(params.has("symbol")||params.has("instrument"))sessionStorage.setItem(k,params.toString());
+   else if(saved)router.replace(path+"?"+new URLSearchParams(saved),{scroll:false});
+  }catch{}
+ },[params,path,router,storage]);
  const account=mode==="paper"?"/paper":"/live-trading";
  function setMode(m:Mode){
   if(path.startsWith("/dashboard/paper")||path.startsWith("/dashboard/live-trading")||path.startsWith("/dashboard/markets/forex/paper"))router.replace("/dashboard?mode="+m);
@@ -52,7 +66,7 @@ export function DashboardShell({children,owner,founder}:{children:ReactNode;owne
  <div className="z-mode-line"><SwitchMode/><span>{mode==="live"?"Real account":"Virtual funds"}</span></div>
  <Link href="/dashboard/notifications" className="z-icon" aria-label="Notifications"><Bell size={21}/></Link></header>
  <nav className="zx-wide-nav" aria-label="Workspace">{[...tabs,...menu.slice(0,5)].map(([name,to,Icon])=><Link key={to} aria-current={path==="/dashboard"+to?"page":undefined} href={"/dashboard"+to}><Icon size={16}/>{name}</Link>)}</nav>
- <div className="z-content" key={mode}>{children}</div>
+ <div className="z-content" key={mode}>{path!=="/dashboard"&&<button className="zx-back" onClick={()=>canBack?router.back():router.push("/dashboard")}>← Back</button>}{children}</div>
  <nav aria-label="Main tabs" className="z-dock">{tabs.map(([title,to,Icon])=><Link key={to} href={"/dashboard"+to} aria-current={path==="/dashboard"+to?"page":undefined}><Icon size={21}/>{title}</Link>)}</nav>
  <dialog aria-label="Main menu" className="z-drawer" ref={dialog} onClick={e=>{if(e.target===dialog.current)dialog.current?.close()}}>
  <div><div className="z-row"><h2>Menu</h2><button className="z-icon" aria-label="Close menu" onClick={()=>dialog.current?.close()}><X/></button></div>

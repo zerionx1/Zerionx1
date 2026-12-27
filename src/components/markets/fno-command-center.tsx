@@ -1,6 +1,7 @@
 "use client";
 
 import {useTradingMode} from "@/components/mobile/trading-mode";
+import {useSearchParams} from "next/navigation";
 import Link from "next/link";
 import { LoaderCircle, RefreshCw, Search } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState, useRef } from "react";
@@ -54,12 +55,21 @@ const fmt = (value: number | null, digits = 2) =>
 
 export function FnoCommandCenter() {
   const {mode}=useTradingMode();
-  const [underlying, setUnderlying] = useState("NIFTY 50");
+  const [detail,showDetail]=useState(false);
+  const params=useSearchParams();
+  const underlying=params.get("underlying")?.trim().slice(0,80)||"NIFTY 50";
+  const expiry=params.get("expiry")?.slice(0,10)||"";
+  function navigate(symbol:string,date=""){
+    request.current?.abort();
+    setData(null);
+    history.pushState(null,"","?"+new URLSearchParams({underlying:symbol,expiry:date}));
+  }
   const [custom, setCustom] = useState("");
-  const [expiry, setExpiry] = useState("");
-  const [data, setData] = useState<Payload | null>(null);
+
+  const [payload, setData] = useState<Payload | null>(null);
   const [underlyingInstrument, setUnderlyingInstrument] =
     useState<MarketInstrument | null>(null);
+  const data=payload?.requested===underlying&&(!expiry||payload.expiry===expiry)?payload:null;
   const [busy, setBusy] = useState(true);
   const [message, setMessage] = useState("");
 
@@ -97,6 +107,16 @@ export function FnoCommandCenter() {
     return ()=>{clearInterval(id);request.current?.abort()};
   }, [load]);
 
+  const chainBox=useRef<HTMLDivElement>(null);
+  const lastChain=useRef("");
+  const spot=Number(data?.chain[0]?.underlying_spot_price);
+  const nearest=spot>0?data?.chain.reduce((best,r)=>Math.abs(Number(r.strike_price)-spot)<Math.abs(best-spot)?Number(r.strike_price):best,Infinity):undefined;
+  useEffect(()=>{
+   const box=chainBox.current,atm=box?.querySelector<HTMLElement>("[data-atm=true]");
+   if(!box||!atm||lastChain.current===underlying+expiry)return;
+   lastChain.current=underlying+expiry;
+   box.scrollTop=atm.getBoundingClientRect().top-box.getBoundingClientRect().top-box.clientHeight/2;
+  },[nearest,underlying,expiry]);
   const contractByKey = useMemo(() => {
     const map = new Map<string, Contract>();
     for (const contract of data?.contracts ?? []) map.set(contract.instrumentKey, contract);
@@ -121,8 +141,7 @@ export function FnoCommandCenter() {
   };
 
   function choose(value: string) {
-    if(value===underlying)return; request.current?.abort();setUnderlyingInstrument(null);setUnderlying(value);
-    setExpiry("");
+    if(value===underlying)return; request.current?.abort();setUnderlyingInstrument(null);navigate(value);
     setData(null);
   }
 
@@ -170,7 +189,7 @@ export function FnoCommandCenter() {
         </div>
         <div className="mt-4">
           <ZerionProviderChart
-            instrument={underlyingInstrument}
+            instrument={data?underlyingInstrument:null}
             symbol={underlying}
             timeframe="5m"
             height={520}
@@ -183,7 +202,7 @@ export function FnoCommandCenter() {
           <div><p className="eyebrow">OPTION CHAIN</p><h3>{underlying} · {data?.expiry || "expiry"}</h3></div>
           <label className="min-w-[190px]">
             Expiry
-            <select value={expiry||data?.expiry||""} onChange={(e) => {request.current?.abort();setData(null);setExpiry(e.target.value)}}>
+            <select value={expiry||data?.expiry||""} onChange={(e) => {request.current?.abort();setData(null);navigate(underlying,e.target.value)}}>
               {(data?.expiries ?? []).map((value) => <option key={value}>{value}</option>)}
             </select>
           </label>
@@ -192,10 +211,11 @@ export function FnoCommandCenter() {
         {busy&&!data ? (
           <div className="flex min-h-48 items-center justify-center"><LoaderCircle className="h-6 w-6 animate-spin" /></div>
         ) : (
-          <div className="mt-4 overflow-x-auto">
-            <table className="w-full min-w-[1120px] text-center text-xs">
+          <><button className="z-control" aria-pressed={detail} onClick={()=>showDetail(!detail)}>{detail?"Compact chain":"Show OI, volume, IV & Greeks"}</button>
+          <div ref={chainBox} className="mt-4 neo-chain" key={underlying+expiry} tabIndex={0}>
+            <table className={detail?"detail":"compact"}>
               <thead>
-                <tr><th colSpan={5}>CALL</th><th>STRIKE</th><th colSpan={5}>PUT</th></tr>
+                <tr><th colSpan={detail?5:2}>CALL</th><th>STRIKE</th><th colSpan={detail?5:2}>PUT</th></tr>
                 <tr><th>OI</th><th>Vol</th><th>IV</th><th>LTP</th><th>Trade</th><th>Price</th><th>Trade</th><th>LTP</th><th>IV</th><th>Vol</th><th>OI</th></tr>
               </thead>
               <tbody>
@@ -209,15 +229,15 @@ export function FnoCommandCenter() {
                   const callContract = callKey ? contractByKey.get(callKey) : undefined;
                   const putContract = putKey ? contractByKey.get(putKey) : undefined;
                   return (
-                    <tr key={`${row.strike_price ?? index}-${row.expiry_date ?? ""}`} className="border-t border-[#D9C9B2]">
+                    <tr data-atm={nearest!=null&&Number(row.strike_price)===nearest} key={`${row.strike_price ?? index}-${row.expiry_date ?? ""}`} className="border-t border-[#F1DDE0]">
                       <td>{fmt(numberFrom(callMD, "oi", "open_interest"), 0)}</td>
                       <td>{fmt(numberFrom(callMD, "volume", "vol"), 0)}</td>
                       <td>{fmt(numberFrom(callG, "iv", "implied_volatility"))}<small className="block opacity-60">Δ {fmt(numberFrom(callG,"delta"),3)} · Γ {fmt(numberFrom(callG,"gamma"),4)} · Θ {fmt(numberFrom(callG,"theta"),2)} · V {fmt(numberFrom(callG,"vega"),2)}</small></td>
-                      <td><Link href={href(callKey)} className="inline-block min-w-16 rounded-lg px-3 py-3 hover:bg-[#F8F6EE]">{fmt(numberFrom(callMD, "ltp", "last_price"))}</Link></td>
-                      <td><div className="flex gap-1">{callContract&&callContract.lotSize>0?<Link className="luxury-filter" href={mode==="paper"?paperHref(callKey):liveHref(callKey)}>{mode==="paper"?"Paper":"Real"}</Link>:"—"}</div><small className="mt-1 block max-w-48 break-all opacity-60">{callContract?`Lot ${callContract.lotSize} · ${callKey}`:(callKey??"—")}</small></td>
-                      <td className="bg-[#F8F6EE]/[.035] py-3 font-semibold">{fmt(Number(row.strike_price ?? 0))}</td>
-                      <td><div className="flex gap-1">{putContract&&putContract.lotSize>0?<Link className="luxury-filter" href={mode==="paper"?paperHref(putKey):liveHref(putKey)}>{mode==="paper"?"Paper":"Real"}</Link>:"—"}</div><small className="mt-1 block max-w-48 break-all opacity-60">{putContract?`Lot ${putContract.lotSize} · ${putKey}`:(putKey??"—")}</small></td>
-                      <td><Link href={href(putKey)} className="inline-block min-w-16 rounded-lg px-3 py-3 hover:bg-[#F8F6EE]">{fmt(numberFrom(putMD, "ltp", "last_price"))}</Link></td>
+                      <td><Link href={href(callKey)} className="inline-block min-w-16 rounded-lg px-3 py-3 hover:bg-[#F1DDE0]">{fmt(numberFrom(callMD, "ltp", "last_price"))}</Link></td>
+                      <td><div className="flex gap-1">{callContract&&callContract.lotSize>0?<Link className="luxury-filter" href={mode==="paper"?paperHref(callKey):liveHref(callKey)}>{mode==="paper"?"Paper":"Real"}</Link>:"—"}</div><small className="chain-key">{callContract?`Lot ${callContract.lotSize} · ${callKey}`:(callKey??"—")}</small></td>
+                      <td className="bg-[#F1DDE0]/[.035] py-3 font-semibold">{fmt(Number(row.strike_price ?? 0))}</td>
+                      <td><div className="flex gap-1">{putContract&&putContract.lotSize>0?<Link className="luxury-filter" href={mode==="paper"?paperHref(putKey):liveHref(putKey)}>{mode==="paper"?"Paper":"Real"}</Link>:"—"}</div><small className="chain-key">{putContract?`Lot ${putContract.lotSize} · ${putKey}`:(putKey??"—")}</small></td>
+                      <td><Link href={href(putKey)} className="inline-block min-w-16 rounded-lg px-3 py-3 hover:bg-[#F1DDE0]">{fmt(numberFrom(putMD, "ltp", "last_price"))}</Link></td>
                       <td>{fmt(numberFrom(putG, "iv", "implied_volatility"))}<small className="block opacity-60">Δ {fmt(numberFrom(putG,"delta"),3)} · Γ {fmt(numberFrom(putG,"gamma"),4)} · Θ {fmt(numberFrom(putG,"theta"),2)} · V {fmt(numberFrom(putG,"vega"),2)}</small></td>
                       <td>{fmt(numberFrom(putMD, "volume", "vol"), 0)}</td>
                       <td>{fmt(numberFrom(putMD, "oi", "open_interest"), 0)}</td>
@@ -227,7 +247,7 @@ export function FnoCommandCenter() {
               </tbody>
             </table>
             {!data?.chain?.length ? <p className="py-8 text-center opacity-50">No provider option-chain rows returned.</p> : null}
-          </div>
+          </div></>
         )}
       </section>
     </div>

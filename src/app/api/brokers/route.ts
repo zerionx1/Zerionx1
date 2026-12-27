@@ -87,10 +87,11 @@ async function connectCoinDcx(
     );
 
   const info = await verifyCoinDcxCredentials({ apiKey, apiSecret });
+  if(!info||typeof info!=="object"||(Array.isArray(info)?!info.length:!Object.keys(info).length))return fail("EMPTY_RESPONSE","No CoinDCX profile received.",503);
   const existing = (
     await select(
       "broker_connections",
-      `owner_id=eq.${userId}&broker_key=eq.coindcx&limit=1`,
+      `owner_id=eq.${userId}&broker_key=eq.coindcx&order=updated_at.desc&limit=1`,
     )
   )[0];
 
@@ -102,7 +103,7 @@ async function connectCoinDcx(
       api_secret: apiSecret,
     }),
     verified_at: new Date().toISOString(),
-    account_info_present: Array.isArray(info) && info.length > 0,
+    account_info_present: true,
   };
 
   if (existing) {
@@ -177,13 +178,10 @@ export async function POST(request: Request) {
         apiSecret: body?.apiSecret ?? "",
       });
     } catch (error) {
-      return fail(
-        "BROKER_AUTH_FAILED",
-        error instanceof Error
-          ? error.message
-          : "CoinDCX credential verification failed.",
-        401,
-      );
+      const msg=error instanceof Error?error.message:"";
+      if(/ip address|whitelist|allowlist/i.test(msg))return fail("IP_RESTRICTED","IP restriction",403);
+      if(/fetch failed|timeout|timed out|429|50[0-9]/i.test(msg))return fail("PROVIDER","CoinDCX unreachable",503);
+      return fail("BROKER_AUTH_FAILED","Could not verify CoinDCX credentials.",401);
     }
   }
 

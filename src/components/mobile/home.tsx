@@ -12,10 +12,13 @@ import dynamic from "next/dynamic";
 import {useTradingMode} from "./trading-mode";
 const HomeChart=dynamic(()=>import("@/components/markets/zerion-provider-chart").then(m=>m.ZerionProviderChart),{ssr:false,loading:()=> <p role="status">Loading chart…</p>});
 function ChartPreview(){
+ const {owner}=useTradingMode();
+ const memory="zx-home-chart-"+owner;
+ useEffect(()=>{try{const saved=sessionStorage.getItem(memory);if(saved&&coreSymbols.some(x=>x===saved))setSymbol(saved)}catch{}},[memory]);
  const [symbol,setSymbol]=useState<string>(coreSymbols[0]);
  return <section className="z-card z-preview">
   <div className="z-row"><h2>Market chart</h2><Link className="z-control" href={"/dashboard/charts?symbol="+encodeURIComponent(symbol)}>Full chart <ArrowUpRight size={16}/></Link></div>
-  <div className="z-symbols" role="group" aria-label="Chart instrument">{coreSymbols.map(s=><button key={s} aria-pressed={symbol===s} onClick={()=>setSymbol(s)}>{s}</button>)}</div>
+  <div className="z-symbols" role="group" aria-label="Chart instrument">{coreSymbols.map(s=><button key={s} aria-pressed={symbol===s} onClick={()=>{setSymbol(s);try{sessionStorage.setItem(memory,s)}catch{}}}>{s}</button>)}</div>
   <HomeChart key={symbol} symbol={symbol} instrument={null} timeframe="5m" height={480}/>
  </section>;
 }

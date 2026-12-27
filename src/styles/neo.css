@@ -1,0 +1,444 @@
+@layer neo {
+  :root {
+    --ink: #421b29;
+    --wine: #702b40;
+    --rose: #a64c61;
+    --shell: #f1dde0;
+    --fog: var(--shell) !important;
+    --frost: none !important;
+    --lift:
+      7px 8px 18px #702b4026,
+      -6px -6px 14px color-mix(in srgb, var(--shell), white 70%) !important;
+    --well:
+      inset 3px 4px 8px #702b402b,
+      inset -4px -4px 8px color-mix(in srgb, var(--shell), white 64%);
+  }
+  body#zerion-app {
+    background: var(--shell) !important;
+    color: var(--ink) !important;
+    font:
+      16px/1.5 system-ui,
+      sans-serif !important;
+  }
+  #zerion-app * {
+    font-family:
+      system-ui,
+      -apple-system,
+      sans-serif !important;
+    font-variant-numeric: tabular-nums !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+  }
+  #zerion-app
+    :is(
+      .z-terminal,
+      .z-entry,
+      .auth-page,
+      #zerion-public-site,
+      .marketing-page,
+      .z-wait
+    ) {
+    background: var(--shell) !important;
+    color: var(--ink) !important;
+  }
+  .z-terminal {
+    --page: 100% !important;
+    width: 100% !important;
+    max-width: none !important;
+  }
+  .z-terminal
+    :is(
+      .z-content,
+      .z-library,
+      .zx-wide-nav,
+      .z-bar,
+      .z-home,
+      .dashboard-page,
+      .zx-chart-workspace
+    ),
+  #zerion-public-site .zx-site-main {
+    width: 100% !important;
+    max-width: none !important;
+    min-width: 0 !important;
+  }
+  .z-content {
+    padding-bottom: 100px !important;
+  }
+  .z-library,
+  .z-home {
+    gap: 22px !important;
+  }
+  :is(
+    .z-bar,
+    .z-dock,
+    .z-drawer,
+    .z-card,
+    .zx-wide-nav,
+    .auth-card,
+    .panel,
+    .glass-panel,
+    .glass-card,
+    .zx-product,
+    .zx-plan,
+    .zx-capability,
+    .zx-market-feature,
+    .zx-faq-list,
+    .zx-broker-card,
+    .zx-provider-intro,
+    .x1-luxury-panel,
+    .x1-metric-card,
+    .zx-chart-stage,
+    .zx-chart-commandbar,
+    .zx-final-message,
+    .x1-menu-group,
+    .zx-popup,
+    .zx-chart-results
+  ) {
+    background: var(--shell) !important;
+    color: var(--ink) !important;
+    border: 0 !important;
+    border-radius: 20px !important;
+    box-shadow: var(--lift) !important;
+    min-width: 0 !important;
+  }
+  .z-terminal
+    :is(
+      p,
+      label,
+      small,
+      summary,
+      .eyebrow,
+      .zx-chart-muted,
+      .z-quote,
+      .z-code,
+      .data-badge
+    ) {
+    color: var(--ink) !important;
+    opacity: 1 !important;
+    letter-spacing: normal !important;
+    line-height: 1.5 !important;
+  }
+  .z-terminal
+    :is(small, .eyebrow, .text-xs, .zx-chart-muted, .z-dock a, .data-badge) {
+    font-size: 14px !important;
+  }
+  .z-terminal
+    :is(
+      label,
+      p,
+      summary,
+      .z-quote,
+      .z-board strong,
+      .zx-chart-ohlc,
+      .zx-market-tabs button,
+      .zx-wide-nav a
+    ) {
+    font-size: 16px !important;
+  }
+  .z-terminal
+    :is(
+      .z-code,
+      .data-badge,
+      .z-mode,
+      .zx-market-tabs,
+      .z-symbols button,
+      .z-brokers button
+    ),
+  #zerion-app
+    :is(
+      input:not([type="checkbox"], [type="radio"], [type="range"]),
+      textarea,
+      select
+    ) {
+    color: var(--ink) !important;
+    background: var(--shell) !important;
+    box-shadow: var(--well) !important;
+    border: 0 !important;
+    border-radius: 13px !important;
+    max-width: 100% !important;
+  }
+  #zerion-app
+    :is(
+      input:not([type="checkbox"], [type="radio"], [type="range"]),
+      textarea,
+      select
+    ) {
+    font-size: 16px !important;
+    padding: 12px !important;
+  }
+  #zerion-app .zx-chart-search input {
+    padding-left: 40px !important;
+  }
+  #zerion-app ::placeholder {
+    color: var(--wine) !important;
+    opacity: 0.88 !important;
+  }
+  :is(
+    .z-control,
+    .zx-secondary-action,
+    .luxury-filter,
+    .zx-back,
+    .zx-chart-timeframes button,
+    .zx-google-button
+  ) {
+    background: var(--shell) !important;
+    color: var(--wine) !important;
+    box-shadow: var(--lift) !important;
+    border: 0 !important;
+    border-radius: 13px !important;
+    font-weight: 650 !important;
+    min-height: 42px !important;
+    padding: 9px 14px !important;
+  }
+  .zx-back {
+    margin: 4px 0 18px;
+  }
+  .zx-market-tabs button {
+    padding: 12px 6px !important;
+    min-height: 48px !important;
+    background: transparent !important;
+    color: var(--ink) !important;
+  }
+  #zerion-app
+    :is(
+      .z-solid,
+      .zx-primary-action,
+      .zx-auth-submit,
+      .luxury-filter--active,
+      .z-mode button[aria-pressed="true"],
+      button.is-active,
+      button[aria-pressed="true"],
+      .z-dock [aria-current="page"],
+      .zx-wide-nav [aria-current="page"],
+      .x1-menu-icon
+    ) {
+    background: var(--wine) !important;
+    color: var(--shell) !important;
+    border-radius: 13px !important;
+    box-shadow:
+      inset 1px 2px 4px #421b2966,
+      2px 3px 6px #702b4033 !important;
+  }
+  #zerion-app
+    :is(
+      .z-solid,
+      .zx-primary-action,
+      .zx-auth-submit,
+      .luxury-filter--active,
+      button.is-active,
+      button[aria-pressed="true"],
+      [aria-current="page"],
+      .x1-menu-icon
+    )
+    * {
+    color: inherit !important;
+  }
+  #zerion-app
+    :is(.z-balance, .zx-site-header, .zx-hero-copy, .zx-terminal-canvas) {
+    background: var(--ink) !important;
+    color: var(--shell) !important;
+    box-shadow: var(--lift) !important;
+  }
+  #zerion-app
+    :is(.z-balance, .zx-terminal-canvas)
+    :is(span, small, p, b, h2, a, strong, summary, .z-icon, .zx-chart-ohlc) {
+    color: var(--shell) !important;
+  }
+  #zerion-app
+    .zx-terminal-canvas
+    :is(.z-study, .zx-chart-toolbar, .zx-chart-ohlc, .neo-tools) {
+    background: var(--ink) !important;
+    gap: 10px;
+    flex-wrap: wrap !important;
+    white-space: normal !important;
+    height: auto !important;
+    padding: 10px !important;
+  }
+  #zerion-app .zx-terminal-canvas .neo-tools {
+    display: block !important;
+    padding: 0 12px 10px !important;
+  }
+  .neo-tools summary {
+    cursor: pointer;
+    padding: 10px 12px;
+    background: var(--wine);
+    border-radius: 12px;
+  }
+  #zerion-app .zx-terminal-canvas :is(.z-study, .zx-chart-toolbar) button {
+    color: var(--shell) !important;
+    background: var(--wine) !important;
+    border: 1px solid var(--rose) !important;
+    font-size: 15px !important;
+  }
+  #zerion-app
+    .zx-terminal-canvas
+    .zx-chart-toolbar
+    button[aria-pressed="true"] {
+    background: var(--shell) !important;
+    color: var(--ink) !important;
+  }
+  .zx-terminal-canvas .zx-chart-ohlc span {
+    white-space: normal !important;
+    overflow: visible !important;
+    font-size: 15px !important;
+  }
+  .z-study {
+    font-size: 15px !important;
+  }
+  .neo-chain {
+    max-height: 70dvh;
+    overflow: auto;
+    box-shadow: var(--well);
+    border-radius: 16px;
+  }
+  .neo-chain table {
+    width: 100% !important;
+    min-width: 0 !important;
+    table-layout: auto !important;
+    border-collapse: separate !important;
+    border-spacing: 0 !important;
+  }
+  .neo-chain :is(td, th, td *, th *) {
+    white-space: nowrap !important;
+    word-break: normal !important;
+    overflow-wrap: normal !important;
+    font-size: 16px !important;
+    line-height: 1.5 !important;
+    color: var(--ink) !important;
+    opacity: 1 !important;
+    text-align: center !important;
+  }
+  .neo-chain :is(td, th) {
+    padding: 12px !important;
+    background: var(--shell) !important;
+    border-bottom: 1px solid #702b4026 !important;
+  }
+  .neo-chain thead {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+  }
+  .neo-chain :is(th, td:nth-child(6)) {
+    background: var(--wine) !important;
+    color: var(--shell) !important;
+    font-weight: 700 !important;
+  }
+  .neo-chain
+    .compact
+    :is(tbody tr, thead tr:nth-child(2))
+    > :is(:nth-child(-n + 3), :nth-child(n + 9)),
+  .compact .chain-key {
+    display: none !important;
+  }
+  .neo-chain small {
+    display: block !important;
+    font-size: 14px !important;
+  }
+  .neo-chain tr:hover td:not(:nth-child(6)) {
+    background: #a64c611c !important;
+  }
+  @media (max-width: 720px) {
+    .z-terminal {
+      padding-inline: 10px !important;
+    }
+    .z-terminal
+      :is(.z-card, .panel, .zx-broker-card, .zx-chart-stage, .x1-luxury-panel) {
+      padding: 14px !important;
+    }
+    .z-terminal .zx-chart-stage {
+      padding: 6px !important;
+    }
+    .z-terminal .zx-market-tabs button,
+    .z-terminal .z-dock a {
+      font-size: 13px !important;
+    }
+    .z-terminal .z-dock {
+      width: calc(100% - 20px) !important;
+    }
+    .z-terminal .z-mode-line > span {
+      display: none !important;
+    }
+    .z-terminal .z-mode button {
+      min-height: 40px !important;
+    }
+    .neo-chain .compact :is(td, th, td a) {
+      padding: 9px 4px !important;
+      font-size: 14px !important;
+      min-width: 0 !important;
+    }
+    .neo-chain .compact td a {
+      box-shadow: none !important;
+    }
+  }
+  @media (min-width: 960px) {
+    .z-terminal {
+      padding-inline: clamp(20px, 2.4vw, 56px) !important;
+    }
+    .zx-wide-nav {
+      flex-wrap: wrap !important;
+      height: auto !important;
+    }
+    .zx-broker-card {
+      padding: clamp(24px, 3vw, 52px) !important;
+    }
+    .zx-coindcx-connect {
+      display: grid !important;
+      grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+      gap: 20px !important;
+    }
+  }
+}
+@layer neo {
+  .z-terminal .z-library label.neo-search {
+    display: flex !important;
+    align-items: center;
+    gap: 12px;
+  }
+  .neo-search input {
+    flex: 1;
+  }
+  .neo-pages {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+  .neo-pages span:first-of-type {
+    margin-right: auto;
+  }
+  .neo-pages button {
+    padding-inline: 12px !important;
+  }
+  .neo-chain [data-atm="true"] td {
+    border-block: 2px solid var(--rose) !important;
+  }
+  .neo-chain [data-atm="true"] td:nth-child(6) {
+    text-decoration: underline !important;
+    text-underline-offset: 5px;
+  }
+  #zerion-app .neo-tools summary {
+    padding: 10px 12px !important;
+    min-height: 44px;
+  }
+  .z-terminal .zx-back {
+    margin-bottom: 16px !important;
+  }
+  @media (max-width: 560px) {
+    .neo-pages {
+      display: grid;
+      grid-template-columns: 1fr 1fr 1fr;
+      text-align: center;
+    }
+    .neo-pages span:first-of-type {
+      grid-column: span 2;
+    }
+    .z-terminal .z-bar .z-brand {
+      font-size: 0 !important;
+      gap: 0;
+    }
+    .z-terminal .z-bar .z-brand img {
+      display: block !important;
+      width: 30px;
+    }
+  }
+}

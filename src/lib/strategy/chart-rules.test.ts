@@ -1,5 +1,5 @@
 import {describe,it,expect} from "vitest";
-import {profiles,rules,evaluateRule,validSetting} from "./chart-rules";
+import {profiles,rules,studyPlot,evaluateRule,validSetting} from "./chart-rules";
 import {reviewLevels} from "../risk/review-levels";
 import {safeEndpoint} from "../notifications/push-endpoint";
 import {paperMoney} from "../forex-paper/display-money";
@@ -45,4 +45,15 @@ describe("mobile safety",()=>{
   expect(paperMoney(1000,"INR",q,Date.parse(date)+86400000).secondary).toContain("Frankfurter 2026-12-21");
   expect(paperMoney(1000,"INR",q,Date.parse(date)+5*86400000).secondary).toBeNull();
  });
+});
+
+it("projects every preset from the same closed bars as its signals",()=>{
+ for(const [rule] of rules.entries()){
+  const s={name:"test",fast:9,slow:21,rule,id:"a",hidden:false};
+  const plot=studyPlot(bars,s);
+  expect(plot.points).toEqual(evaluateRule(bars,s));
+  expect(plot.lines.length).toBeGreaterThan(0);
+  expect(plot.lines.map(line=>line.slice(0,110))).toEqual(studyPlot(bars.slice(0,110),s).lines);
+  expect(plot.lines.every(line=>line.slice(21).every(Number.isFinite))).toBe(true);
+ }
 });

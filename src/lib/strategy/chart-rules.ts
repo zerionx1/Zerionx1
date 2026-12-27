@@ -20,7 +20,7 @@ export function validSetting(s:unknown):s is Setting{
 }
 export type Mark={index:number;side:"up"|"down"};
 // Only the prefix through i is read. A forming candle is excluded by the chart.
-export function evaluateRule(bars:Candle[],s:Setting):Mark[]{
+export function evaluateRule(bars:Candle[],s:Setting,plot?:(i:number,values:number[])=>void):Mark[]{
  if(!validSetting(s))return [];
  const {rule,fast,slow}=s;
  const marks:Mark[]=[];
@@ -65,9 +65,31 @@ export function evaluateRule(bars:Candle[],s:Setting):Mark[]{
    case 8:value=p>slowEMA+2*atr/fast?1:p<slowEMA-2*atr/fast?-1:0;break;
    case 9:value=p-fastEMA;up=fastEMA>slowEMA&&last<=0&&value>0;down=fastEMA<slowEMA&&last>=0&&value<0;break;
   }
+  if(plot){
+   switch(rule){
+    case 1:plot(i,[hi,lo]);break;
+    case 2:plot(i,[mid+2*sd,mid-2*sd,mid]);break;
+    case 3:case 7:plot(i,[value]);break;
+    case 4:plot(i,[b/fast,mid]);break;
+    case 5:plot(i,[bars[i-fast]!.close]);break;
+    case 6:if(volume)plot(i,[weight/volume]);break;
+    case 8:plot(i,[slowEMA+2*atr/fast,slowEMA-2*atr/fast,slowEMA]);break;
+    default:plot(i,[fastEMA,slowEMA]);
+   }
+  }
   if(![2,3,7,9].includes(rule)){up=last<=0&&value>0;down=last>=0&&value<0}
   if(up||down)marks.push({index:i,side:up?"up":"down"});
   last=value;
  }
  return marks;
+}
+
+export function studyPlot(bars:Candle[],setting:Setting){
+ const lines:(number|null)[][]=[];
+ const {fast,slow,rule}=setting;
+ const labels=[`EMA ${fast} / ${slow}`,`Prior high / low · ${slow}`,`Upper / lower / SMA ${slow}`,`RSI ${fast} · 30 / 70`,`SMA ${fast} / ${slow}`,`Close ${fast} bars ago`,`VWMA ${slow}`,`%K ${slow} · 20 / 80`,`Upper / lower / EMA ${slow}`,`EMA ${fast} / ${slow}`,`EMA ${fast} / ${slow} · MACD 9`];
+ const points=evaluateRule(bars,setting,(i,values)=>values.forEach((v,j)=>{
+  (lines[j]??=Array(bars.length).fill(null))[i]=v;
+ }));
+ return {name:setting.name,label:labels[rule],rule,points,lines,oscillator:rule===3||rule===7};
 }

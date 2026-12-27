@@ -12,13 +12,14 @@ type Row = Record<string, unknown>;
 function authLike(message: string) { return /401|403|auth|token|unauthor|expired|credential|login failed|invalid account/i.test(message); }
 async function mark(userId: string, key: string, status: string, row: Row, detail: Record<string, unknown>) {
   const metadata = (row.metadata ?? {}) as Row;
-  await update("broker_connections", `owner_id=eq.${userId}&broker_key=eq.${key}`, { status, metadata: { ...metadata, health: detail, health_checked_at: new Date().toISOString() }, updated_at: new Date().toISOString() }).catch(() => {});
+  if(!row.id||!row.updated_at)return;
+  await update("broker_connections", `owner_id=eq.${userId}&broker_key=eq.${key}&id=eq.${row.id}&updated_at=eq.${encodeURIComponent(String(row.updated_at))}`, { status, metadata: { ...metadata, health: detail, health_checked_at: new Date().toISOString() }, updated_at: new Date().toISOString() }).catch(() => {});
 }
 
 export async function GET() {
   const user = await currentUser();
   const rows = await select("broker_connections", `owner_id=eq.${user.id}&order=updated_at.desc`);
-  const byKey = new Map(rows.map(r => [String(r.broker_key), r]));
+  const byKey = new Map([...rows].reverse().map(r => [String(r.broker_key), r]));
   const out: Record<string, unknown> = {};
 
   const up = byKey.get("upstox");

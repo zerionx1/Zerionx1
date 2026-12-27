@@ -1,183 +1,160 @@
 "use client";
-
-import { FormEvent, useRef, useState } from "react";
-import {
-  Bot,
-  FileUp,
-  Mic,
-  Send,
-  ShieldCheck,
-  Sparkles,
-} from "lucide-react";
-
-type ChatMessage = {
-  id: string;
-  role: "user" | "assistant";
-  content: string;
-};
-
+import { chartProfile } from "@/lib/ai/chart-profile";
+import { useState, useRef } from "react";
+const prompts = [
+  "Summarize today's market conditions",
+  "Check for a 1:3 setup or explain why to wait",
+  "Review this chart and its risks",
+  "Explain my strategy",
+];
 export function ZerionAIWorkspace() {
-  const [messages, setMessages] = useState<ChatMessage[]>([
-    {
-      id: "welcome",
-      role: "assistant",
-      content:
-        "Tell me what you want to do. I can help build a strategy, explain a chart, prepare a backtest or create a trade proposal for your review.",
-    },
-  ]);
-  const [value, setValue] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [threadId, setThreadId] = useState<string | undefined>();
-  const fileRef = useRef<HTMLInputElement>(null);
-
-  async function submit(event: FormEvent) {
-    event.preventDefault();
-    const message = value.trim();
+  const [rows, set] = useState<string[]>([]),
+    [question, ask] = useState(""),
+    [error, warn] = useState(""),
+    [busy, wait] = useState(false),
+    [left, count] = useState<number>(),
+    [image, attach] = useState<string>();
+  const profile = useRef<(number | null)[] | null>(null);
+  const thread = useRef<string | undefined>(undefined);
+  async function send() {
+    const message = question.trim() || (image ? prompts[2] : "");
     if (!message || busy) return;
-
-    setValue("");
-    setMessages((current) => [
-      ...current,
-      { id: crypto.randomUUID(), role: "user", content: message },
-    ]);
-    setBusy(true);
-
+    wait(true);
+    warn("");
     try {
-      const response = await fetch("/api/ai/chat", {
+      const r = await fetch("/api/ai/chat", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ threadId, message }),
+        body: JSON.stringify({
+          message,
+          image,
+          profile: image ? profile.current : null,
+          threadId: thread.current,
+        }),
       });
-      const json = await response.json();
-
-      if (!response.ok) {
-        throw new Error(json.error?.message ?? "AI request failed");
+      const b = await r.json();
+      if (!r.ok) {
+        warn(b.error?.message || "Try again later.");
+        return;
       }
-
-      setThreadId(json.data?.threadId);
-      const text =
-        json.data?.result?.message ??
-        "PowerX is not connected yet. Zerion's non-AI tools can still be used.";
-
-      setMessages((current) => [
-        ...current,
-        {
-          id: crypto.randomUUID(),
-          role: "assistant",
-          content: String(text),
-        },
+      thread.current = b.data.threadId;
+      count(b.data.remaining);
+      set((old) => [
+        ...old,
+        message + (image ? " · Chart attached" : ""),
+        b.data.result.message,
       ]);
-    } catch (error) {
-      setMessages((current) => [
-        ...current,
-        {
-          id: crypto.randomUUID(),
-          role: "assistant",
-          content:
-            error instanceof Error ? error.message : "Something went wrong.",
-        },
-      ]);
+      ask("");
+      attach(undefined);
+    } catch {
+      warn("Connection interrupted. Check your network.");
     } finally {
-      setBusy(false);
+      wait(false);
     }
   }
-
   return (
-    <section className="zx-ai-shell">
-      <header className="zx-ai-header">
-        <div>
-          <p className="eyebrow">Zerion intelligence</p>
-          <h1>Ask Zerion to do the hard part.</h1>
-          <p>
-            Simple instructions in. Strategy, research, risk checks and
-            trade proposals out.
-          </p>
-        </div>
-        <div className="zx-ai-status">
-          <span />
-          PowerX-ready architecture
-        </div>
-      </header>
-
-      <div className="zx-ai-layout">
-        <aside className="zx-ai-quick-actions">
-          <p className="eyebrow">Quick actions</p>
-          {[
-            "Build a NIFTY strategy",
-            "Explain my open positions",
-            "Backtest this strategy",
-            "Find a Forex setup",
-            "Check my risk",
-          ].map((prompt) => (
-            <button key={prompt} type="button" onClick={() => setValue(prompt)}>
-              <Sparkles />
-              {prompt}
+    <div className="z-library">
+      <section className="z-card space-y-4">
+        <h2>Trading assistant</h2>
+        <p>
+          GPT-OSS 120B ·{" "}
+          {left === undefined ? "30 requests daily" : left + " requests left"} ·
+          Resets at midnight IST
+        </p>
+        <div className="flex flex-wrap gap-3">
+          {prompts.map((p) => (
+            <button className="z-control" key={p} onClick={() => ask(p)}>
+              {p}
             </button>
           ))}
-
-          <div className="zx-ai-safety">
-            <ShieldCheck />
-            <p>
-              Live orders stay behind final user confirmation even when AI
-              prepares the full trade.
-            </p>
-          </div>
-        </aside>
-
-        <div className="zx-chat-panel">
-          <div className="zx-chat-stream">
-            {messages.map((message) => (
-              <article
-                className={`zx-chat-message zx-chat-message--${message.role}`}
-                key={message.id}
-              >
-                <span>
-                  {message.role === "assistant" ? <Bot /> : "You"}
-                </span>
-                <p>{message.content}</p>
-              </article>
-            ))}
-            {busy ? (
-              <article className="zx-chat-message zx-chat-message--assistant">
-                <span><Bot /></span>
-                <p>Working on it…</p>
-              </article>
-            ) : null}
-          </div>
-
-          <form className="zx-chat-composer" onSubmit={submit}>
-            <textarea
-              value={value}
-              onChange={(event) => setValue(event.target.value)}
-              placeholder="Example: Build a 15 minute EUR/USD strategy with max 0.5% risk per trade…"
-              rows={3}
-            />
-
-            <div className="zx-chat-tools">
-              <input
-                ref={fileRef}
-                type="file"
-                className="hidden"
-                accept="image/*,.pdf,.csv,.txt"
-              />
-              <button
-                type="button"
-                title="Attach chart or file"
-                onClick={() => fileRef.current?.click()}
-              >
-                <FileUp />
-              </button>
-              <button type="button" title="Voice input architecture ready">
-                <Mic />
-              </button>
-              <button className="zx-send-button" type="submit" disabled={busy}>
-                <Send />
-                Send
-              </button>
-            </div>
-          </form>
         </div>
+      </section>
+      <div aria-live="polite" className="space-y-4">
+        {rows.map((text, i) => (
+          <article className="z-card whitespace-pre-wrap break-words" key={i}>
+            <strong>{i % 2 ? "Zerion" : "You"}</strong>
+            <p>{text}</p>
+          </article>
+        ))}
       </div>
-    </section>
+      <section className="z-card space-y-3">
+        <textarea
+          className="w-full"
+          rows={3}
+          maxLength={3000}
+          disabled={busy}
+          value={question}
+          onChange={(e) => ask(e.target.value)}
+          placeholder="Ask about a setup, market or indicator…"
+          aria-label="Trading question"
+        />
+        <p>
+          Chart images go to Cloudflare for analysis. Crop to the price plot
+          only. If vision is offline, only the approximate shape is analysed.
+          Verify prices before trading.
+        </p>
+        {image ? (
+          <button disabled={busy} onClick={() => attach(undefined)}>
+            Remove chart ×
+          </button>
+        ) : (
+          <input
+            aria-label="Attach chart"
+            type="file"
+            disabled={busy}
+            accept="image/jpeg,image/png,image/webp"
+            onChange={async (e) => {
+              const f = e.target.files?.[0];
+              e.target.value = "";
+              if (!f) return;
+              if (
+                f.size > 8000000 ||
+                !["image/jpeg", "image/webp", "image/png"].includes(f.type)
+              )
+                return warn("Use a PNG, WebP or JPEG under 8 MB.");
+              wait(true);
+              warn("");
+              try {
+                const bitmap = await createImageBitmap(f),
+                  canvas = document.createElement("canvas"),
+                  scale = Math.min(
+                    1,
+                    1500 / Math.max(bitmap.width, bitmap.height),
+                  );
+                canvas.width = bitmap.width * scale;
+                canvas.height = bitmap.height * scale;
+                canvas
+                  .getContext("2d")!
+                  .drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+                bitmap.close();
+                const sample = document.createElement("canvas");
+                sample.width = 384;
+                sample.height = 224;
+                const context = sample.getContext("2d")!;
+                context.drawImage(canvas, 0, 0, 384, 224);
+                profile.current = chartProfile(
+                  context.getImageData(0, 0, 384, 224).data,
+                  384,
+                  224,
+                );
+                attach(canvas.toDataURL("image/jpeg", 0.86).split(",")[1]);
+              } catch {
+                warn("Couldn't read that image.");
+              } finally {
+                wait(false);
+              }
+            }}
+          />
+        )}
+        {error && <p role="alert">{error}</p>}
+        <button
+          className="z-solid"
+          disabled={busy || left === 0 || (!question.trim() && !image)}
+          onClick={() => void send()}
+        >
+          {busy ? "Working…" : "Ask Zerion"}
+        </button>
+      </section>
+    </div>
   );
 }

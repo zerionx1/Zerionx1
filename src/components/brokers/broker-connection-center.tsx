@@ -41,6 +41,7 @@ type Health = {
 };
 
 export function BrokerConnectionCenter() {
+  useEffect(()=>{const m=new URLSearchParams(location.search).get("market");if(m==="crypto"||m==="forex")setMarket(m)},[]);
   const [market,setMarket]=useState<"india"|"crypto"|"forex">("india");
   const [bridge,showBridge]=useState("Checking MT5 gateway…");
   useEffect(()=>{
@@ -146,7 +147,7 @@ export function BrokerConnectionCenter() {
         j = await r.json().catch(() => ({}));
       if (!r.ok) {
         setMessage(
-          `${broker.name} could not connect. Check your account details and try again.`,
+          broker.key==="coindcx"?(j.error?.code==="NO_SAVED_KEY"?"Saved key unavailable. Choose a different API key.":r.status===503?"CoinDCX verification is temporarily unavailable. Your saved key was not changed.":j.error?.code==="IP_RESTRICTED"?"CoinDCX rejected the server IP. Check your API key IP settings.":"CoinDCX could not verify the key. Check the matching secret, key permissions and IP restrictions."):`${broker.name} could not connect. Check your account details and try again.`,
         );
         return;
       }
@@ -246,7 +247,7 @@ export function BrokerConnectionCenter() {
         {(["india", "forex", "crypto"] as const).map((v) => (
           <button
             key={v}
-            onClick={() => setMarket(v)}
+            disabled={!!busy} aria-pressed={market===v} onClick={() => {setMessage("");setMarket(v);history.replaceState(null,"","?market="+v)}}
             className={market === v ? "is-active" : ""}
           >
             <span>
@@ -265,7 +266,7 @@ export function BrokerConnectionCenter() {
           <p>{message}</p>
         </div>
       ) : null}
-      <div className="grid gap-5 lg:grid-cols-2">
+      <div className="grid gap-5">
         {visible.map((b) => {
           const c = connectionFor(b.key),
             h = health[b.key] ?? {},
@@ -294,7 +295,11 @@ export function BrokerConnectionCenter() {
                     ? "Your account is connected."
                     : b.description}
               </p>
-              {b.key==="coindcx"&&<details className="z-card" open={!connected&&!saved}>
+              {b.key==="coindcx"&&!connected&&<div className="space-y-3">
+              <div className="flex flex-wrap gap-3"><a className="z-solid" target="_blank" rel="noopener noreferrer" href="https://coindcx.com/login">Sign in to CoinDCX ↗</a>
+              <a className="z-control" target="_blank" rel="noopener noreferrer" href="https://coindcx.com/api/help/API%20Dashboard/Generation%20of%20Key%20and%20Secret">API key guide ↗</a></div>
+              <p>Prices are public. Link your account once with a key and secret. Enter your phone number and OTP only on CoinDCX.</p></div>}
+              {b.key==="coindcx"&&<details className="z-card" open={!connected&&(!saved||replaceKey)}>
                 <summary>Where do I get my CoinDCX API keys?</summary>
                 <ol className="list-decimal pl-5 space-y-2">
                  <li>Sign in on the <a href="https://coindcx.com/" target="_blank" rel="noopener noreferrer"><u>CoinDCX website ↗</u></a> and select your profile icon.</li>

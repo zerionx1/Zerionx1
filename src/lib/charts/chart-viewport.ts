@@ -12,7 +12,7 @@ export function chartPriceRange(candles:Candle[]) {
  return {lo:min-pad,hi:max+pad,range:max-min+pad*2};
 }
 export function chartGeometry(width:number,height:number,indicators:ReadonlySet<string>) {
- const right=width<480?76:100,left=10,top=24;
+ const right=width<480?96:124,left=10,top=24;
  const rsiH=indicators.has("rsi")?75:0,macdH=indicators.has("macd")?75:0,volumeH=indicators.has("volume")?64:0,atrH=indicators.has("atr")?65:0;
  const chartW=Math.max(1,width-left-right),plotW=chartW*.94,chartH=Math.max(100,height-top-30-rsiH-macdH-volumeH-atrH);
  return {right,left,top,chartW,plotW,chartH,rsiH,macdH,volumeH,atrH};
