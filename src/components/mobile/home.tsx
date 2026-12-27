@@ -58,7 +58,7 @@ export function MarketBoard({group="all"}:{group?:"india"|"forex"|"crypto"|"all"
   if(group!=="all"&&groupsToShow[Math.floor(i/2)]!==group)return null;
   const q=quotes.find(x=>x.source==="provider"&&key(x.symbol)===key(s)&&Number.isFinite(x.price)&&x.price>0);
   const fresh=q&&!q.delayed&&isRecentMarketEvent(q.timestamp);
-  return <Link key={s} href={"/dashboard/charts?symbol="+encodeURIComponent(s)}><span className="z-code" aria-hidden="true">{["N","B","Au","€","₿","Ξ"][i]}</span><span><strong>{s}</strong><small>{i<2?"India · INR":i<4?"Forex · USD":"Crypto · USDT"}</small></span><span className="z-move">{q&&Number.isFinite(q.changePercent)?(q.changePercent>0?"+":"")+q.changePercent.toFixed(2)+"%":"—"}</span><span className="z-quote"><b>{q?q.price.toLocaleString("en-IN",{maximumFractionDigits:5}):"—"}</b><small>{fresh?"Live":q?"Last quote":loading?"Updating…":"No quote"}</small></span><ChevronRight size={16}/></Link>
+  return <Link key={s} href={"/dashboard/charts?symbol="+encodeURIComponent(s)}><span className="z-code" aria-hidden="true">{["N","B","Au","€","₿","Ξ"][i]}</span><span><strong>{s}</strong><small>{i<2?"India · INR":i<4?"Forex · USD":"Crypto · USDT"}</small></span><span className="z-move" data-move={q?.changePercent?q.changePercent>0?"up":"down":undefined}>{q&&Number.isFinite(q.changePercent)?(q.changePercent>0?"+":"")+q.changePercent.toFixed(2)+"%":"—"}</span><span className="z-quote"><b>{q?q.price.toLocaleString("en-IN",{maximumFractionDigits:5}):"—"}</b><small>{fresh?"Live":q?"Last quote":loading?"Updating…":"No quote"}</small></span><ChevronRight size={16}/></Link>
  })}</section>
 }
 export function MobileHome({account,rate}:{account:PaperAccount|null;rate:PaperDisplayRate|null}){
@@ -73,7 +73,7 @@ export function MobileHome({account,rate}:{account:PaperAccount|null;rate:PaperD
  <div className="z-account-stack">
  {mode==="paper"?<section className="z-card z-balance"><div className="z-row"><span>Paper balance</span><button className="z-icon" aria-label={hide?"Show balance":"Hide balance"} onClick={()=>setHide(v=>!v)}>{hide?<EyeOff size={19}/>:<Eye size={19}/>}</button></div>
  <h2 className="z-equity">{hide?"••••••":equity.primary}</h2>{!hide&&equity.secondary&&<p>{equity.secondary}</p>}
- {account?<div className="z-split"><span>Available<b>{hide?"••••":money(account.buyingPower).primary}</b></span><span>Total P&amp;L<b>{hide?"••••":money(account.totalPnl).primary}</b></span></div>:<button onClick={()=>location.reload()}>Retry</button>}
+ {account?<div className="z-split"><span>Available<b>{hide?"••••":money(account.buyingPower).primary}</b></span><span>Total P&amp;L<b data-tone={hide||!account.totalPnl?undefined:account.totalPnl>0?"profit":"loss"}>{hide?"••••":money(account.totalPnl).primary}</b></span></div>:<button onClick={()=>location.reload()}>Retry</button>}
  <Link href="/dashboard/paper/account">Manage funds<ArrowUpRight size={16}/></Link></section>:<LiveTradingCommandCenter compact/>}
  {mode==="paper"&&<div className="z-actions"><Link className="z-solid" href="/dashboard/paper/order">Paper order<ArrowUpRight size={17}/></Link><Link className="z-solid" href="/dashboard/positions?mode=paper">Positions</Link></div>}
  <nav aria-label="Quick access" className="z-card zx-links">

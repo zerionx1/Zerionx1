@@ -1,6 +1,7 @@
 "use client";
 import { chartProfile } from "@/lib/ai/chart-profile";
-import { useState, useRef } from "react";
+import { ArrowUp, ChartNoAxesCombined, ImagePlus, X } from "lucide-react";
+import { useState, useRef, useEffect } from "react";
 const prompts = [
   "Summarize today's market conditions",
   "Check for a 1:3 setup or explain why to wait",
@@ -14,11 +15,17 @@ export function ZerionAIWorkspace() {
     [busy, wait] = useState(false),
     [left, count] = useState<number>(),
     [image, attach] = useState<string>();
+  const threadBox = useRef<HTMLDivElement>(null);
+  const upload = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    const box = threadBox.current;
+    if (box) box.scrollTop = box.scrollHeight;
+  }, [rows, busy, error]);
   const profile = useRef<(number | null)[] | null>(null);
   const thread = useRef<string | undefined>(undefined);
   async function send() {
     const message = question.trim() || (image ? prompts[2] : "");
-    if (!message || busy) return;
+    if (!message || busy || left === 0) return;
     wait(true);
     warn("");
     try {
@@ -34,6 +41,7 @@ export function ZerionAIWorkspace() {
       });
       const b = await r.json();
       if (!r.ok) {
+        if (r.status === 429) count(0);
         warn(b.error?.message || "Try again later.");
         return;
       }
@@ -53,108 +61,165 @@ export function ZerionAIWorkspace() {
     }
   }
   return (
-    <div className="z-library">
-      <section className="z-card space-y-4">
-        <h2>Trading assistant</h2>
-        <p>
-          GPT-OSS 120B ·{" "}
-          {left === undefined ? "30 requests daily" : left + " requests left"} ·
-          Resets at midnight IST
-        </p>
-        <div className="flex flex-wrap gap-3">
-          {prompts.map((p) => (
-            <button className="z-control" key={p} onClick={() => ask(p)}>
-              {p}
-            </button>
-          ))}
+    <div className="x-chat">
+      <header>
+        <span className="chat-mark">
+          <ChartNoAxesCombined />
+        </span>
+        <div>
+          <h1>Zerion AI</h1>
+          <small>Trading assistant · GPT-OSS 120B</small>
         </div>
-      </section>
-      <div aria-live="polite" className="space-y-4">
+        <span className="chat-count" title="Resets at midnight IST">
+          {left === undefined ? "30 / day" : left + " left"}
+        </span>
+      </header>
+      <div
+        ref={threadBox}
+        className="chat-thread"
+        role="log"
+        aria-live="polite"
+      >
+        {!rows.length && (
+          <section className="chat-start">
+            <h2>What are you trading?</h2>
+            <p>Ask about a market or attach a chart.</p>
+            <div>
+              {prompts.map((p, i) => (
+                <button type="button" key={p} onClick={() => ask(p)}>
+                  {
+                    [
+                      "Market today",
+                      "Risk & reward",
+                      "Review chart",
+                      "Strategy help",
+                    ][i]
+                  }
+                </button>
+              ))}
+            </div>
+          </section>
+        )}
         {rows.map((text, i) => (
-          <article className="z-card whitespace-pre-wrap break-words" key={i}>
-            <strong>{i % 2 ? "Zerion" : "You"}</strong>
+          <article key={i} className={i % 2 ? "answer" : "question"}>
+            <strong>{i % 2 ? "Zerion AI" : "You"}</strong>
             <p>{text}</p>
           </article>
         ))}
+        {busy && <p role="status">Working…</p>}
+        {error && <p role="alert">{error}</p>}
       </div>
-      <section className="z-card space-y-3">
-        <textarea
-          className="w-full"
-          rows={3}
-          maxLength={3000}
-          disabled={busy}
-          value={question}
-          onChange={(e) => ask(e.target.value)}
-          placeholder="Ask about a setup, market or indicator…"
-          aria-label="Trading question"
-        />
-        <p>
-          Chart images go to Cloudflare for analysis. Crop to the price plot
-          only. If vision is offline, only the approximate shape is analysed.
-          Verify prices before trading.
-        </p>
-        {image ? (
-          <button disabled={busy} onClick={() => attach(undefined)}>
-            Remove chart ×
-          </button>
-        ) : (
-          <input
-            aria-label="Attach chart"
-            type="file"
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          void send();
+        }}
+      >
+        {image && (
+          <div className="chat-preview">
+            <img alt="Attached chart" src={"data:image/jpeg;base64," + image} />
+            <button
+              type="button"
+              disabled={busy}
+              aria-label="Remove chart"
+              onClick={() => attach(undefined)}
+            >
+              <X size={19} />
+            </button>
+          </div>
+        )}
+        <div className="chat-composer">
+          <button
+            type="button"
             disabled={busy}
-            accept="image/jpeg,image/png,image/webp"
-            onChange={async (e) => {
-              const f = e.target.files?.[0];
-              e.target.value = "";
-              if (!f) return;
+            aria-label="Attach chart"
+            onClick={() => upload.current?.click()}
+          >
+            <ImagePlus size={22} />
+          </button>
+          <textarea
+            rows={2}
+            maxLength={3000}
+            disabled={busy}
+            value={question}
+            onChange={(e) => ask(e.target.value)}
+            onKeyDown={(e) => {
               if (
-                f.size > 8000000 ||
-                !["image/jpeg", "image/webp", "image/png"].includes(f.type)
-              )
-                return warn("Use a PNG, WebP or JPEG under 8 MB.");
-              wait(true);
-              warn("");
-              try {
-                const bitmap = await createImageBitmap(f),
-                  canvas = document.createElement("canvas"),
-                  scale = Math.min(
-                    1,
-                    1500 / Math.max(bitmap.width, bitmap.height),
-                  );
-                canvas.width = bitmap.width * scale;
-                canvas.height = bitmap.height * scale;
-                canvas
-                  .getContext("2d")!
-                  .drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-                bitmap.close();
-                const sample = document.createElement("canvas");
-                sample.width = 384;
-                sample.height = 224;
-                const context = sample.getContext("2d")!;
-                context.drawImage(canvas, 0, 0, 384, 224);
-                profile.current = chartProfile(
-                  context.getImageData(0, 0, 384, 224).data,
-                  384,
-                  224,
-                );
-                attach(canvas.toDataURL("image/jpeg", 0.86).split(",")[1]);
-              } catch {
-                warn("Couldn't read that image.");
-              } finally {
-                wait(false);
+                e.key === "Enter" &&
+                !e.shiftKey &&
+                !e.nativeEvent.isComposing &&
+                matchMedia("(pointer:fine)").matches
+              ) {
+                e.preventDefault();
+                void send();
               }
             }}
+            aria-label="Trading question"
+            placeholder="Ask about a chart or setup…"
           />
-        )}
-        {error && <p role="alert">{error}</p>}
-        <button
-          className="z-solid"
-          disabled={busy || left === 0 || (!question.trim() && !image)}
-          onClick={() => void send()}
-        >
-          {busy ? "Working…" : "Ask Zerion"}
-        </button>
-      </section>
+          <button
+            type="submit"
+            onMouseDown={e=>e.preventDefault()}
+            aria-label="Send question"
+            disabled={busy || left === 0 || (!question.trim() && !image)}
+          >
+            <ArrowUp size={22} />
+          </button>
+        </div>
+        <input
+          ref={upload}
+          hidden
+          type="file"
+          disabled={busy}
+          accept="image/jpeg,image/png,image/webp"
+          onChange={async (e) => {
+            const f = e.target.files?.[0];
+            e.target.value = "";
+            if (!f) return;
+            if (
+              f.size > 8000000 ||
+              !["image/jpeg", "image/webp", "image/png"].includes(f.type)
+            )
+              return warn("Use a PNG, WebP or JPEG under 8 MB.");
+            wait(true);
+            warn("");
+            try {
+              const bitmap = await createImageBitmap(f),
+                canvas = document.createElement("canvas"),
+                scale = Math.min(
+                  1,
+                  1500 / Math.max(bitmap.width, bitmap.height),
+                );
+              canvas.width = bitmap.width * scale;
+              canvas.height = bitmap.height * scale;
+              canvas
+                .getContext("2d")!
+                .drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+              bitmap.close();
+              const sample = document.createElement("canvas");
+              sample.width = 384;
+              sample.height = 224;
+              const context = sample.getContext("2d")!;
+              context.drawImage(canvas, 0, 0, 384, 224);
+              profile.current = chartProfile(
+                context.getImageData(0, 0, 384, 224).data,
+                384,
+                224,
+              );
+              attach(canvas.toDataURL("image/jpeg", 0.86).split(",")[1]);
+            } catch {
+              warn("Couldn't read that image.");
+            } finally {
+              wait(false);
+            }
+          }}
+        />
+        <small>
+          {image
+            ? "Cropped chart sent to Cloudflare. If vision is offline, only shape is estimated."
+            : "Remove private details before attaching charts. Limit resets at midnight IST."}
+        </small>
+      </form>
     </div>
   );
 }

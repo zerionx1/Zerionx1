@@ -1,3 +1,4 @@
+import {verifiedCoinIp} from "@/lib/brokers/coindcx-egress";
 import { brokerConfigured } from "@/lib/brokers/oauth-config";
 import { upstoxMarketCredentialStatus } from "@/lib/brokers/upstox-client";
 import { mt5BridgeConfigured } from "@/lib/brokers/mt5-bridge-client";
@@ -18,7 +19,7 @@ export async function GET() {
       encryptionKey,
       authMode: "oauth-trading-plus-analytics-market-data",
     },
-    coindcx: { configured: encryptionKey, encryptionKey, authMode: "user-api-credentials", userCredentialsRequired: true },
+    coindcx: { fixedIp:await verifiedCoinIp(), configured: encryptionKey, encryptionKey, authMode: "user-api-credentials", userCredentialsRequired: true },
     "exness-mt5": {
       configured: mt5BridgeConfigured(), encryptionKey, bridgeUrl: Boolean(process.env.MT5_BRIDGE_URL),
       bridgeToken: Boolean(process.env.MT5_BRIDGE_TOKEN), authMode: "user-mt5-credentials", userCredentialsRequired: true,

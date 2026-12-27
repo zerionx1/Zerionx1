@@ -32,7 +32,7 @@ type Connection = {
   brokerKey?: string;
   status?: string;
 };
-type Config = Record<string, { configured: boolean }>;
+type Config = Record<string, { configured: boolean; fixedIp?:string|null }>;
 type Health = {
   state?: string;
   healthy?: boolean;
@@ -42,6 +42,7 @@ type Health = {
 
 export function BrokerConnectionCenter() {
   useEffect(()=>{const m=new URLSearchParams(location.search).get("market");if(m==="crypto"||m==="forex")setMarket(m)},[]);
+  const [copied,copy]=useState(false);
   const [market,setMarket]=useState<"india"|"crypto"|"forex">("india");
   const [bridge,showBridge]=useState("Checking MT5 gateway…");
   useEffect(()=>{
@@ -295,16 +296,21 @@ export function BrokerConnectionCenter() {
                     ? "Your account is connected."
                     : b.description}
               </p>
+              {b.key==="coindcx"&&<section className="coin-ip">
+               <strong>CoinDCX · IP binding</strong>
+               {config.coindcx?.fixedIp?<><p>Bind this server address to your CoinDCX API key.</p><button className="z-control" onClick={async()=>{try{await navigator.clipboard.writeText(config.coindcx!.fixedIp!);copy(true)}catch{setMessage("Select and copy the displayed IP manually.")}}}>{config.coindcx.fixedIp} · {copied?"Copied":"Copy IP"}</button></>:<p>No verified fixed server IP yet. New API keys require IP binding. Keep your current key and wait for a verified address. Public prices and paper trading remain available.</p>}
+               <a target="_blank" rel="noopener noreferrer" href="https://coindcx.com/blog/announcements/mandatory-security-update-for-coindcx-api-traders">CoinDCX IP rules ↗</a>
+              </section>}
               {b.key==="coindcx"&&!connected&&<div className="space-y-3">
               <div className="flex flex-wrap gap-3"><a className="z-solid" target="_blank" rel="noopener noreferrer" href="https://coindcx.com/login">Sign in to CoinDCX ↗</a>
               <a className="z-control" target="_blank" rel="noopener noreferrer" href="https://coindcx.com/api/help/API%20Dashboard/Generation%20of%20Key%20and%20Secret">API key guide ↗</a></div>
               <p>Prices are public. Link your account once with a key and secret. Enter your phone number and OTP only on CoinDCX.</p></div>}
-              {b.key==="coindcx"&&<details className="z-card" open={!connected&&(!saved||replaceKey)}>
+              {b.key==="coindcx"&&<details className="z-card" open={!!config.coindcx?.fixedIp&&!connected&&(!saved||replaceKey)}>
                 <summary>Where do I get my CoinDCX API keys?</summary>
                 <ol className="list-decimal pl-5 space-y-2">
                  <li>Sign in on the <a href="https://coindcx.com/" target="_blank" rel="noopener noreferrer"><u>CoinDCX website ↗</u></a> and select your profile icon.</li>
                  <li>Open Profile → API Dashboard → Create API Key. Name it Zerion X1.</li>
-                 <li>Grant only the permissions you need. Keep withdrawals off and complete CoinDCX verification.</li>
+                 <li>Bind the verified Zerion server IP, not your phone IP. Grant only the permissions you need. Keep withdrawals off and complete CoinDCX verification.</li>
                  <li>Copy the key and secret into the matching fields below. Save the secret privately before closing CoinDCX.</li>
                  <li>Connect, then check the account status. If a secret was lost, revoke that key and create a replacement.</li>
                 </ol>

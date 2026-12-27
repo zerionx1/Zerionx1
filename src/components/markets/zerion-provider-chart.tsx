@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
+import {useTradingMode} from "@/components/mobile/trading-mode";
 import { RefreshCw } from "lucide-react";
 import { ZerionProChart, type ChartPriceLine } from "@/components/charts/zerion-pro-chart";
 import { useZerionMarketStream } from "@/hooks/use-zerion-market-stream";
@@ -16,6 +17,11 @@ export function ZerionProviderChart(props:Props) {
 }
 function ProviderChart({instrument,symbol,timeframe,height=700,priceLines=[],onExitPriceLine,exitBusyId}:Props) {
  const [resolved,setResolved]=useState<MarketInstrument|null>(instrument&&backed(instrument)?instrument:null);
+ const {owner}=useTradingMode();
+ useEffect(()=>{
+  if(!owner||!resolved||location.pathname!=="/dashboard/charts")return;
+  try{sessionStorage.setItem("zx-mode-"+owner+"-chart",new URLSearchParams({symbol:resolved.symbol,instrument:resolved.id,tf:timeframe}).toString())}catch{}
+ },[resolved,owner,timeframe]);
  const [candles,setCandles]=useState<Candle[]>([]);
  const [loading,setLoading]=useState(true),[message,setMessage]=useState("Loading price history…"),[retry,setRetry]=useState(0);
  const [now,setNow]=useState(Date.now());

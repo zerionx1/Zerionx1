@@ -1,0 +1,476 @@
+@layer neo {
+  :root {
+    --lift: 0 3px 9px #421b2910, 0 0 0 1px #702b4010 !important;
+    --well: inset 0 1px 4px #421b2918, 0 0 0 1px #702b401a !important;
+    --chart: #fff;
+    --surface: #fffafa;
+  }
+  #zerion-app
+    .z-terminal
+    :is(
+      .z-card:not(.z-balance),
+      .panel,
+      .x1-luxury-panel,
+      .x1-metric-card,
+      .zx-broker-card,
+      .zx-chart-stage,
+      .zx-chart-commandbar,
+      .zx-provider-intro,
+      .z-bar,
+      .z-dock,
+      .z-drawer,
+      .zx-wide-nav,
+      .zx-chart-results
+    ) {
+    background: var(--surface) !important;
+    border-radius: 16px !important;
+  }
+  #zerion-app .z-terminal {
+    padding-bottom: 0 !important;
+    min-height: 100dvh;
+  }
+  #zerion-app .z-content {
+    padding-bottom: calc(100px + env(safe-area-inset-bottom)) !important;
+  }
+  #zerion-app .z-drawer::backdrop {
+    backdrop-filter: none !important;
+    background: #421b2944 !important;
+  }
+  #zerion-app .z-drawer nav a {
+    background: #f6e9eb !important;
+    flex-direction: row;
+    align-items: center;
+    padding: 12px 9px;
+    min-height: 52px;
+    font-size: 15px;
+  }
+  #zerion-app .z-drawer nav svg {
+    flex-shrink: 0;
+  }
+  #zerion-app .z-terminal .zx-terminal-canvas,
+  #zerion-app
+    .z-terminal
+    .zx-terminal-canvas
+    :is(.z-study, .zx-chart-toolbar, .zx-chart-ohlc, .neo-tools) {
+    background: var(--chart) !important;
+    color: #263344 !important;
+    box-shadow: none !important;
+    border: 0 !important;
+    border-radius: 10px !important;
+  }
+  #zerion-app
+    .z-terminal
+    .zx-terminal-canvas
+    :is(strong, p, small, summary, span, .z-study, .zx-chart-ohlc) {
+    color: #263344 !important;
+    opacity: 1 !important;
+  }
+  #zerion-app .z-terminal .zx-terminal-canvas .neo-tools summary {
+    background: #f4edef !important;
+    font-size: 15px !important;
+  }
+  #zerion-app
+    .z-terminal
+    .zx-terminal-canvas
+    :is(.zx-chart-toolbar, .z-study)
+    button {
+    background: #f5f6fa !important;
+    color: #263344 !important;
+    border: 1px solid #dce1e7 !important;
+    box-shadow: none !important;
+    padding: 8px 10px !important;
+    border-radius: 10px !important;
+  }
+  #zerion-app
+    .z-terminal
+    .zx-terminal-canvas
+    .zx-chart-toolbar
+    button[aria-pressed="true"] {
+    background: var(--wine) !important;
+    color: white !important;
+  }
+  #zerion-app .z-terminal .zx-chart-ohlc {
+    display: flex !important;
+    flex-wrap: wrap !important;
+    gap: 5px 12px !important;
+  }
+  #zerion-app .z-terminal .zx-chart-ohlc span {
+    font-size: 14px !important;
+    font-weight: 550 !important;
+  }
+  #zerion-app .z-terminal .z-move[data-move="up"] {
+    color: #00754f !important;
+  }
+  #zerion-app .z-terminal .z-move[data-move="down"] {
+    color: #c22038 !important;
+  }
+  .z-terminal .x-chat {
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr) auto;
+    max-width: 920px;
+    margin: 0 auto;
+    height: calc(100dvh - 240px);
+    min-height: 340px;
+    overflow: hidden;
+    background: var(--surface);
+    border-radius: 20px;
+    box-shadow: var(--lift);
+  }
+  .x-chat header,
+  .chat-composer,
+  .chat-preview {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .x-chat header {
+    padding: 16px;
+    border-bottom: 1px solid #702b4021;
+  }
+  #zerion-app .x-chat h1 {
+    font-size: 20px !important;
+    line-height: 1.3 !important;
+  }
+  .chat-mark,
+  .chat-composer button,
+  .chat-preview button {
+    display: grid;
+    place-items: center;
+    min-width: 44px;
+    height: 44px;
+    border-radius: 14px;
+  }
+  #zerion-app .x-chat :is(.chat-mark, button[type="submit"]) {
+    background: var(--wine) !important;
+    color: white !important;
+  }
+  .chat-count {
+    margin-left: auto;
+    white-space: nowrap;
+    border-radius: 20px;
+    padding: 6px 9px;
+    background: #f6e9eb;
+    font-weight: 650;
+    font-size: 14px;
+  }
+  .chat-thread {
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+  .chat-thread article {
+    padding: 12px 16px;
+    max-width: 92%;
+    width: fit-content;
+    overflow-wrap: anywhere;
+    white-space: pre-wrap;
+    line-height: 1.55;
+  }
+  .chat-thread .answer {
+    background: #f4eeef;
+    border-radius: 16px 16px 16px 4px;
+  }
+  #zerion-app .chat-thread .question {
+    align-self: flex-end;
+    background: var(--wine) !important;
+    border-radius: 16px 16px 4px 16px;
+    color: white !important;
+  }
+  #zerion-app .chat-thread .question :is(strong, p) {
+    color: white !important;
+  }
+  .chat-thread strong {
+    font-size: 13px;
+    display: block;
+    margin-bottom: 4px;
+  }
+  .chat-start {
+    margin: auto;
+    text-align: center;
+  }
+  .chat-start div {
+    margin: 18px auto 0;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+    max-width: 420px;
+  }
+  #zerion-app .chat-start button {
+    background: #f6e9eb !important;
+    font-size: 15px !important;
+    font-weight: 600;
+    min-height: 48px;
+    border-radius: 12px;
+    padding: 8px;
+  }
+  .x-chat form {
+    padding: 10px 14px 14px;
+  }
+  .chat-composer {
+    background: #f7eff1;
+    padding: 6px;
+    border-radius: 18px;
+    gap: 2px;
+  }
+  #zerion-app .x-chat textarea {
+    box-shadow: none !important;
+    background: transparent !important;
+    resize: none;
+    width: 100%;
+    min-width: 0;
+    min-height: 48px !important;
+    height: 60px !important;
+    line-height: 22px;
+    padding: 7px !important;
+  }
+  #zerion-app .x-chat small {
+    font-size: 13px !important;
+    display: block;
+  }
+  .x-chat form small {
+    margin-top: 8px;
+    text-align: center;
+  }
+  #zerion-app .x-chat input[hidden] {
+    display: none !important;
+  }
+  .chat-preview img {
+    width: 88px;
+    height: 60px;
+    object-fit: contain;
+  }
+  .chat-preview {
+    margin-bottom: 8px;
+  }
+  @media (max-width: 760px),
+    (pointer: coarse) and (orientation: portrait),
+    (display-mode: standalone) and (orientation: portrait),
+    (max-aspect-ratio: 3/5) and (max-width: 1100px) {
+    #zerion-app .z-terminal {
+      padding-inline: 10px !important;
+      --space: 14px;
+    }
+    #zerion-app
+      .z-terminal
+      :is(
+        .z-home,
+        .z-library,
+        .zx-positions-center .grid,
+        .dashboard-page .grid:not(.grid-cols-2),
+        .zx-coindcx-connect,
+        .z-strategies
+      ) {
+      grid-template-columns: minmax(0, 1fr) !important;
+      gap: 14px !important;
+    }
+    #zerion-app .z-terminal .z-symbols {
+      grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+    }
+    #zerion-app .z-terminal .z-bar {
+      padding: 8px !important;
+      gap: 6px !important;
+      flex-wrap: nowrap;
+    }
+    #zerion-app .z-terminal .z-brand {
+      font-size: 0 !important;
+      gap: 0 !important;
+    }
+    #zerion-app .z-terminal .z-brand img {
+      display: block !important;
+      width: 32px;
+      height: 32px;
+    }
+    #zerion-app .z-terminal .z-mode-line > span,
+    #zerion-app .z-terminal .zx-wide-nav {
+      display: none !important;
+    }
+    #zerion-app .z-terminal .z-dock {
+      display: flex !important;
+      width: calc(100% - 20px) !important;
+      bottom: calc(8px + env(safe-area-inset-bottom));
+      padding: 5px;
+    }
+    #zerion-app .z-terminal .z-dock a {
+      padding: 7px 0 !important;
+      font-size: 13px !important;
+      gap: 3px;
+    }
+    #zerion-app .z-terminal .z-drawer {
+      width: min(96%, 520px) !important;
+      margin: auto auto 0 !important;
+      border-radius: 22px 22px 0 0 !important;
+      padding-bottom: env(safe-area-inset-bottom) !important;
+    }
+    #zerion-app .z-terminal .z-drawer > div {
+      padding: 16px;
+    }
+    #zerion-app .z-terminal .z-drawer nav {
+      gap: 8px;
+    }
+    #zerion-app .z-terminal .z-card.z-preview {
+      padding: 8px !important;
+    }
+    #zerion-app .z-terminal .z-preview .z-row {
+      padding: 6px;
+    }
+    #zerion-app .z-terminal .zx-chart-toolbar {
+      flex-wrap: wrap !important;
+      gap: 6px !important;
+    }
+    #zerion-app .z-terminal .z-board a .z-quote {
+      min-width: 0 !important;
+      margin-left: auto !important;
+    }
+    #zerion-app .z-terminal .zx-position-summary article {
+      display: grid !important;
+      grid-template-columns: 1fr auto !important;
+      gap: 4px !important;
+    }
+    #zerion-app .z-terminal .zx-position-summary article small {
+      grid-column: 1/-1;
+    }
+    #zerion-app .z-terminal .zx-market-tabs {
+      display: grid !important;
+      grid-template-columns: 1.3fr 1fr 1fr !important;
+    }
+    .z-terminal .x-chat {
+      height: calc(
+        100dvh - 234px - env(safe-area-inset-bottom) - env(safe-area-inset-top)
+      );
+      min-height: 320px;
+    }
+    .x-chat header {
+      padding: 12px;
+      gap: 8px;
+    }
+    .chat-thread {
+      padding: 12px;
+    }
+    .x-chat form {
+      padding: 8px;
+    }
+  }
+  @media (max-width: 365px) {
+    .chat-mark {
+      display: none;
+    }
+    #zerion-app .z-terminal .z-drawer nav a {
+      font-size: 13px !important;
+      padding-inline: 6px;
+      gap: 5px;
+    }
+  }
+  /* Some installed Android clients report a tablet-sized CSS viewport on tall phones. */
+  @media (min-width: 560px) and (max-width: 1100px) and (max-aspect-ratio: 3/5) {
+    html {
+      zoom: 1.45;
+    }
+    .z-terminal .x-chat {
+      height: calc(69dvh - 230px) !important;
+    }
+    #zerion-app .z-terminal .z-drawer {
+      max-height: 62dvh;
+    }
+  }
+  @media (min-width: 780px) and (max-width: 1100px) and (max-aspect-ratio: 3/5) {
+    html {
+      zoom: 2;
+    }
+    .z-terminal .x-chat {
+      height: calc(50dvh - 230px) !important;
+    }
+    #zerion-app .z-terminal .z-drawer {
+      max-height: 45dvh;
+    }
+  }
+}
+@layer neo {
+  #zerion-app .x-chat {
+    margin-inline: auto !important;
+  }
+  #zerion-app .x-chat header {
+    padding: 14px !important;
+  }
+  #zerion-app .chat-count {
+    margin-left: auto !important;
+    padding: 6px 9px !important;
+  }
+  #zerion-app .chat-thread {
+    padding: 14px !important;
+  }
+  #zerion-app .chat-start {
+    margin: auto !important;
+  }
+  #zerion-app .chat-start div {
+    margin: 18px auto 0 !important;
+  }
+  #zerion-app .chat-start button {
+    padding: 8px !important;
+  }
+  #zerion-app .chat-thread article {
+    padding: 12px 16px !important;
+  }
+  #zerion-app .chat-thread strong {
+    margin-bottom: 6px !important;
+  }
+  #zerion-app .x-chat form {
+    padding: 10px 12px 14px !important;
+  }
+  #zerion-app .chat-composer {
+    padding: 5px !important;
+  }
+  #zerion-app .x-chat form small {
+    margin-top: 9px !important;
+  }
+  #zerion-app .chat-preview {
+    margin-bottom: 8px !important;
+  }
+  #zerion-app .z-account-state small {
+    display: block;
+    margin-top: 6px !important;
+  }
+  @media (max-width: 380px) {
+    #zerion-app .chat-mark {
+      display: none !important;
+    }
+  }
+  @media (min-width: 560px) and (max-width: 1100px) and (max-aspect-ratio: 3/5) {
+    #zerion-app .z-terminal {
+      min-height: 69dvh !important;
+    }
+    .zx-pro-chart-stage {
+      --chart-space: 36dvh;
+    }
+  }
+  @media (min-width: 780px) and (max-width: 1100px) and (max-aspect-ratio: 3/5) {
+    #zerion-app .z-terminal {
+      min-height: 50dvh !important;
+    }
+    .zx-pro-chart-stage {
+      --chart-space: 26dvh;
+    }
+  }
+}
+@layer neo {
+  .coin-ip {
+    background: #f8edef !important;
+    border-radius: 14px !important;
+    padding: 16px !important;
+    margin-block: 14px !important;
+    display: grid;
+    gap: 8px;
+  }
+  .coin-ip a {
+    text-decoration: underline !important;
+  }
+}
+@layer neo{
+ #zerion-app .z-terminal [data-tone=profit]{color:#00754f!important}
+ #zerion-app .z-terminal [data-tone=loss]{color:#c22038!important}
+ #zerion-app .z-terminal .z-balance [data-tone=profit]{color:#95f4c8!important}
+ #zerion-app .z-terminal .z-balance [data-tone=loss]{color:#ffacb4!important}
+ #zerion-app .x-chat textarea{resize:none!important}
+}

@@ -8,6 +8,7 @@ import { AppProviders } from '@/components/providers/app-providers';
 import { GlobalProviders } from '@/components/system/GlobalProviders';
 import { AuthSessionBridge } from '@/components/auth/auth-session-bridge';
 
+export const viewport = {width:"device-width",initialScale:1,viewportFit:"cover",interactiveWidget:"resizes-content",themeColor:"#F1DDE0"} as const;
 export const metadata: Metadata = {
   title: { default: 'Zerion X1', template: '%s · Zerion X1' },
   manifest:'/manifest.webmanifest', appleWebApp:{capable:true,title:'Zerion X1'},icons: { icon: '/zerion-x1-mark.svg', apple:'/app-icon/180' },

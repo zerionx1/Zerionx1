@@ -13,10 +13,10 @@ export const rules=[
  ["MACD crossover","MACD crosses its nine-period signal line."]
 ] as const;
 export const profiles={"India":[9,21],"Forex":[12,26],"Crypto":[14,34]} as const;
-export type Setting={id:string;name:string;rule:number;fast:number;slow:number;hidden:boolean};
+export type Setting={chart?:string;symbol?:string;id:string;name:string;rule:number;fast:number;slow:number;hidden:boolean};
 export function validSetting(s:unknown):s is Setting{
  const o=s as Setting;
- return !!o&&typeof o.id==="string"&&typeof o.name==="string"&&o.name.length>0&&o.name.length<=60&&typeof o.hidden==="boolean"&&[o.rule,o.fast,o.slow].every(Number.isInteger)&&o.rule>=0&&o.rule<rules.length&&o.fast>=2&&o.fast<o.slow&&o.slow<=200;
+ return !!o&&(o.chart===undefined||typeof o.chart==='string')&&(o.symbol===undefined||typeof o.symbol==='string')&&typeof o.id==="string"&&typeof o.name==="string"&&o.name.length>0&&o.name.length<=60&&typeof o.hidden==="boolean"&&[o.rule,o.fast,o.slow].every(Number.isInteger)&&o.rule>=0&&o.rule<rules.length&&o.fast>=2&&o.fast<o.slow&&o.slow<=200;
 }
 export type Mark={index:number;side:"up"|"down"};
 // Only the prefix through i is read. A forming candle is excluded by the chart.

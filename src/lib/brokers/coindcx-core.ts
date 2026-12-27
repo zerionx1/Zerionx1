@@ -1,3 +1,4 @@
+import {coinPrivatePost} from "./coindcx-egress";
 import {spotBars,spotInterval,type SpotBar} from "@/lib/market-data/providers/coindcx/interval";
 import { createHmac } from "node:crypto";
 
@@ -54,16 +55,11 @@ export async function coinDcxAuthRequest<T>(
   body: Record<string, unknown> = {},
 ): Promise<T> {
   const payload = { ...body, timestamp: Date.now() };
-  const response = await fetch(`${API}${path}`, {
-    method: "POST",
-    headers: {
-      "content-type": "application/json",
-      "X-AUTH-APIKEY": credentials.apiKey,
-      "X-AUTH-SIGNATURE": signature(credentials.apiSecret, payload),
-    },
-    body: JSON.stringify(payload),
-    cache: "no-store",
-  });
+  const response=await coinPrivatePost(path,{
+    "content-type":"application/json",
+    "X-AUTH-APIKEY":credentials.apiKey,
+    "X-AUTH-SIGNATURE":signature(credentials.apiSecret,payload)
+  },JSON.stringify(payload));
   return (await jsonOrThrow(response)) as T;
 }
 
