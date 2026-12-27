@@ -21,7 +21,6 @@ function upstoxFrame(timeframe: Timeframe) {
 }
 
 function coinDcxFrame(timeframe: Timeframe) {
-  if (timeframe === "3m") return "5m";
   return timeframe;
 }
 

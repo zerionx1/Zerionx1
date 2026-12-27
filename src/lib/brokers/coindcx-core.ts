@@ -1,3 +1,4 @@
+import {spotBars,spotInterval,type SpotBar} from "@/lib/market-data/providers/coindcx/interval";
 import { createHmac } from "node:crypto";
 
 export type CoinDcxCredentials = {
@@ -134,23 +135,12 @@ export async function getCoinDcxCandles(
   limit = 500,
   signal?: AbortSignal,
 ) {
-  const query = new URLSearchParams({
-    pair,
-    interval,
-    limit: String(Math.min(Math.max(limit, 1), 1000)),
-  });
-  const response = await fetch(`${PUBLIC}/market_data/candles?${query}`, {
-    cache: "no-store",
-    signal,
-  });
-  return (await jsonOrThrow(response)) as Array<{
-    open: number;
-    high: number;
-    low: number;
-    close: number;
-    volume: number;
-    time: number;
-  }>;
+  const {source,count}=spotInterval(interval);
+  const query=new URLSearchParams({pair,interval:source,limit:String(Math.min(1000,Math.max(1,limit*count)))});
+  const response=await fetch(`${PUBLIC}/market_data/candles?${query}`,{cache:"no-store",signal});
+  const rows=await jsonOrThrow(response);
+  if(!Array.isArray(rows))throw new Error("Malformed CoinDCX candle response");
+  return spotBars(rows as SpotBar[],interval).slice(0,limit);
 }
 
 export async function getCoinDcxFuturesActiveInstruments() {
