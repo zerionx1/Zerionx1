@@ -48,7 +48,7 @@ export async function POST(req: NextRequest) {
   } catch (error) {
     return apiError(
       "MARKET_DATA_UNAVAILABLE",
-      error instanceof Error
+      error instanceof Error && !error.message.includes("{")
         ? error.message
         : "Provider-backed historical market data unavailable",
       503,

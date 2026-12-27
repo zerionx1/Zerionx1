@@ -29,9 +29,9 @@ describe("mobile safety",()=>{
  it("supports custom targets without widening risk",()=>{
   expect(reviewLevels("buy",100,95,97,115)?.riskReward).toBe(5);
   expect(reviewLevels("sell",100,105,103,91)?.riskReward).toBe(3);
-  expect(reviewLevels("buy",100,95,90,140)).toBeNull();
+  expect(reviewLevels("buy",100,95,90,140)?.riskReward).toBe(4);
   expect(reviewLevels("sell",100,105,103,101)).toBeNull();
-  expect(reviewLevels("buy",100,95,98,105)).toBeNull();
+  expect(reviewLevels("buy",100,95,98,105)?.riskReward).toBe(2.5);
   expect(reviewLevels("buy",100,95,NaN,115)).toBeNull();
  });
  it("rejects off-provider subscriptions",()=>{

@@ -26,7 +26,7 @@ export async function GET(request:Request){
    const credentials=await connectedCoinDcxCredentials();
    const[accountInfo,balances,futuresPositions]=await Promise.all([
     verifyCoinDcxCredentials(credentials),getCoinDcxBalances(credentials),
-    coinDcxAuthRequest<Record<string,unknown>[]>(credentials,"/exchange/v1/derivatives/futures/positions",{page:"1",size:"100",margin_currency_short_name:["USDT"]}).catch(()=>[]),
+    coinDcxAuthRequest<Record<string,unknown>[]>(credentials,"/exchange/v1/derivatives/futures/positions",{page:"1",size:"100",margin_currency_short_name:["USDT"]}),
    ]);
    return ok({broker:"coindcx",accountInfo,balances,futuresPositions});
   }

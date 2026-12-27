@@ -28,8 +28,8 @@ function viaProxy(
       url,
       {
         agent: agentFor(proxy),
-        method: post ? "POST" : "GET",
-        headers: post?.headers,
+        method: post && !url.endsWith("/derivatives/futures/wallets") ? "POST" : "GET",
+        headers: post?{...post.headers,"content-length":String(Buffer.byteLength(post.body))}:undefined,
         signal: AbortSignal.timeout(post ? 15000 : 4000),
       },
       (res) => {
@@ -80,6 +80,7 @@ export async function coinPrivatePost(
     throw Error("Invalid CoinDCX endpoint");
   const url = "https://api.coindcx.com" + path;
   const proxy = process.env.COINDCX_HTTPS_PROXY;
+  if(path.endsWith("/derivatives/futures/wallets")&&!proxy)throw Error("Fixed outbound IP required");
   if (!proxy && !process.env.COINDCX_FIXED_IPV4)
     return fetch(url, {
       method: "POST",

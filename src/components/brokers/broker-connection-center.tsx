@@ -268,19 +268,17 @@ export function BrokerConnectionCenter() {
                     <Cable className="h-4 w-4" />
                   )}
                 </span>
-                {!reauth && <span className="data-badge">{healthLabel(b, c)}</span>}
+                {connected && <span className="data-badge">Connected</span>}
               </div>
               <h3>{b.name}</h3>
               {b.key==="coindcx"&&!connected&&<section className="coin-ip">
-               <strong>CoinDCX · IP binding</strong>
                {config.coindcx?.fixedIp?<><p>Bind this server address to your CoinDCX API key.</p><button className="z-control" onClick={async()=>{try{await navigator.clipboard.writeText(config.coindcx!.fixedIp!);copy(true)}catch{setMessage("Select and copy the displayed IP manually.")}}}>{config.coindcx.fixedIp} · {copied?"Copied":"Copy IP"}</button></>:<p>Real trading needs a fixed server IP. Paper trading is available.</p>}
-               <a target="_blank" rel="noopener noreferrer" href="https://coindcx.com/blog/announcements/mandatory-security-update-for-coindcx-api-traders">CoinDCX IP rules ↗</a>
               </section>}
               {b.key==="coindcx"&&!connected&&<div className="space-y-3">
               <div className="flex flex-wrap gap-3"><a className="z-solid" target="_blank" rel="noopener noreferrer" href="https://coindcx.com/login">Sign in to CoinDCX ↗</a>
-              <a className="z-control" target="_blank" rel="noopener noreferrer" href="https://coindcx.com/api/help/API%20Dashboard/Generation%20of%20Key%20and%20Secret">API key guide ↗</a></div>
-              <p>Prices are public. Link your account once with a key and secret. Enter your phone number and OTP only on CoinDCX.</p></div>}
-              {b.key==="coindcx"&&<details className="z-card" open={!!config.coindcx?.fixedIp&&!connected&&(!saved||replaceKey)}>
+</div>
+</div>}
+              {b.key==="coindcx"&&!connected&&<details className="z-card">
                 <summary>Where do I get my CoinDCX API keys?</summary>
                 <ol className="list-decimal pl-5 space-y-2">
                  <li>Sign in on the <a href="https://coindcx.com/" target="_blank" rel="noopener noreferrer"><u>CoinDCX website ↗</u></a> and select your profile icon.</li>
@@ -290,10 +288,9 @@ export function BrokerConnectionCenter() {
                  <li>Connect, then check the account status. If a secret was lost, revoke that key and create a replacement.</li>
                 </ol>
               </details>}
-              {b.key==="exness-mt5"&&!connected&&<details className="z-card" open>
-                <summary>Connect an Exness MT5 account</summary><p role="status">{bridge}</p>
+              {b.key==="exness-mt5"&&!connected&&<details className="z-card">
+                <summary>Find MT5 login details</summary>
                 <p>In Exness Personal Area, open My Accounts → your MT5 account → Account information. Copy the numeric login and exact server. Match Demo or Real. Use the trading password for this account.</p>
-                <p>If the bridge is offline, retry verification when it returns. Saving credentials alone does not confirm the connection.</p>
               </details>}
               {b.key==="coindcx"&&saved&&!connected&&<button className="z-control" onClick={()=>expand(!replaceKey)}>{replaceKey?"Use saved connection":"Use a different API key"}</button>}
               {b.key === "coindcx" && !connected && (!saved||replaceKey) ? (

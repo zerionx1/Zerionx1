@@ -1,0 +1,21 @@
+import {describe,expect,it} from "vitest";
+import {freshReview,manualLevels,matchesExit} from "./manual-review";
+import {evaluateEntryGate} from "./entry-gate";
+const id="50e5c5b6-c148-403a-9039-56a9c348e218",now=100000;
+const buy={entry:100,side:"buy" as const,quantity:1,stopLoss:98,takeProfit:104};
+describe("manual order review",()=>{
+ it("accepts a recent confirmation",()=>expect(freshReview(id,now-500,now)).toBe(true));
+ it("expires stale confirmations",()=>expect(freshReview(id,now-45001,now)).toBe(false));
+ it("rejects future reviews",()=>expect(freshReview(id,now+1,now)).toBe(false));
+ it("rejects missing order references",()=>expect(freshReview("",now,now)).toBe(false));
+ it("accepts a user-selected 1:2",()=>expect(manualLevels(buy,100,1.5)).toBeNull());
+ it("checks the custom minimum",()=>expect(manualLevels(buy,100,2.5)).toBeTruthy());
+ it("rejects a changed price",()=>expect(manualLevels(buy,101,1)).toBeTruthy());
+ it("checks short direction",()=>expect(manualLevels({...buy,side:"sell"},100,1)).toBeTruthy());
+ it("supports a short with 1:1",()=>expect(manualLevels({...buy,side:"sell",stopLoss:101,takeProfit:99},100,1)).toBeNull());
+ it("blocks invalid size",()=>expect(manualLevels({...buy,quantity:NaN},100,1)).toBeTruthy());
+ it("prevents an exit after quantity changes",()=>expect(matchesExit([{instrument_token:"A",product:"I",quantity:2}],"A","I",3)).toBe(false));
+ it("preserves the sign of a short exit",()=>expect(matchesExit([{instrument_token:"A",product:"I",quantity:-2}],"A","I",-2)).toBe(true));
+ it("blocks real entries during emergency stop",async()=>{await expect(evaluateEntryGate("live",async()=>({enabled:true}),true)).rejects.toThrow()});
+ it("keeps paper available with real execution disabled",async()=>{await evaluateEntryGate("paper",async()=>({enabled:false}),false)});
+});

@@ -1,11 +1,13 @@
-import { EntryBlockedError,assertNewEntryAllowed } from "@/lib/risk/entry-safety";
+import { EntryBlockedError,assertManualEntryAllowed } from "@/lib/risk/entry-safety";
 import { executeManualTrade, ManualRiskConfirmationRequiredError } from "@/lib/execution/manual-trade-executor";
 import { emitUserNotification } from "@/lib/notifications/notification-events";
 import { fail, ok } from "@/lib/security/api-response";
 import { currentUser, insert, update } from "@/lib/supabase/rest";
 import type { MarketKind } from "@/types/market";
 
-type Body = {
+import {freshReview} from "@/lib/risk/manual-review";
+import {hasPermission} from "@/lib/auth/permissions";
+type Body = { clientOrderId?:string; reviewedAt?:number;
   confirmed?: boolean; mode?: "paper" | "live"; instrumentId?: string; symbol?: string; market?: MarketKind;
   side?: "buy" | "sell"; quantity?: number; entry?: number; stopLoss?: number; takeProfit?: number;
   autoTrailing?: boolean; riskOverrideConfirmed?: boolean; strategy?: string; rationale?: string;
@@ -30,6 +32,8 @@ export async function POST(request: Request) {
   if(!user)return fail("AUTH","Sign in again before placing an order.",401);
   const body = await request.json().catch(() => null) as Body | null;
   if (!body || body.confirmed !== true || (body.mode !== "paper" && body.mode !== "live") || !body.market || !markets.has(body.market)) return fail("CONFIRMATION_REQUIRED", "Explicit Paper or Live confirmation with a supported market is required", 400);
+  if(!hasPermission(user.role,"paper.trade"))return fail("FORBIDDEN","Trading unavailable for this role.",403);
+  if(body.mode==="live"&&!freshReview(body.clientOrderId,body.reviewedAt))return fail("REVIEW","Review the real order again.",409);
   const instrumentId = String(body.instrumentId ?? "").trim(), symbol = String(body.symbol ?? "").trim(), side = body.side;
   const quantity = Number(body.quantity), entry = Number(body.entry);
   if([body.stopLoss,body.takeProfit].some(v=>v!=null&&!positive(v)))return fail("INVALID_LEVEL","Enter positive prices or leave the optional fields blank.",422);
@@ -40,10 +44,10 @@ export async function POST(request: Request) {
   const geometry = levelOk(side, entry, stopLoss, takeProfit);
   if (!geometry.ok) return fail("INVALID_RISK_GEOMETRY", geometry.message, 422);
 
-  try{await assertNewEntryAllowed(body.mode)}catch(e){return fail("ENTRY_BLOCKED",e instanceof EntryBlockedError?e.message:"New entries are paused",423)}
+  try{await assertManualEntryAllowed(body.mode)}catch(e){return fail("ENTRY_BLOCKED",e instanceof EntryBlockedError?e.message:"New entries are paused",423)}
   const selectedRiskReward = rr(entry, stopLoss, takeProfit), broker = brokerFor(body.mode, body.market), manualId = `manual-${crypto.randomUUID()}`, now = new Date().toISOString();
   const orderPayload = { manualId, instrumentId, symbol, market: body.market, side, quantity, entry, stopLoss: stopLoss ?? null, takeProfit: takeProfit ?? null, riskReward: selectedRiskReward, zerionSuggestionBaseline: 3, protectionOptional: true, autoTrailing: body.autoTrailing === true, riskOverrideConfirmed: body.riskOverrideConfirmed === true, source: "chart-execution-panel" };
-  const created = await insert<Record<string, unknown>>("trade_proposals", { owner_id: user.id, broker_key: broker, strategy_id: null, mode: body.mode, status: "executing", symbol, order_payload: orderPayload, rationale: [String(body.strategy ?? "Zerion chart manual execution"), String(body.rationale ?? "User-confirmed manual chart execution")], confidence: null, confirmed_at: now, created_at: now, updated_at: now }).catch(()=>[]);
+  const created = await insert<Record<string, unknown>>("trade_proposals", { ...(body.mode==="live"?{id:body.clientOrderId}:{}), owner_id: user.id, broker_key: broker, strategy_id: null, mode: body.mode, status: "executing", symbol, order_payload: orderPayload, rationale: [String(body.strategy ?? "Zerion chart manual execution"), String(body.rationale ?? "User-confirmed manual chart execution")], confidence: null, confirmed_at: now, created_at: now, updated_at: now }).catch(()=>[]);
   const proposal = created[0];
   if (!proposal?.id) return fail("PROPOSAL_CREATE_FAILED", "Order was not sent. Could not save it. Refresh and try again.", 500);
 

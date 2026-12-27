@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+from datetime import datetime, timezone, timedelta
 import math
 import os
 import sys
@@ -262,6 +263,52 @@ def mt5_timeframe(value: str):
     mapping={"1m":mt5.TIMEFRAME_M1,"3m":mt5.TIMEFRAME_M3,"5m":mt5.TIMEFRAME_M5,"15m":mt5.TIMEFRAME_M15,"30m":mt5.TIMEFRAME_M30,"1h":mt5.TIMEFRAME_H1,"4h":mt5.TIMEFRAME_H4,"1d":mt5.TIMEFRAME_D1,"1w":mt5.TIMEFRAME_W1}
     return mapping.get(str(value or "15m").lower(),mt5.TIMEFRAME_M15)
 
+def verify_manual_limits(info, order, request):
+    limits = order.get("limits")
+    if not isinstance(limits, dict) or limits.get("mode") != "live":
+        fail(409, "Live risk limits unavailable")
+    if info.trade_mode != mt5.ACCOUNT_TRADE_MODE_REAL or not info.trade_allowed:
+        fail(409, "A real trading account is required")
+    price, volume = request["price"], request["volume"]
+    if volume != order["volume"] or abs(price / order["reviewed_price"] - 1) > 0.005:
+        fail(409, "Price or lot size changed")
+    stop, target = request["sl"], request["tp"]
+    if not stop or not target or abs(target-price) < limits["minRiskReward"] * abs(stop-price):
+        fail(409, "Check protective levels")
+    loss = mt5.order_calc_profit(request["type"], request["symbol"], volume, price, stop)
+    budget = min(info.equity * limits["riskPerTradePct"] / 100, limits.get("maxLossPerTrade") or math.inf)
+    if loss is None or not math.isfinite(loss) or not 0 < -loss <= budget:
+        fail(409, "Risk per trade exceeded")
+    now = datetime.now(timezone.utc)
+    start = now.astimezone(timezone(timedelta(hours=5, minutes=30))).replace(hour=0, minute=0, second=0, microsecond=0)
+    deals = mt5.history_deals_get(start.astimezone(timezone.utc), now)
+    positions = mt5.positions_get()
+    pending = mt5.orders_get()
+    if deals is None or positions is None or pending is None or pending:
+        fail(409, "Check open orders and account history")
+    if len(positions) >= limits["maxOpenPositions"] or any(p.symbol == request["symbol"] for p in positions):
+        fail(409, "Check existing positions")
+    trades = [d for d in deals if d.type in (mt5.DEAL_TYPE_BUY, mt5.DEAL_TYPE_SELL)]
+    if len({d.order for d in trades if d.entry != mt5.DEAL_ENTRY_OUT}) >= limits["maxTradesPerDay"]:
+        fail(409, "Daily trade limit reached")
+    pnl = info.profit + sum(d.profit + d.swap + d.commission + d.fee for d in trades)
+    if not math.isfinite(pnl):
+        fail(409, "Daily P&L unavailable")
+    if limits["stopAfterDailyLoss"] and limits.get("dailyMaxLoss") and pnl <= -limits["dailyMaxLoss"]:
+        fail(409, "Daily loss reached")
+    if limits["stopAfterDailyTarget"] and limits.get("dailyProfitTarget") and pnl >= limits["dailyProfitTarget"]:
+        fail(409, "Daily target reached")
+    if limits.get("maxTotalExposure"):
+        def exposure(symbol, size, mark):
+            instrument = ensure_symbol(symbol)
+            if instrument.currency_profit != info.currency:
+                fail(409, "Exposure conversion unavailable")
+            return abs(size * instrument.trade_contract_size * mark)
+        total = exposure(request["symbol"], volume, price) + sum(exposure(p.symbol, p.volume, p.price_current) for p in positions)
+        if not math.isfinite(total) or total > limits["maxTotalExposure"]:
+            fail(409, "Exposure limit exceeded")
+
+
 def handle(payload: dict[str, Any]) -> tuple[dict[str, Any], int]:
     operation = str(payload.get("operation", ""))
     credentials = payload.get("credentials")
@@ -277,6 +324,7 @@ def handle(payload: dict[str, Any]) -> tuple[dict[str, Any], int]:
             if operation == "account":
                 result = asdict(info)
                 result["environment"] = environment
+                result["manual_limits_v1"] = True
                 result["ok"] = True
                 return result, 200
             if operation == "positions":
@@ -318,6 +366,8 @@ def handle(payload: dict[str, Any]) -> tuple[dict[str, Any], int]:
                 if not isinstance(order, dict):
                     fail(400, "order is required")
                 request, meta = build_order(order)
+                if environment == "real" or info.trade_mode == mt5.ACCOUNT_TRADE_MODE_REAL:
+                    verify_manual_limits(info, order, request)
                 checked = mt5.order_check(request)
                 if checked is None:
                     fail(409, f"MT5 order_check failed: {mt5.last_error()}")

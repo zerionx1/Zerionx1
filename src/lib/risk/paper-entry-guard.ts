@@ -43,7 +43,7 @@ export function paperEntryGuard(input: {
         ? "INR"
         : null;
   const converted =
-    currency === "USDT" &&
+    (currency === "USDT" || (/^forex:/i.test(instrument)&&/^[A-Z]{3}$/.test(currency??"")&&input.paperRate!==1)) &&
     account.currency === "INR" &&
     input.manualChart &&
     Number.isFinite(input.paperRate) &&

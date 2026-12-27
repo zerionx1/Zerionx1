@@ -49,6 +49,7 @@ function unwrap(value: unknown): Record<string, unknown>[] {
   return [];
 }
 
+const displayPrice=(v:number|undefined|null)=>v?v.toLocaleString("en-IN",{maximumFractionDigits:Math.abs(v)<1?8:Math.abs(v)<100?5:2}):"—";
 function paperRows(rows: Record<string, unknown>[]): PositionRow[] {
   return rows
     .filter((r) => n(r.quantity) !== 0)
@@ -191,7 +192,7 @@ function forexPaperRows(rows: Record<string, unknown>[], internal = false): Posi
   }));
 }
 
-export function UnifiedPositionsCenter() {
+export function UnifiedPositionsCenter({summaryOnly=false}:{summaryOnly?:boolean}={}) {
   const {mode}=useTradingMode();
   const [paper, setPaper] = useState<PositionRow[]>([]);
   const [forexPaper, setForexPaper] = useState<PositionRow[]>([]);
@@ -363,18 +364,26 @@ export function UnifiedPositionsCenter() {
         <div className="x1-panel-heading">
           <div>
             <span className="x1-kicker">{mode === "paper" ? "PAPER · SIMULATED" : "LIVE · BROKER ACCOUNTS"}</span>
-            <h3>{mode === "paper" ? "Paper positions" : "Live positions"}</h3>
+            <h3>{summaryOnly?"Open P&L by broker":mode === "paper" ? "Paper positions" : "Live positions"}</h3>
             <small className="zx-position-auto">
               {syncedAt ? "Last refresh attempt " + syncedAt.toLocaleTimeString() : "Awaiting account data"}
             </small>
           </div>
         </div>
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          {sources.map(source => <article key={source} className="x1-metric-card">
-            <span>{source}</span>
-            <strong>{sourceState[source] === "Updated" ? visible.filter(row => row.broker === source && row.market !== "Crypto Wallet").length : "—"}</strong>
-            <small>{sourceState[source] ?? "Not loaded"}</small>
-          </article>)}
+          {sources.map(source=>{
+            const group=visible.filter(row=>row.broker===source&&row.market!=="Crypto Wallet");
+            const ready=sourceState[source]==="Updated";
+            const sum=group.reduce((total,row)=>total+(row.pnl??NaN),0);
+            const unit=source==="Upstox"||source==="Paper"||source.includes("(INR)")?"₹":source==="Exness MT5"?"":"USDT ";
+            return <article key={source} className="x1-metric-card">
+              <span>{source}</span>
+              <strong data-tone={ready&&Number.isFinite(sum)?sum>=0?"profit":"loss":undefined}>
+                {ready&&group.length&&Number.isFinite(sum)?unit+sum.toLocaleString("en-IN",{minimumFractionDigits:2,maximumFractionDigits:2}):"—"}
+              </strong>
+              <small>{ready?group.length+" open · "+(group.length?"Unrealized":"No positions"):sourceState[source]??"Loading…"}</small>
+            </article>
+          })}
         </div>
       </section>
 
@@ -392,7 +401,7 @@ export function UnifiedPositionsCenter() {
 
         {message ? <div className="zx-agent-message">{message}</div> : null}
 
-        {sources.map(source => <section key={source} className="space-y-3 p-3" aria-label={source + " positions"}>
+        {!summaryOnly&&sources.map(source => <section key={source} className="space-y-3 p-3" aria-label={source + " positions"}>
           <div className="flex flex-wrap items-center justify-between gap-2"><h3>{source}</h3><small role="status">{sourceState[source] ?? "Not loaded"}</small></div>
           <div className="zx-position-grid">
           {visible.filter(row => row.broker === source).map((row) => {
@@ -405,21 +414,21 @@ export function UnifiedPositionsCenter() {
                     <strong>{row.symbol || "Unknown"}</strong>
                     <div className="zx-position-meta">
                       <span className="data-badge">{row.mode === "paper" ? "PAPER" : "REAL"}</span>
-                      <span>{row.broker}</span>
+
                       <span>{row.market}</span>
                       <span>{row.side}</span>
                     </div>
                   </div>
                   <strong data-tone={row.pnl === null ? undefined : row.pnl >= 0 ? "profit" : "loss"}>
-                    {row.pnl === null ? "P&L unavailable" : (row.pnl >= 0 ? "+" : "") + row.pnl.toFixed(2)}
+                    {row.pnl === null ? "P&L unavailable" : (row.pnl >= 0 ? "+" : "") + (row.mode==="paper"?"₹":"")+row.pnl.toLocaleString("en-IN",{minimumFractionDigits:2,maximumFractionDigits:2})}
                   </strong>
                 </div>
 
                 <div className="zx-position-metrics">
-                  <div><small>Quantity</small><strong>{row.quantity}</strong></div>
-                  <div><small>Entry</small><strong>{row.entry || "—"}</strong></div>
-                  <div><small>Current</small><strong>{row.mark || "—"}</strong></div>
-                  <div><small>SL / Target</small><strong>{row.stopLoss ?? "—"} / {row.target ?? "—"}</strong></div>
+                  <div><small>Quantity</small><strong>{Math.abs(row.quantity)}</strong></div>
+                  <div><small>Entry</small><strong>{displayPrice(row.entry)}</strong></div>
+                  <div><small>Current</small><strong>{displayPrice(row.mark)}</strong></div>
+                  <div><small>SL / Target</small><strong>{displayPrice(row.stopLoss)} / {displayPrice(row.target)}</strong></div>
                 </div>
 
                 <div className="zx-position-actions">

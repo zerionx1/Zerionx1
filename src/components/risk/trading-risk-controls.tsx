@@ -1,5 +1,6 @@
 "use client";
 
+import {useTradingMode} from "@/components/mobile/trading-mode";
 import { useEffect, useState } from "react";
 import type { TradingMode, TradingRiskControls } from "@/types/risk-controls";
 
@@ -23,22 +24,24 @@ const empty = (mode: TradingMode): TradingRiskControls => ({
 });
 
 export function TradingRiskControlsPanel() {
-  const [mode, setMode] = useState<TradingMode>("paper");
+  const {mode}=useTradingMode();
+  const [ready,loaded]=useState(false);
   const [value, setValue] = useState<TradingRiskControls>(empty("paper"));
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
     const controller = new AbortController();
+    loaded(false);setMessage("");
     void fetch(`/api/risk/controls?mode=${mode}`, {
       cache: "no-store",
       signal: controller.signal,
     })
       .then((r) => r.json())
       .then((body) => {
-        if (body.data) setValue(body.data as TradingRiskControls);
+        if(controller.signal.aborted)return; if(body.data?.mode!==mode)throw Error();setValue(body.data);loaded(true);
       })
-      .catch(() => {});
+      .catch(() => {if(!controller.signal.aborted)setMessage("Cannot load limits. Refresh to retry.");});
     return () => controller.abort();
   }, [mode]);
 
@@ -59,7 +62,7 @@ export function TradingRiskControlsPanel() {
       const body = await response.json();
       if (!response.ok) throw new Error(body.error?.message ?? "Save failed");
       setValue(body.data);
-      setMessage(`${mode === "paper" ? "Paper" : "Live"} risk controls saved and enforced.`);
+      setMessage(`${mode === "paper" ? "Paper" : "Live"} limits saved.`);
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Save failed");
     } finally {
@@ -101,24 +104,9 @@ export function TradingRiskControlsPanel() {
 
   return (
     <section className="panel space-y-5">
-      <div className="flex flex-wrap gap-2">
-        {(["paper", "live"] as TradingMode[]).map((item) => (
-          <button
-            key={item}
-            className={`luxury-filter ${
-              mode === item ? "luxury-filter--active" : ""
-            }`}
-            onClick={() => {
-              setMode(item);
-              setValue(empty(item));
-              setMessage("");
-            }}
-          >
-            {item === "paper" ? "Paper limits" : "Live limits"}
-          </button>
-        ))}
-      </div>
-
+      <h2>{mode==="paper"?"Paper":"Real"} limits</h2>
+      <p>Limits pause new entries. You can still close positions.</p>
+      <fieldset disabled={!ready||busy} className="grid gap-4 min-w-0">
       <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
         {num("Daily profit target", "dailyProfitTarget")}
         {num("Daily maximum loss", "dailyMaxLoss")}
@@ -129,7 +117,7 @@ export function TradingRiskControlsPanel() {
         {num("Maximum trades per day", "maxTradesPerDay")}
         {num("Default stop loss %", "defaultStopLossPct")}
         {num("Default take profit %", "defaultTakeProfitPct")}
-        {num("Minimum risk/reward", "minRiskReward")}
+        {num("Minimum reward per 1 risk · your choice", "minRiskReward")}
         {num("Trailing-stop %", "trailingStopPct")}
       </div>
 
@@ -170,10 +158,11 @@ export function TradingRiskControlsPanel() {
         ) : null}
       </div>
 
-      <button className="zx-primary-action" disabled={busy} onClick={() => void save()}>
+      <button className="zx-primary-action" disabled={!ready||busy} onClick={() => void save()}>
         {busy ? "Saving…" : "Save trading risk controls"}
       </button>
-      {message ? <p className="text-sm text-[#2F2A25]">{message}</p> : null}
+      </fieldset>
+      {message ? <p role="status" className="text-sm text-[#2F2A25]">{message}</p> : null}
     </section>
   );
 }

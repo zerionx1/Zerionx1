@@ -19,7 +19,7 @@ function ChartPreview(){
  return <section className="z-card z-preview">
   <div className="z-row"><h2>Market chart</h2><Link className="z-control" href={"/dashboard/charts?symbol="+encodeURIComponent(symbol)}>Full chart <ArrowUpRight size={16}/></Link></div>
   <div className="z-symbols" role="group" aria-label="Chart instrument">{coreSymbols.map(s=><button key={s} aria-pressed={symbol===s} onClick={()=>{setSymbol(s);try{sessionStorage.setItem(memory,s)}catch{}}}>{s}</button>)}</div>
-  <HomeChart key={symbol} symbol={symbol} instrument={null} timeframe="5m" height={480}/>
+  <HomeChart ticket key={symbol} symbol={symbol} instrument={null} timeframe="5m" height={480}/>
  </section>;
 }
 export function MarketBoard({group="all"}:{group?:"india"|"forex"|"crypto"|"all"}){

@@ -27,7 +27,7 @@ export function DashboardShell({children,owner,founder}:{children:ReactNode;owne
  },[params,path,router,storage]);
  const account=mode==="paper"?"/paper":"/live-trading";
  function setMode(m:Mode){
-  if(path.startsWith("/dashboard/paper")||path.startsWith("/dashboard/live-trading")||path.startsWith("/dashboard/markets/forex/paper"))router.replace("/dashboard?mode="+m);
+  if(path.startsWith("/dashboard/paper")||path.startsWith("/dashboard/live-trading")||path.startsWith("/dashboard/markets/forex/paper"))router.replace("/dashboard/"+(m==="live"?"live-trading":"paper")+"/"+(path.match(/\/(overview|positions|history|pnl)$/)?.[1]??"overview")+"?mode="+m);
   else if(location.search.includes("mode=")){const url=new URL(location.href);url.searchParams.set("mode",m);history.replaceState(null,"",url)}
   change(m);try{sessionStorage.setItem(storage,m)}catch{}
  }

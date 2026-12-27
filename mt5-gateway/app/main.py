@@ -49,6 +49,8 @@ class MarketRequest(CredentialsRequest):
 
 
 class Order(BaseModel):
+    limits: Optional[dict] = None
+    reviewed_price: Optional[float] = Field(default=None, gt=0)
     symbol: str = Field(min_length=2, max_length=32)
     side: Literal["buy", "sell"]
     volume: Optional[float] = Field(default=None, gt=0, le=100)

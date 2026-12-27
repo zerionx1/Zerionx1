@@ -95,7 +95,7 @@ export async function getRiskControls(mode: TradingMode) {
     owner_id: user.id,
     ...dbPayload(value),
   });
-  return fromRow(created[0] ?? {}, mode);
+  if(!created[0])throw Error("Could not initialize limits");return fromRow(created[0], mode);
 }
 
 export async function saveRiskControls(input: TradingRiskControls) {
@@ -114,14 +114,14 @@ export async function saveRiskControls(input: TradingRiskControls) {
       `owner_id=eq.${user.id}&mode=eq.${input.mode}`,
       payload,
     );
-    return fromRow(rows[0] ?? payload, input.mode);
+    if(!rows[0])throw Error("Unable to save limits");return fromRow(rows[0],input.mode);
   }
 
   const rows = await insert<Row>("trading_risk_controls", {
     owner_id: user.id,
     ...payload,
   });
-  return fromRow(rows[0] ?? payload, input.mode);
+  if(!rows[0])throw Error("Unable to save limits");return fromRow(rows[0],input.mode);
 }
 
 export function enforceRiskControls(

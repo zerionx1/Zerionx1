@@ -66,7 +66,7 @@ export function runEducationalBacktest(
   const completedAt = new Date().toISOString();
 
   return {
-    id: `result_${request.id}`,
+    id: request.id,
     request,
     status: "completed",
     metrics: calculateBacktestMetrics(

@@ -8,14 +8,15 @@ import { mergeLiveQuoteIntoCandles } from "@/lib/market-data/live-candle-builder
 import { normalizeProviderCandles } from "@/lib/market-data/provider-candle-integrity";
 import type { Candle, MarketInstrument, Timeframe } from "@/types/market";
 
-type Props = { instrument:MarketInstrument|null; symbol:string; timeframe:Timeframe; height?:number; priceLines?:ChartPriceLine[]; onExitPriceLine?:(line:ChartPriceLine)=>void; exitBusyId?:string };
+import {ChartExecutionPanel} from "./chart-execution-panel";
+type Props = { ticket?:boolean; instrument:MarketInstrument|null; symbol:string; timeframe:Timeframe; height?:number; priceLines?:ChartPriceLine[]; onExitPriceLine?:(line:ChartPriceLine)=>void; exitBusyId?:string };
 const identity=(value:string)=>value.trim().toUpperCase();
 import {chartSearch,chartMatch} from "@/lib/market/core-chart";
 const backed=(instrument:MarketInstrument)=>/^(upstox|coindcx|coindcx-futures|forex):/i.test(instrument.id)&&instrument.providerAvailability!=="unavailable";
 export function ZerionProviderChart(props:Props) {
  return <ProviderChart key={JSON.stringify([props.instrument?.id??props.symbol,props.timeframe])} {...props}/>;
 }
-function ProviderChart({instrument,symbol,timeframe,height=700,priceLines=[],onExitPriceLine,exitBusyId}:Props) {
+function ProviderChart({ticket,instrument,symbol,timeframe,height=700,priceLines=[],onExitPriceLine,exitBusyId}:Props) {
  const [resolved,setResolved]=useState<MarketInstrument|null>(instrument&&backed(instrument)?instrument:null);
  const {owner}=useTradingMode();
  useEffect(()=>{
@@ -65,5 +66,6 @@ function ProviderChart({instrument,symbol,timeframe,height=700,priceLines=[],onE
  if(!candles.length)return <div className="panel p-6 text-center" role="status"><p>{loading?"Loading chart…":message}</p><button className="zx-secondary-action mt-3" disabled={loading} onClick={()=>setRetry(v=>v+1)}>Try again</button></div>;
  return <div>
    <ZerionProChart snapshot={!live} candles={candles} symbol={resolved?.symbol??symbol} timeframe={timeframe} livePrice={live?.price??candles.at(-1)?.close??null} priceLines={priceLines} instrumentId={resolved?.id??symbol} height={height} onExitPriceLine={onExitPriceLine} exitBusyId={exitBusyId}/>
+   {ticket&&resolved&&<ChartExecutionPanel key={resolved.id} instrument={resolved} markPrice={live?.price??null}/>}
  </div>;
 }

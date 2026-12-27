@@ -2,7 +2,7 @@
 import { useEffect, useState, useRef } from "react";
 import { useTradingMode } from "@/components/mobile/trading-mode";
 import Link from "next/link";
-import { executionPolicy } from "@/config/execution";
+
 import { reviewLevels } from "@/lib/risk/review-levels";
 import { expiryOf } from "@/lib/notifications/opportunity-display";
 type Row = {
@@ -38,9 +38,10 @@ function Ticket({ row }: { row: Row }) {
   const fx=d.market==="forex"||/^(EURUSD|XAUUSD)/i.test(symbol);
   const units=Number(qty);
   const preview=reviewLevels(side,entry,stop,Number(sl),Number(tp));
-  const fmt=(v:number)=>v.toLocaleString("en-IN",{maximumFractionDigits:6});
+  const fmt=(v:number)=>v.toLocaleString("en-IN",{maximumFractionDigits:3});
   const currency=fx?"USD":symbol.includes("USDT")?"USDT":"INR";
   if(declined)return <div className="z-card z-row">{symbol} · Declined<button className="z-control" onClick={()=>{decline(false);try{sessionStorage.removeItem(storage)}catch{}}}>Undo</button></div>;
+  if(live)return <article className="z-card"><h2>{symbol} · Real</h2><p>{side.toUpperCase()} · Entry {entry} · SL {stop} · Target {Number(d.target)}</p><a className="z-control" href={"/dashboard/charts?mode=live&symbol="+encodeURIComponent(symbol)}>Review on chart</a></article>;
   return (
     <form
       className="z-card z-library"
@@ -58,7 +59,7 @@ function Ticket({ row }: { row: Row }) {
         );
         if (!levels || !Number.isFinite(quantity) || quantity <= 0) {
           show(
-            "Check quantity, keep the stop within the suggested risk and set at least 1:3 reward.",
+            "Check quantity and place the stop and target on opposite sides of entry.",
           );
           return;
         }
@@ -91,7 +92,7 @@ function Ticket({ row }: { row: Row }) {
         setBusy(true);
         show("");
         try {
-          const r = await fetch(
+          const send = (riskOverrideConfirmed:boolean)=>fetch(
             "/api/agents/opportunities/" +
               encodeURIComponent(row.opportunity_id) +
               "/approve",
@@ -106,11 +107,14 @@ function Ticket({ row }: { row: Row }) {
                 side,
                 symbol,
                 ...levels,
-                autoTrailing: form.has("trailing"),
+                riskOverrideConfirmed,
               }),
             },
           );
-          const body = await r.json();
+          let r=await send(false),body=await r.json();
+          if(r.status===409&&body.error?.code==="RISK_CONFIRMATION_REQUIRED"&&window.confirm(body.error.message)){
+            r=await send(true);body=await r.json();
+          }
           if (!r.ok) {
             show(
               body.error?.message ??
@@ -181,14 +185,6 @@ function Ticket({ row }: { row: Row }) {
           required
         />
       </label>
-      <label>
-        <input
-          type="checkbox"
-          name="trailing"
-          style={{ width: "auto", display: "inline" }}
-        />{" "}
-        Trail stop loss
-      </label>
       {preview?<section className="zx-risk-preview p-4">
         <strong>Risk / reward · 1 : {fmt(preview.riskReward)}</strong>
         <div className="z-split">
@@ -196,21 +192,19 @@ function Ticket({ row }: { row: Row }) {
           <span>Target distance<b>{fmt(Math.abs(entry-Number(tp))/entry*100)}%</b></span>
         </div>
         {fx&&live?<p>Price distances only. Cash exposure depends on MT5 contract size and account currency.</p>:units>0&&Number.isFinite(units)?<p>Estimated loss {fmt(units*Math.abs(entry-Number(sl)))} {currency} · potential gain {fmt(units*Math.abs(entry-Number(tp)))} {currency} before fees and slippage.</p>:<p>Enter units for estimated exposure.</p>}
-      </section>:<p role="alert">Check the stop and target for a minimum 1 to 3 setup.</p>}
+      </section>:<p role="alert">Check the stop and target direction.</p>}
       <button type="button" disabled={busy} className="z-control" onClick={()=>{decline(true);try{sessionStorage.setItem(storage,"1")}catch{}}}>Decline</button>
       <small>
-        Minimum reward to risk is 3:1. Estimates apply to the original setup.
+        Adjust levels to match your risk settings.
         Prices can change and losses are possible.
       </small>
       <button
-        disabled={!preview || !(units>0) || busy || (live && !executionPolicy.allowLiveExecution)}
+        disabled={!preview || !(units>0) || busy}
         className="z-solid"
       >
         {busy
           ? "Submitting…"
-          : live && !executionPolicy.allowLiveExecution
-            ? "Real orders unavailable"
-            : "Approve " + label + " order"}
+          : "Approve " + label + " order"}
       </button>
       {message && <p role="alert">{message}</p>}
     </form>

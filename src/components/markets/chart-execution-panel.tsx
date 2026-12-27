@@ -76,8 +76,10 @@ export function ChartExecutionPanel({
         entry +
         " or clear it."
       );
+    if(mode==="live"&&instrument?.market==="indian-index")return "Choose a tradable contract in the option chain.";
+    if(mode==="live"&&(!stopLoss||!target))return "Enter your stop and target to check real order risk.";
     return "";
-  }, [quantity, entry, side, stopLoss, target]);
+  }, [quantity, entry, side, stopLoss, target,mode,instrument?.market]);
   useEffect(() => {
     setMessage("");
   }, [quantity, side, stopLoss, target, mode, instrumentId]);
@@ -91,14 +93,11 @@ export function ChartExecutionPanel({
       setMessage(levelError);
       return;
     }
-    const noProtection = !valid(stopLoss) || !valid(target);
-    if (mode === "live" && !riskOverrideConfirmed) {
-      const warning = noProtection
-        ? "\n\n⚠ This manual trade does not have both SL and target. Zerion recommends protection, but it is not mandatory."
-        : "";
+    const reviewedAt=Date.now();
+    if (mode === "live") {
       if (
         !window.confirm(
-          `Send LIVE ${side.toUpperCase()} for ${instrument.symbol} via ${providerFor(instrument)}?\n\nQuantity ${quantity} · Entry ${entry}${valid(stopLoss) ? ` · SL ${stopLoss}` : ""}${valid(target) ? ` · Target ${target}` : ""}${warning}`,
+          `Send LIVE ${side.toUpperCase()} for ${instrument.symbol} via ${providerFor(instrument)} (${providerFor(instrument)==="Upstox"?"intraday":instrument.market==="forex"?"lots":"units"})?\n\nQuantity ${quantity} · Entry ${entry}${valid(stopLoss) ? ` · SL ${stopLoss}` : ""}${valid(target) ? ` · Target ${target}` : ""}`,
         )
       )
         return;
@@ -110,7 +109,7 @@ export function ChartExecutionPanel({
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
-          confirmed: true,
+          confirmed: true, ...(mode==="live"?{reviewedAt,clientOrderId:crypto.randomUUID()}:{}),
           mode,
           instrumentId: instrument.id,
           symbol: instrument.symbol,
@@ -129,7 +128,7 @@ export function ChartExecutionPanel({
       });
       const body = await response.json().catch(() => ({}));
       if (
-        response.status === 409 &&
+        mode==="paper" && !riskOverrideConfirmed && response.status === 409 &&
         body.error?.code === "RISK_CONFIRMATION_REQUIRED"
       ) {
         if (
@@ -155,7 +154,7 @@ export function ChartExecutionPanel({
     }
   }
 
-  const blocked = mode === "live" && !executionPolicy.allowLiveExecution;
+  const blocked = mode === "live" && !executionPolicy.allowManualLive;
   return (
     <section className="zt-ticket">
       <header>
@@ -176,7 +175,7 @@ export function ChartExecutionPanel({
           ))}
         </div>
         <label>
-          Quantity
+          {mode==="live"&&instrument?.market==="forex"?"Lots":"Quantity"}
           <input
             disabled={busy}
             inputMode="decimal"
@@ -192,7 +191,7 @@ export function ChartExecutionPanel({
           <input
             disabled={busy}
             inputMode="decimal"
-            placeholder="Optional"
+            placeholder={mode==="live"?"Required":"Optional"}
             value={stopLoss}
             onChange={(e) => setStopLoss(e.target.value)}
           />
@@ -202,12 +201,14 @@ export function ChartExecutionPanel({
           <input
             disabled={busy}
             inputMode="decimal"
-            placeholder="Optional"
+            placeholder={mode==="live"?"Required":"Optional"}
             value={target}
             onChange={(e) => setTarget(e.target.value)}
           />
         </label>
       </div>
+      {valid(entry)&&valid(stopLoss)&&valid(target)&&!levelError&&<small>Risk / reward · 1 : {(Math.abs(+target-+entry)/Math.abs(+entry- +stopLoss)).toFixed(2)}</small>}
+      {mode==="live"&&instrument?.market==="crypto"&&<small>Futures only. Requires a verified fixed IP. Check protection after submission.</small>}
       {blocked ? (
         <p role="status">
           Real orders are disabled. Switch to Paper to practise.
@@ -226,6 +227,11 @@ export function ChartExecutionPanel({
           ? "Submitting…"
           : (mode === "paper" ? "Place paper " : "Review real ") + side}
       </button>
+      <nav className="zt-tabs" aria-label="Trading shortcuts">
+        <a href={"/dashboard/positions?mode="+mode}>Positions</a>
+        <a href={"/dashboard/"+(mode==="paper"?"paper":"live-trading")+"/pnl"}>P&amp;L</a>
+        <a href={"/dashboard/risk?mode="+mode}>Risk limits</a>
+      </nav>
     </section>
   );
 }

@@ -5,7 +5,8 @@ import {PersistenceError} from "@/lib/supabase/rest";
 import { assertNewEntryAllowed,EntryBlockedError } from "@/lib/risk/entry-safety";
 import { currentUser, insert, select, update } from "@/lib/supabase/rest";
 import { fail, ok } from "@/lib/security/api-response";
-import { executeApprovedOpportunity, RiskConfirmationRequiredError } from "@/lib/execution/opportunity-executor";
+import { executeManualTrade, ManualRiskConfirmationRequiredError as RiskConfirmationRequiredError } from "@/lib/execution/manual-trade-executor";
+import {quoteStore} from "@/lib/market/quote-store";
 import { emitUserNotification } from "@/lib/notifications/notification-events";
 import { tradeGeometry } from "@/lib/risk/trade-geometry";
 
@@ -39,7 +40,7 @@ export async function POST(request: Request, context: { params: Promise<{ opport
     const baseline=tradeGeometry(side,entry,scannerStop,scannerTarget);
     if(!baseline.valid||baseline.riskReward+1e-9<3)return fail("INVALID_SETUP","Setup no longer qualifies.",422);
     const levels=reviewLevels(side,entry,scannerStop,body.stopLoss,body.takeProfit);
-    if(!levels)return fail("INVALID_LEVELS","Review stop and target. Keep risk within the original limit and reward at least 3 times risk.",422);
+    if(!levels)return fail("INVALID_LEVELS","Check stop and target direction against entry.",422);
     const {stopLoss,takeProfit,riskReward}=levels;
     // The same owner, mode and active opportunity can reserve only one submission.
     const digest=createHash("sha256").update([user.id,body.mode,String(opportunity.id)].join("/")).digest("hex");
@@ -68,14 +69,11 @@ export async function POST(request: Request, context: { params: Promise<{ opport
     if (!proposal?.id) return fail("PROPOSAL_CREATE_FAILED", "Unable to create approved trade record", 500);
 
     try {
-      const execution = await executeApprovedOpportunity(body.mode, {
-        opportunityId, symbol: String(opportunity.symbol), market, side: side as "buy" | "sell", quantity, entry, stopLoss, takeProfit, riskReward,
-        support: Number.isFinite(Number(plan.support)) ? Number(plan.support) : null,
-        resistance: Number.isFinite(Number(plan.resistance)) ? Number(plan.resistance) : null,
-        instrumentId: plan.instrumentId ? String(plan.instrumentId) : null,
-        executionSymbol: plan.executionSymbol ? String(plan.executionSymbol) : null,
-        autoTrailing: body.autoTrailing === true, riskOverrideConfirmed: false,
-        trailing: (() => { const value = record(plan.trailing); return { enabled: Boolean(value.enabled), trigger: Number.isFinite(Number(value.trigger)) ? Number(value.trigger) : null, distance: Number.isFinite(Number(value.distance)) ? Number(value.distance) : null }; })(),
+      const quote=await quoteStore.get(String(plan.instrumentId||opportunity.symbol));
+      if(!quote)throw new EntryBlockedError("No current price. Review this instrument on the chart.");
+      const execution=await executeManualTrade(body.mode,{
+        instrumentId:quote.instrumentId,symbol:quote.symbol,market:market==="crypto"?"crypto":market==="forex"?"forex":"indian-equity",
+        side,quantity,entry,stopLoss,takeProfit,riskOverrideConfirmed:body.riskOverrideConfirmed===true
       });
       await update("trade_proposals", `owner_id=eq.${user.id}&id=eq.${encodeURIComponent(String(proposal.id))}`, { status: "executed", execution_result: execution, order_payload: { ...orderPayload, execution }, updated_at: new Date().toISOString() });
       await emitUserNotification({
