@@ -10,7 +10,7 @@ import { getConnectedBrokerConnection, getConnectedMt5Credentials } from "@/lib/
 import { getConnectedCoinDcxCredentials } from "@/lib/brokers/coindcx-client";
 import { coinDcxAuthRequest } from "@/lib/brokers/coindcx-core";
 import { mt5BridgeClient } from "@/lib/brokers/mt5-bridge-client";
-import { upstoxClient } from "@/lib/brokers/upstox-client";
+import { algoHeaders, upstoxClient } from "@/lib/brokers/upstox-client";
 import { paperStore } from "@/lib/paper/paper-store";
 import { executePaperOrder } from "@/lib/paper/paper-engine";
 import { createClientOrderId } from "@/lib/paper/order-id";
@@ -112,7 +112,7 @@ async function executePaper(plan: ManualTradePlan) {
 async function upstoxRequest(url: string, token: string, payload: Row) {
   const response = await fetch(url, {
     method: "POST", cache: "no-store",
-    headers: { Accept: "application/json", Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+    headers: { ...algoHeaders(), Accept: "application/json", Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
     body: JSON.stringify(payload),
   });
   const body = await response.json().catch(() => ({})) as Row;
@@ -146,7 +146,7 @@ async function executeUpstox(plan: ManualTradePlan) {
   if(open.some(p=>p.instrument_token===instrumentToken))throw new EntryBlockedError("Manage the existing position before opening another trade.");
   await assertManualEntryAllowed("live");
   const hasStop = positive(plan.stopLoss), hasTarget = positive(plan.takeProfit);
-  if (hasStop || hasTarget) {
+  if (hasStop && hasTarget) {
     const rules: Row[] = [{ strategy: "ENTRY", trigger_type: "IMMEDIATE", trigger_price: plan.entry, market_protection: -1 }];
     if (hasTarget) rules.push({ strategy: "TARGET", trigger_type: "IMMEDIATE", trigger_price: Number(plan.takeProfit), market_protection: -1 });
     if (hasStop) rules.push({ strategy: "STOPLOSS", trigger_type: "IMMEDIATE", trigger_price: Number(plan.stopLoss), market_protection: -1 });
@@ -156,14 +156,8 @@ async function executeUpstox(plan: ManualTradePlan) {
     return { broker: "upstox", executed: true, order, quantity, protection: { stopLoss: plan.stopLoss ?? null, takeProfit: plan.takeProfit ?? null } };
   }
 
-  const order = await upstoxRequest("https://api-hft.upstox.com/v3/order/place", accessToken, {
-    quantity, product: "I", validity: "DAY", price: 0, tag: "zerion-manual", instrument_token: instrumentToken,
-    order_type: "MARKET", transaction_type: plan.side.toUpperCase(), disclosed_quantity: 0, trigger_price: 0,
-    is_amo: false, slice: true, market_protection: -1,
-  });
-  return { broker: "upstox", executed: true, order, quantity, protection: { stopLoss: null, takeProfit: null } };
+  throw new EntryBlockedError("Check protective levels.");
 }
-
 
 async function executeCoinDcx(plan: ManualTradePlan) {
   const credentials = await getConnectedCoinDcxCredentials();

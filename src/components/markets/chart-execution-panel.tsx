@@ -45,6 +45,7 @@ export function ChartExecutionPanel({
     [quantity, setQuantity] = useState("1"),
     [stopLoss, setStopLoss] = useState(""),
     [target, setTarget] = useState(""),
+    [uncertain, setUncertain] = useState(false),
     [busy, setBusy] = useState(false),
     [message, setMessage] = useState("");
   const instrumentId = instrument?.id ?? "";
@@ -140,6 +141,8 @@ export function ChartExecutionPanel({
         setMessage("Trade not submitted.");
         return;
       }
+      if(mode==="live"&&response.ok&&!body.data?.proposalId){setUncertain(true);throw new Error("Broker status unconfirmed.");}
+      if(mode==="live"&&(response.status>=500||body.error?.code==="REVIEW_REQUIRED"))setUncertain(true);
       if (!response.ok)
         throw new Error(body.error?.message ?? "Execution failed");
       onSubmitted?.();
@@ -148,6 +151,7 @@ export function ChartExecutionPanel({
           `${mode === "paper" ? "Paper" : "Live"} order submitted.`,
       );
     } catch (error) {
+      if(mode==="live"&&error instanceof TypeError)setUncertain(true);
       setMessage(error instanceof Error ? error.message : "Execution failed");
     } finally {
       setBusy(false);
@@ -209,6 +213,7 @@ export function ChartExecutionPanel({
       </div>
       {valid(entry)&&valid(stopLoss)&&valid(target)&&!levelError&&<small>Risk / reward · 1 : {(Math.abs(+target-+entry)/Math.abs(+entry- +stopLoss)).toFixed(2)}</small>}
       {mode==="live"&&instrument?.market==="crypto"&&<small>Futures only. Requires a verified fixed IP. Check protection after submission.</small>}
+      {uncertain&&<p role="alert">Check orders at your broker before reopening this ticket.</p>}
       {blocked ? (
         <p role="status">
           Real orders are disabled. Switch to Paper to practise.
@@ -220,7 +225,7 @@ export function ChartExecutionPanel({
       ) : null}
       <button
         className="zt-submit"
-        disabled={busy || blocked || !instrument || !!levelError}
+        disabled={uncertain || busy || blocked || !instrument || !!levelError}
         onClick={() => void submit()}
       >
         {busy

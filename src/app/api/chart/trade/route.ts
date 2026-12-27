@@ -32,7 +32,7 @@ export async function POST(request: Request) {
   if(!user)return fail("AUTH","Sign in again before placing an order.",401);
   const body = await request.json().catch(() => null) as Body | null;
   if (!body || body.confirmed !== true || (body.mode !== "paper" && body.mode !== "live") || !body.market || !markets.has(body.market)) return fail("CONFIRMATION_REQUIRED", "Explicit Paper or Live confirmation with a supported market is required", 400);
-  if(!hasPermission(user.role,"paper.trade"))return fail("FORBIDDEN","Trading unavailable for this role.",403);
+  if(!hasPermission(user.role,body.mode==="paper"?"paper.trade":"live.trade"))return fail("FORBIDDEN","Trading unavailable for this role.",403);
   if(body.mode==="live"&&!freshReview(body.clientOrderId,body.reviewedAt))return fail("REVIEW","Review the real order again.",409);
   const instrumentId = String(body.instrumentId ?? "").trim(), symbol = String(body.symbol ?? "").trim(), side = body.side;
   const quantity = Number(body.quantity), entry = Number(body.entry);
@@ -49,11 +49,12 @@ export async function POST(request: Request) {
   const orderPayload = { manualId, instrumentId, symbol, market: body.market, side, quantity, entry, stopLoss: stopLoss ?? null, takeProfit: takeProfit ?? null, riskReward: selectedRiskReward, zerionSuggestionBaseline: 3, protectionOptional: true, autoTrailing: body.autoTrailing === true, riskOverrideConfirmed: body.riskOverrideConfirmed === true, source: "chart-execution-panel" };
   const created = await insert<Record<string, unknown>>("trade_proposals", { ...(body.mode==="live"?{id:body.clientOrderId}:{}), owner_id: user.id, broker_key: broker, strategy_id: null, mode: body.mode, status: "executing", symbol, order_payload: orderPayload, rationale: [String(body.strategy ?? "Zerion chart manual execution"), String(body.rationale ?? "User-confirmed manual chart execution")], confidence: null, confirmed_at: now, created_at: now, updated_at: now }).catch(()=>[]);
   const proposal = created[0];
+  if (!proposal?.id&&body.mode==="live")return fail("REVIEW_REQUIRED","Could not reserve this order. Check existing broker orders before submitting again.",409);
   if (!proposal?.id) return fail("PROPOSAL_CREATE_FAILED", "Order was not sent. Could not save it. Refresh and try again.", 500);
 
   try {
     const execution = await executeManualTrade(body.mode, { instrumentId, symbol, market: body.market, side, quantity, entry, stopLoss, takeProfit, autoTrailing: body.autoTrailing === true, riskOverrideConfirmed: body.riskOverrideConfirmed === true, strategy: body.strategy });
-    await update("trade_proposals", `owner_id=eq.${user.id}&id=eq.${encodeURIComponent(String(proposal.id))}`, { status: "executed", execution_result: execution, order_payload: { ...orderPayload, execution }, updated_at: new Date().toISOString() }).catch(()=>null);
+    await update("trade_proposals", `owner_id=eq.${user.id}&id=eq.${encodeURIComponent(String(proposal.id))}`, { status: body.mode==="live"?"submitted":"executed", execution_result: execution, order_payload: { ...orderPayload, execution }, updated_at: new Date().toISOString() }).catch(()=>null);
     const result = execution && typeof execution === "object" ? execution as Record<string, unknown> : {};
     const protectionWarning = typeof result.protectionWarning === "string" ? result.protectionWarning : "";
     const protection = `${stopLoss ? `SL ${stopLoss}` : "No SL"} · ${takeProfit ? `Target ${takeProfit}` : "No target"}${selectedRiskReward ? ` · R:R 1:${selectedRiskReward.toFixed(2)}` : ""}`;
@@ -65,9 +66,10 @@ export async function POST(request: Request) {
       await update("trade_proposals", `owner_id=eq.${user.id}&id=eq.${encodeURIComponent(String(proposal.id))}`, { status: "awaiting-risk-confirmation", execution_result: { ok: false, code: error.code, ...error.details }, updated_at: new Date().toISOString() }).catch(() => {});
       return fail(error.code, error.message, 409, error.details);
     }
+    const uncertain=body.mode==="live"&&!(error instanceof EntryBlockedError);
     const message = error instanceof EntryBlockedError ? error.message : "Unable to confirm order status. Review your orders before retrying.";
-    await update("trade_proposals", `owner_id=eq.${user.id}&id=eq.${encodeURIComponent(String(proposal.id))}`, { status: "execution-failed", execution_result: { ok: false, error: message }, updated_at: new Date().toISOString() }).catch(() => {});
-    await emitUserNotification({ kind: body.mode === "paper" ? "paper-order-rejected" : "live-order-update", title: `${symbol} order rejected`, body: message, priority: "high", eventKey: `chart-trade:${proposal.id}:rejected`, actionUrl: "/dashboard/notifications", data: { proposalId: proposal.id, broker, instrumentId, symbol, status: "rejected" } }).catch(() => {});
-    return fail("CHART_EXECUTION_FAILED", message, 502);
+    await update("trade_proposals", `owner_id=eq.${user.id}&id=eq.${encodeURIComponent(String(proposal.id))}`, { status: uncertain?"reconciliation-required":"execution-failed", execution_result: { ok: false, error: message }, updated_at: new Date().toISOString() }).catch(() => {});
+    await emitUserNotification({ kind: body.mode === "paper" ? "paper-order-rejected" : "live-order-update", title: uncertain?`${symbol} · Check broker status`:`${symbol} order rejected`, body: message, priority: "high", eventKey: `chart-trade:${proposal.id}:rejected`, actionUrl: "/dashboard/notifications", data: { proposalId: proposal.id, broker, instrumentId, symbol, status: uncertain?"unconfirmed":"rejected" } }).catch(() => {});
+    return fail(uncertain?"CHECK_BROKER":"CHART_EXECUTION_FAILED", message, uncertain?502:422);
   }
 }

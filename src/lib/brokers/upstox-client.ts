@@ -4,6 +4,10 @@ import { getConnectedBrokerConnection } from "@/lib/brokers/connection-store";
 import { UpstoxApiError, upstoxCategoryFor } from "@/lib/brokers/upstox-errors";
 import { normalizeUpstoxSearchFilters, upstoxMarketCredentialPolicy } from "@/lib/brokers/upstox-policy";
 
+export function algoHeaders():Record<string,string>{
+  const name=process.env.UPSTOX_ALGO_NAME?.trim();
+  return name?{"X-Algo-Name":name}:{};
+}
 const API_V2 = "https://api.upstox.com/v2";
 const API_V3 = "https://api.upstox.com/v3";
 const API_HFT_V3 = "https://api-hft.upstox.com/v3";
@@ -64,6 +68,7 @@ async function upstoxFetch(
         Accept: "application/json",
         Authorization: `Bearer ${accessToken}`,
         ...(init?.body ? { "Content-Type": "application/json" } : {}),
+        ...(scope==="account"&&path.startsWith("/order/")&&init?.method==="POST"?algoHeaders():{}),
         ...(init?.headers ?? {}),
       },
       cache: "no-store",
