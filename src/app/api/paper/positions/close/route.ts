@@ -14,7 +14,7 @@ export async function POST(request: Request) {
       return fail("PAPER_POSITION_NOT_FOUND", "Paper position not found", 404);
     const quote=await quoteStore.get(p.instrumentId??p.symbol).catch(()=>null);
     if(!executableQuote(quote,p.instrumentId))return fail("QUOTE_UNAVAILABLE","A recent market price is unavailable. Try again when updates resume.",409);
-    const exitPrice=quote.price;
+    const exitPrice=quote.price*(p.paperRate??1);
     return ok(await paperStore.closePosition(body.positionId, exitPrice));
   } catch {
     return fail(

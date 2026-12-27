@@ -65,7 +65,7 @@ export async function POST(request: Request) {
           "content-type": "application/json",
         },
         body: JSON.stringify({
-          message,
+          message:message+"\nUse brief headings and one point per line. For a chart, separate visible evidence, trigger, risk, and invalidation. If the price or time is unclear ask for it and avoid guessing levels.",
           image,
           history: [...history].reverse(),
           snapshot,

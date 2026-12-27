@@ -12,8 +12,8 @@ export async function GET() {
     if (!position.quantity || !position.instrumentId || !position.updatedAt) continue;
     const quote = await quoteStore.get(position.instrumentId??position.symbol).catch(()=>null);
     if (!executableQuote(quote,position.instrumentId)) continue;
-    const markPrice=quote.price;
-    const protection=protectiveExit(position,quote);
+    const markPrice=quote.price*(position.paperRate??1);
+    const protection=protectiveExit(position,{...quote,price:markPrice});
     if(protection){
       const stopHit=protection.reason==="stop-loss",exitPrice=protection.price;
       try {

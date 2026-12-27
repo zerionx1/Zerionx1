@@ -24,12 +24,6 @@ export function DashboardShell({children,owner,founder}:{children:ReactNode;owne
   if(visited.current||history.state?.zxBack)back(true);
   if(visited.current)history.replaceState({...history.state,zxBack:true},"",location.href);
   visited.current=true;
-  if(path!=="/dashboard/charts")return;
-  try{
-   const k=storage+"-chart",saved=sessionStorage.getItem(k);
-   if(params.has("symbol")||params.has("instrument"))sessionStorage.setItem(k,params.toString());
-   else if(saved)router.replace(path+"?"+new URLSearchParams(saved),{scroll:false});
-  }catch{}
  },[params,path,router,storage]);
  const account=mode==="paper"?"/paper":"/live-trading";
  function setMode(m:Mode){

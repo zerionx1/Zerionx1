@@ -34,6 +34,7 @@ type Anchor = { index: number; price: number; time?: string };
 type Drawing = { id: string; tool: Exclude<Tool, "cursor" | "erase">; a: Anchor; b?: Anchor; text?: string };
 
 type Props = {
+  snapshot?:boolean;
   candles: Candle[];
   symbol?: string;
   timeframe?: Timeframe;
@@ -126,7 +127,7 @@ function supertrend(c: Candle[], p = 10, m = 3) {
 
 export function ZerionProChart({
   candles,
-  symbol = "Instrument",
+  snapshot=false,symbol = "Instrument",
   timeframe = "15m",
   height = 640,
   livePrice = null,
@@ -360,6 +361,7 @@ export function ZerionProChart({
       ctx.stroke();
       ctx.setLineDash([]);
       ctx.lineWidth=1;
+      if(pl.exit)return;
       const pnlText=typeof pl.pnl==="number"?` ${pl.pnl>=0?"+":""}${fmt(pl.pnl)}`:"";
       const label=`${pl.label}${pnlText}`;
       ctx.fillStyle=lineColor[pl.kind];
@@ -435,13 +437,32 @@ export function ZerionProChart({
 
   const toggle=(key:Indicator)=>save(installed,changeScope(choices,key,instrumentId,all));
 
-  return <div ref={wrapperRef} className="zx-terminal-canvas">
+  const [expanded,expand]=useState(false);
+  useEffect(()=>{
+    if(!expanded)return;
+    const old=document.body.style.overflow;
+    document.body.style.overflow="hidden";
+    const leave=()=>{if(!document.fullscreenElement)expand(false)};
+    const key=(e:KeyboardEvent)=>{if(e.key==="Escape")expand(false)};
+    document.addEventListener("fullscreenchange",leave);
+    document.addEventListener("keydown",key);
+    return ()=>{document.body.style.overflow=old;document.removeEventListener("fullscreenchange",leave);document.removeEventListener("keydown",key)};
+  },[expanded]);
+  const geometry=chartGeometry(size.width,size.height,indicators);
+  const entries=lines.filter(l=>l.exit).sort((a,b)=>b.price-a.price);
+  let lastY=-42;
+  return <div ref={wrapperRef} className="zx-terminal-canvas zt-canvas" data-expanded={expanded}>
     {message&&<p role="alert">{message}</p>}
+    <div className="zt-header">
+      <div><strong>{symbol}</strong> <small>{timeframe}{snapshot?" · Delayed":""}</small><b>{livePrice!=null?fmt(livePrice):"—"}</b></div>
+      <button onClick={()=>{
+        if(document.fullscreenElement)void document.exitFullscreen().catch(()=>{});
+        else if(!expanded)void wrapperRef.current?.requestFullscreen?.().catch(()=>{});
+        expand(!expanded)
+      }}>{expanded?"Close":"Full chart"}</button>
+      <details className="neo-tools"><summary>Tools</summary>
+      <div className="zt-menu">
     {items.length>0&&<div className="z-study"><span>{marks.length?marks.map(m=>m.name+" · "+(m.lines.length?m.label:m.rule===6?"Waiting for volume":"Waiting for closed candles")).join(" · "):"Strategies hidden"}</span><button disabled={busy} onClick={()=>void save(installed.map(s=>items.includes(s)?{...s,hidden:!!marks.length}:s))}>{marks.length?"Hide":"Show all"}</button></div>}
-    <div className="zx-chart-toolbar">
-      <strong className="mr-1">{symbol}</strong><span className="rounded border border-[#F1DDE0] px-2 py-1">{timeframe}</span>
-    </div>
-    <details className="neo-tools"><summary>Chart tools · Zoom, indicators &amp; drawings</summary>
     <div className="zx-chart-toolbar">
       <button onClick={()=>setVisibleCount(v=>Math.max(10,Math.round(v*.8)))} className="rounded border border-[#F1DDE0] px-2 py-1" aria-label="Zoom in">Zoom +</button>
       <button onClick={()=>setVisibleCount(v=>Math.min(300,Math.round(v*1.25)))} className="rounded border border-[#F1DDE0] px-2 py-1" aria-label="Zoom out">Zoom -</button>
@@ -449,7 +470,6 @@ export function ZerionProChart({
       <button onClick={()=>setPan(viewport.pan+Math.max(1,Math.round(viewport.count/3)))} disabled={viewport.pan>=candles.length-viewport.count} aria-label="Earlier candles">←</button>
       <button onClick={()=>setPan(Math.max(0,viewport.pan-Math.max(1,Math.round(viewport.count/3))))} disabled={viewport.pan===0} aria-label="Later candles">→</button>
       <button onClick={()=>setPan(0)}>Latest</button>
-      <button onClick={()=>{if(document.fullscreenElement)void document.exitFullscreen().catch(()=>{});else void wrapperRef.current?.requestFullscreen?.().catch(()=>{});}} className="rounded border border-[#F1DDE0] px-2 py-1">Fullscreen</button>
       <button aria-pressed={showAnalysis} onClick={()=>setShowAnalysis(v=>!v)}>Analysis</button>
     </div>
     <div className="zx-chart-toolbar" role="group" aria-label="Apply indicators to">
@@ -473,11 +493,11 @@ export function ZerionProChart({
       <button onClick={()=>{if(drawings.length&&window.confirm("Clear all drawings for this chart?"))commit([])}} className="rounded border border-[#F1DDE0] px-2 py-1">Clear</button>
       {pending?<span className="px-2 py-1 text-[#421B29]">Select second point…</span>:null}
     </div>
-    </details>
     <div className="zx-chart-ohlc" data-visible-count={viewport.count} data-history-offset={viewport.pan} data-drawing-count={drawings.length}>
       {hovered?<><span>{new Date(hovered.time).toLocaleString()}</span><span>O {fmt(hovered.open)}</span><span>H {fmt(hovered.high)}</span><span>L {fmt(hovered.low)}</span><span>C {fmt(hovered.close)}</span><span>V {fmt(Number(hovered.volume??0))}</span></>:<span>No candles</span>}
       <span className="ml-auto">Candle {Math.floor(remaining/60000).toString().padStart(2,"0")}:{Math.floor((remaining%60000)/1000).toString().padStart(2,"0")}</span>
     </div>
+      </div></details></div>
     <div ref={stageRef} className="zx-pro-chart-stage relative w-full touch-none select-none" style={{height:`max(${Math.min(height, 410 + (indicators.has("volume")?64:0) + (indicators.has("rsi")?75:0) + (indicators.has("macd")?75:0) + (indicators.has("atr")?65:0))}px, var(--chart-space,55dvh))`}}
       tabIndex={0} role="group" aria-label="Interactive candlestick chart. Right click or press Shift F10 for drawing tools."
       onContextMenu={e=>{ e.preventDefault(); const a=anchorFromEvent(e); if(a){ const r=e.currentTarget.getBoundingClientRect(); openQuickDraw(a,(e.clientX-r.left)*size.width/r.width,(e.clientY-r.top)*size.height/r.height); } }}
@@ -505,6 +525,15 @@ export function ZerionProChart({
       onPointerUp={e=>{pointers.current.delete(e.pointerId);drag.current=null;pinch.current=null;}}
       onPointerCancel={e=>{pointers.current.delete(e.pointerId);drag.current=null;pinch.current=null;}}
       onPointerLeave={()=>setHoverIndex(null)}>
+      {entries.map((line,i)=>{
+        const y=geometry.top+geometry.chartH*(priceExtent.hi-line.price)/priceExtent.range;
+        lastY=Math.max(lastY+42,Math.min(geometry.top+geometry.chartH-42*(entries.length-i),Math.max(geometry.top,y-19)));
+        return <div key={line.id} className="zt-position" title={line.label+" · Entry and P&L"} style={{top:lastY}} onPointerDown={e=>e.stopPropagation()} onPointerUp={e=>e.stopPropagation()}>
+          <span>{y<geometry.top?"↑ ":y>geometry.top+geometry.chartH?"↓ ":""}{fmt(line.price)}</span>
+          <b data-loss={(line.pnl??0)<0}>{line.exit?.mode==="paper"?"₹":""}{line.pnl==null?"—":(line.pnl>=0?"+":"")+fmt(line.pnl)}</b>
+          <button aria-label={"Exit "+line.exit?.mode+" "+symbol} disabled={!!exitBusyId} onClick={()=>onExitPriceLine?.(line)}>{exitBusyId===line.id?"…":"×"}</button>
+        </div>
+      })}
       <canvas ref={canvasRef} className="absolute inset-0" aria-label={symbol + " candlestick chart"}/>
       {quickDraw && <div data-quick-draw role="group" aria-label="Quick drawing tools" className="x1-luxury-panel absolute z-20 flex flex-col gap-2 p-3" style={{left:Math.max(0,Math.min(quickDraw.x,size.width-220)),top:Math.max(0,Math.min(quickDraw.y,size.height-300)),width:Math.min(220,size.width)}} onPointerDown={e=>e.stopPropagation()} onContextMenu={e=>{e.preventDefault();e.stopPropagation();}}>
         <strong>Draw at selected price</strong>
@@ -512,6 +541,5 @@ export function ZerionProChart({
         <button type="button" className="zx-secondary-action" onClick={()=>{setQuickDraw(null);stageRef.current?.focus();}}>Cancel</button>
       </div>}
     </div>
-    {priceLines.filter(line=>line.exit).map(line=><div key={line.id} className="zx-chart-toolbar"><span>{line.label} · {fmt(line.price)}</span><button disabled={exitBusyId===line.id} onClick={()=>onExitPriceLine?.(line)}>Review exit</button></div>)}
   </div>;
 }

@@ -49,12 +49,27 @@ function paperMarket(market: MarketKind): MarketKind {
 
 async function executePaper(plan: ManualTradePlan) {
   const account = await paperStore.getAccount();
-  const quote=await quoteStore.get(plan.instrumentId).catch(()=>null);
-  if (!executableQuote(quote,plan.instrumentId)) throw new Error(`No fresh provider quote for ${plan.symbol}`);
+  const native=await quoteStore.get(plan.instrumentId).catch(()=>null);
+  if (!executableQuote(native,plan.instrumentId)) throw new EntryBlockedError("No fresh quote. Try again when trading resumes.");
   const [controls,positions,orders]=await Promise.all([getRiskControls("paper"),paperStore.listPositions(),paperStore.listOrders()]);
-  const blocked=paperEntryGuard({account,positions,orders,quote,controls,side:plan.side,quantity:plan.quantity,stopLoss:plan.stopLoss??undefined,target:plan.takeProfit??undefined});if(blocked)throw new EntryBlockedError(blocked);
+  let paperRate=1;
+  if(account.currency==="INR" && /^coindcx(?:-futures)?:.+_USDT$/i.test(plan.instrumentId)){
+    const held=positions.find(p=>p.instrumentId===plan.instrumentId && p.quantity!==0);
+    if(held)paperRate=held.paperRate??1;
+    else {
+      const fx=await quoteStore.get("coindcx:B-USDT_INR").catch(()=>null);
+      if(!executableQuote(fx,"coindcx:B-USDT_INR"))throw new EntryBlockedError("USDT/INR is unavailable. Try again when its price updates.");
+      paperRate=fx.price;
+    }
+  }
+  const quote={...native,price:native.price*paperRate};
+  const stopLoss=plan.stopLoss==null?undefined:plan.stopLoss*paperRate;
+  const target=plan.takeProfit==null?undefined:plan.takeProfit*paperRate;
+  const blocked=paperEntryGuard({manualChart:true,paperRate,account,positions,orders,quote,controls,side:plan.side,quantity:plan.quantity,stopLoss,target});
+  if(blocked)throw new EntryBlockedError(blocked);
   const now = new Date().toISOString();
   const order: PaperOrder = {
+    manualChart:true,paperRate,
     id: crypto.randomUUID(),
     accountId: account.id,
     instrumentId: plan.instrumentId,
@@ -63,8 +78,8 @@ async function executePaper(plan: ManualTradePlan) {
     side: plan.side,
     type: "market",
     quantity: plan.quantity,
-    ...(positive(plan.stopLoss) ? { stopLoss: Number(plan.stopLoss) } : {}),
-    ...(positive(plan.takeProfit) ? { targetPrice: Number(plan.takeProfit) } : {}),
+    ...(stopLoss ? {stopLoss} : {}),
+    ...(target ? {targetPrice:target} : {}),
     filledQuantity: 0,
     status: "pending",
     createdAt: now,
@@ -75,8 +90,17 @@ async function executePaper(plan: ManualTradePlan) {
   if (!result.accepted && result.reason === "risk_confirmation_required" && result.guard) {
     throw new ManualRiskConfirmationRequiredError({ ...result.guard, quantity: plan.quantity, symbol: plan.symbol });
   }
-  if (!result.accepted || !result.order.averageFillPrice) {await paperStore.addOrder(result.order);throw new Error(result.order.rejectionReason ?? result.reason ?? "Paper order rejected");}
-  await paperStore.applyFill(result.order, result.order.averageFillPrice, result.fees,account);
+  if (!result.accepted || !result.order.averageFillPrice) {await paperStore.addOrder(result.order);throw new EntryBlockedError(result.order.rejectionReason ?? result.reason ?? "Paper order rejected");}
+  try {
+    await paperStore.applyFill(result.order, result.order.averageFillPrice, result.fees,account);
+  } catch(error){
+    const reason=error instanceof Error?error.message:"";
+    if(reason.includes("Paper risk budget exceeded"))throw new EntryBlockedError("Risk including fees exceeds your limit. Reduce the quantity.");
+    if(reason.includes("Insufficient paper buying power"))throw new EntryBlockedError("Insufficient paper balance. Reduce your quantity.");
+    if(reason.includes("Paper account changed"))throw new EntryBlockedError("Balance updated before the fill. Review your quantity and submit again.");
+    if(reason.includes("Invalid paper stop")||reason.includes("Invalid paper target"))throw new EntryBlockedError("The price moved past your stop or target. Check your levels.");
+    throw error;
+  }
   return { broker: "paper", executed: true, order: result.order, quantity: plan.quantity, stopLoss: plan.stopLoss ?? null, takeProfit: plan.takeProfit ?? null };
 }
 

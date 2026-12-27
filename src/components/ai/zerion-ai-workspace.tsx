@@ -19,7 +19,13 @@ export function ZerionAIWorkspace() {
   const upload = useRef<HTMLInputElement>(null);
   useEffect(() => {
     const box = threadBox.current;
-    if (box) box.scrollTop = box.scrollHeight;
+    if (!box) return;
+    const answer = box.querySelector(".answer:last-child");
+    box.scrollTop = answer
+      ? box.scrollTop +
+        answer.getBoundingClientRect().top -
+        box.getBoundingClientRect().top
+      : box.scrollHeight;
   }, [rows, busy, error]);
   const profile = useRef<(number | null)[] | null>(null);
   const thread = useRef<string | undefined>(undefined);
@@ -103,7 +109,7 @@ export function ZerionAIWorkspace() {
         {rows.map((text, i) => (
           <article key={i} className={i % 2 ? "answer" : "question"}>
             <strong>{i % 2 ? "Zerion AI" : "You"}</strong>
-            <p>{text}</p>
+            {i % 2 ? <Answer text={text} /> : <p>{text}</p>}
           </article>
         ))}
         {busy && <p role="status">Working…</p>}
@@ -159,7 +165,7 @@ export function ZerionAIWorkspace() {
           />
           <button
             type="submit"
-            onMouseDown={e=>e.preventDefault()}
+            onMouseDown={(e) => e.preventDefault()}
             aria-label="Send question"
             disabled={busy || left === 0 || (!question.trim() && !image)}
           >
@@ -220,6 +226,40 @@ export function ZerionAIWorkspace() {
             : "Remove private details before attaching charts. Limit resets at midnight IST."}
         </small>
       </form>
+    </div>
+  );
+}
+
+function Answer({ text }: { text: string }) {
+  const parts = text
+    .trim()
+    .split(/\n+/)
+    .flatMap((line) =>
+      line.trim().split(/(?<=[.!?।])\s+(?=[A-Z0-9*\u0900-\u097f])/u),
+    );
+  return (
+    <div className="zt-answer">
+      {parts.filter(Boolean).map((part, i) => {
+        const title = /^#+\s/.test(part),
+          bullet = /^[-*•]\s/.test(part);
+        const content = part
+          .replace(/^(?:#+|[-*•])\s+/, "")
+          .split(/(\*\*[^*]+\*\*|`[^`]+`)/g)
+          .map((v, n) =>
+            n % 2 ? (
+              <strong key={n}>{v.replace(/^\*\*|\*\*$|^`|`$/g, "")}</strong>
+            ) : (
+              v
+            ),
+          );
+        return title ? (
+          <h3 key={i}>{content}</h3>
+        ) : (
+          <p key={i} data-bullet={bullet}>
+            {content}
+          </p>
+        );
+      })}
     </div>
   );
 }

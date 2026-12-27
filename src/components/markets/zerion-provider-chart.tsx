@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
 import {useTradingMode} from "@/components/mobile/trading-mode";
-import { RefreshCw } from "lucide-react";
+
 import { ZerionProChart, type ChartPriceLine } from "@/components/charts/zerion-pro-chart";
 import { useZerionMarketStream } from "@/hooks/use-zerion-market-stream";
 import { mergeLiveQuoteIntoCandles } from "@/lib/market-data/live-candle-builder";
@@ -63,10 +63,7 @@ function ProviderChart({instrument,symbol,timeframe,height=700,priceLines=[],onE
  // Reload actual provider candles on the selected timeframe, including when streaming is unavailable.
  useEffect(()=>{if(!resolved)return;const timer=setInterval(()=>{if(!document.hidden)setRetry(v=>v+1)},timeframe==="1m"?60000:120000);return()=>clearInterval(timer)},[resolved,timeframe]);
  if(!candles.length)return <div className="panel p-6 text-center" role="status"><p>{loading?"Loading chart…":message}</p><button className="zx-secondary-action mt-3" disabled={loading} onClick={()=>setRetry(v=>v+1)}>Try again</button></div>;
- const dataState=live?.transport==="stream"?"Live":live?"Recent quote":"Last available prices";
- return <div className="space-y-2">
-   <div className="flex flex-wrap items-center justify-between gap-2 text-xs"><span className="zx-market-status" data-state={live?.transport==="stream"?"live":"history"}>{dataState} · {candles.length} candles</span>
-   <button className="zx-secondary-action" disabled={loading} onClick={()=>setRetry(v=>v+1)}><RefreshCw className="mr-2 h-4 w-4"/>{loading?"Updating…":"Refresh"}</button></div>
-   <ZerionProChart candles={candles} symbol={resolved?.symbol??symbol} timeframe={timeframe} livePrice={live?.price??candles.at(-1)?.close??null} priceLines={priceLines} instrumentId={resolved?.id??symbol} height={height} onExitPriceLine={onExitPriceLine} exitBusyId={exitBusyId}/>
+ return <div>
+   <ZerionProChart snapshot={!live} candles={candles} symbol={resolved?.symbol??symbol} timeframe={timeframe} livePrice={live?.price??candles.at(-1)?.close??null} priceLines={priceLines} instrumentId={resolved?.id??symbol} height={height} onExitPriceLine={onExitPriceLine} exitBusyId={exitBusyId}/>
  </div>;
 }

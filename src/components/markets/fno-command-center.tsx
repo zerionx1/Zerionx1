@@ -3,7 +3,7 @@
 import {useTradingMode} from "@/components/mobile/trading-mode";
 import {useSearchParams} from "next/navigation";
 import Link from "next/link";
-import { LoaderCircle, RefreshCw, Search } from "lucide-react";
+import { LoaderCircle, Search } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState, useRef } from "react";
 import { ZerionProviderChart } from "@/components/markets/zerion-provider-chart";
 import type { MarketInstrument } from "@/types/market";
@@ -149,13 +149,6 @@ export function FnoCommandCenter() {
     <div className="space-y-6">
       <section className="panel">
         <div className="flex flex-col gap-4 xl:flex-row xl:items-end xl:justify-between">
-          <div>
-            <p className="eyebrow">UPSTOX · NSE F&O</p>
-            <h2 className="mt-2 text-2xl font-semibold">Futures & Options terminal</h2>
-            <p className="mt-2 text-sm opacity-60">
-              Provider contracts, expiries, strikes, OI, volume and LTP. No generated option symbols.
-            </p>
-          </div>
           <div className="flex flex-wrap gap-2">
             {["NIFTY 50", "BANKNIFTY"].map((value) => (
               <button key={value} className={`luxury-filter ${underlying === value ? "luxury-filter--active" : ""}`} onClick={() => choose(value)}>
@@ -164,9 +157,9 @@ export function FnoCommandCenter() {
             ))}
           </div>
         </div>
-        <div className="mt-4 grid gap-3 md:grid-cols-[1fr_auto]">
+        <div className="mt-4 grid gap-3 grid-cols-[1fr_auto]">
           <div className="zx-chart-search">
-            <Search className="h-4 w-4" />
+
             <input
               value={custom}
               onChange={(e) => setCustom(e.target.value)}
@@ -175,26 +168,19 @@ export function FnoCommandCenter() {
             />
           </div>
           <button className="zx-secondary-action" onClick={() => custom.trim() && choose(custom.trim())}>
-            Open underlying
+            <Search aria-label="Search" size={18}/>
           </button>
         </div>
       </section>
 
       <section className="panel">
-        <div className="panel-header">
-          <div><p className="eyebrow">ZERION UNDERLYING CHART</p><h3>{underlying}</h3></div>
-          <button onClick={() => void load()} className="zx-secondary-action" disabled={busy}>
-            <RefreshCw className="mr-2 h-4 w-4" /> Refresh
-          </button>
-        </div>
-        <div className="mt-4">
           <ZerionProviderChart
             instrument={data?underlyingInstrument:null}
             symbol={underlying}
             timeframe="5m"
             height={520}
           />
-        </div>
+
       </section>
 
       <section className="panel">

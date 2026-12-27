@@ -1,0 +1,329 @@
+@layer neo {
+  #zerion-app .z-terminal {
+    .zt-selected,
+    .zt-directory,
+    .zt-command,
+    .zt-ticket,
+    .zt-fields {
+      display: grid;
+      gap: 14px;
+      min-width: 0;
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .zt-command {
+      position: relative;
+      z-index: 8;
+      gap: 8px;
+    }
+    .zt-command .zx-chart-search {
+      width: 100% !important;
+      min-width: 0 !important;
+      display: flex !important;
+      align-items: center;
+      background: white !important;
+      border-radius: 16px !important;
+      padding: 0 12px !important;
+    }
+    .zt-command .zx-chart-search input {
+      width: 100% !important;
+      flex: 1;
+      min-width: 0 !important;
+      font-size: 16px !important;
+      background: transparent !important;
+      box-shadow: none !important;
+      padding: 12px !important;
+    }
+    .zt-command .zx-chart-muted {
+      font-size: 12px !important;
+      white-space: nowrap;
+    }
+    .zt-command .zx-chart-timeframes {
+      display: grid !important;
+      grid-template-columns: repeat(7, 1fr);
+      gap: 2px;
+      width: 100% !important;
+      max-width: none !important;
+    }
+    .zt-command .zx-chart-timeframes button {
+      min-width: 0 !important;
+      padding: 9px 0 !important;
+      font-size: 14px !important;
+    }
+    .zt-command .zx-chart-results {
+      max-height: 50dvh !important;
+      overflow: auto !important;
+      z-index: 30 !important;
+      background: white !important;
+      inset: 100% 0 auto !important;
+      width: 100% !important;
+    }
+    .zt-selected,
+    .zt-directory {
+      align-items: start;
+    }
+    .zt-ticket,
+    .zt-movers {
+      padding: 16px !important;
+      border-radius: 20px !important;
+      background: #fffafa !important;
+      box-shadow: var(--lift) !important;
+    }
+    :is(.zt-ticket, .zt-movers) > header,
+    .zt-header {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+    }
+    .zt-fields {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 12px;
+    }
+    .zt-fields label {
+      display: grid;
+      gap: 6px;
+      font-size: 14px !important;
+      color: #421b29 !important;
+    }
+    .zt-ticket :is(input, output) {
+      display: block;
+      min-width: 0;
+      width: 100% !important;
+      font-size: 16px !important;
+      color: #263344 !important;
+      border-radius: 12px !important;
+      background: white !important;
+      box-shadow: var(--well) !important;
+      padding: 12px 10px !important;
+      line-height: 22px !important;
+      height: auto !important;
+    }
+    .zt-side {
+      display: flex;
+      gap: 8px;
+      grid-column: 1/-1;
+    }
+    .zt-side button,
+    .zt-ticket .zt-submit {
+      flex: 1;
+      border-radius: 12px !important;
+      padding: 12px !important;
+      font-size: 16px !important;
+      background: #f4e9eb !important;
+      color: #421b29 !important;
+    }
+    .zt-side button[aria-pressed="true"]:first-child {
+      background: #007650 !important;
+      color: white !important;
+    }
+    .zt-side button[aria-pressed="true"]:last-child {
+      background: #b62540 !important;
+      color: white !important;
+    }
+    .zt-ticket .zt-submit {
+      background: #702b40 !important;
+      color: #fff !important;
+    }
+    .zt-ticket .zt-submit:disabled {
+      background: #e8dfe2 !important;
+      color: #55434a !important;
+      opacity: 1 !important;
+    }
+    .zt-ticket p[role],
+    .zx-chart-exit-message {
+      background: white !important;
+      border-radius: 10px !important;
+      padding: 12px !important;
+      color: #421b29 !important;
+      font-size: 15px !important;
+      line-height: 1.5 !important;
+      border: 1px solid #ceacb5 !important;
+      opacity: 1 !important;
+    }
+    .zt-movers h3 {
+      margin: 18px 0 6px;
+      font-size: 16px !important;
+    }
+    .zt-movers a {
+      display: grid;
+      grid-template-columns: 1fr auto auto;
+      align-items: center;
+      gap: 12px;
+      padding: 12px 0;
+      border-top: 1px solid #702b4018;
+      font-size: 15px !important;
+    }
+    .zt-movers a small {
+      display: block;
+      text-align: right;
+    }
+    :is(.zt-movers, .zt-position) b[data-loss="false"] {
+      color: #00734e !important;
+    }
+    :is(.zt-movers, .zt-position) b[data-loss="true"] {
+      color: #ba1f38 !important;
+    }
+    .zt-canvas.zx-terminal-canvas {
+      background: white !important;
+      padding: 0 !important;
+      overflow: visible !important;
+      position: relative;
+      min-width: 0 !important;
+      border-radius: 16px !important;
+    }
+    .zt-header {
+      position: relative;
+      padding: 10px !important;
+      flex-wrap: nowrap;
+      border-bottom: 1px solid #eee;
+    }
+    .zt-header > div {
+      flex: 1;
+      min-width: 0;
+      overflow-wrap: anywhere;
+    }
+    .zt-header b {
+      display: block;
+      font-size: 19px !important;
+      color: #162337 !important;
+    }
+    .zt-header small {
+      font-size: 12px !important;
+    }
+    .zt-header > button,
+    .zt-header .neo-tools summary {
+      padding: 11px 9px !important;
+      font-size: 14px !important;
+      color: #421b29 !important;
+      background: #f6eef0 !important;
+      white-space: nowrap !important;
+      border-radius: 12px !important;
+      cursor: pointer;
+    }
+    .zt-header .neo-tools {
+      position: static !important;
+      width: auto !important;
+      padding: 0 !important;
+      margin: 0 !important;
+      overflow: visible !important;
+    }
+    .zt-menu {
+      position: absolute;
+      top: 100%;
+      inset-inline: 0;
+      box-shadow: 0 10px 24px #26334426;
+      background: white;
+      padding: 10px;
+      border-radius: 14px;
+      z-index: 10;
+      max-height: 60dvh;
+      overflow: auto;
+    }
+    .zt-menu .zx-chart-toolbar {
+      display: flex !important;
+      flex-wrap: wrap !important;
+      gap: 6px !important;
+    }
+    .zt-position {
+      position: absolute;
+      z-index: 2;
+      left: 5px;
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      padding-left: 7px;
+      background: white;
+      border-radius: 10px;
+      border: 1px solid #d4dbe3;
+      box-shadow: 0 2px 8px #23314319;
+      max-width: calc(100% - 12px);
+      font-size: 13px !important;
+    }
+    .zt-position button {
+      padding: 0 !important;
+      min-width: 38px !important;
+      height: 38px !important;
+      font-size: 24px !important;
+      color: #263344 !important;
+      background: #edf1f6 !important;
+      border-radius: 10px !important;
+    }
+    .zt-canvas[data-expanded="true"] {
+      position: fixed !important;
+      inset: 0 !important;
+      width: 100vw !important;
+      height: 100dvh !important;
+      max-width: none !important;
+      max-height: none !important;
+      display: flex !important;
+      flex-direction: column !important;
+      z-index: 2147483647 !important;
+      margin: 0 !important;
+      padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom) !important;
+      border-radius: 0 !important;
+    }
+    .zt-canvas[data-expanded="true"] .zx-pro-chart-stage {
+      flex: 1 !important;
+      min-height: 0 !important;
+      height: auto !important;
+      max-height: none !important;
+    }
+    .zt-canvas[data-expanded="true"] .zt-header {
+      flex: none;
+    }
+    .x-chat article.answer .zt-answer :is(p, h3) {
+      font-size: 16px !important;
+      line-height: 1.6 !important;
+      color: #32232a !important;
+      margin: 10px 0 !important;
+      font-weight: 400 !important;
+      letter-spacing: normal !important;
+    }
+    .x-chat article.answer .zt-answer :is(strong, h3) {
+      font-weight: 700 !important;
+      display: inline !important;
+      font-size: 16px !important;
+      text-transform: none !important;
+    }
+    .x-chat .zt-answer p[data-bullet="true"] {
+      display: list-item !important;
+      list-style: disc outside !important;
+      margin-left: 20px !important;
+    }
+    .zt-ticket {
+      scroll-margin-bottom: 100px;
+    }
+    .zt-fields input {
+      scroll-margin-block: 120px;
+    }
+    .zt-canvas[data-expanded="false"] .zx-pro-chart-stage {
+      --chart-space: 50dvh;
+    }
+    @media (max-width: 600px) {
+      .zt-canvas[data-expanded="false"] .zx-pro-chart-stage {
+        height: clamp(330px, calc(100dvh - 410px), 620px) !important;
+        min-height: 0 !important;
+      }
+      .zt-header {
+        gap: 5px !important;
+      }
+      .zt-header > button,
+      .zt-header .neo-tools summary {
+        padding: 10px 7px !important;
+        font-size: 14px !important;
+      }
+    }
+    @media (min-width: 1000px) and (min-aspect-ratio: 1/1) {
+      .zt-selected {
+        grid-template-columns: minmax(0, 1fr) minmax(310px, 30%);
+      }
+      .zt-directory {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+      .zt-command:has(.zx-chart-timeframes) {
+        grid-template-columns: minmax(0, 1fr) 350px;
+      }
+    }
+  }
+}

@@ -6,7 +6,6 @@ import {
   CheckCircle2,
   ExternalLink,
   KeyRound,
-  RefreshCw,
   ShieldAlert,
 } from "lucide-react";
 
@@ -227,23 +226,6 @@ export function BrokerConnectionCenter() {
 
   return (
     <div className="space-y-6">
-      <section className="zx-provider-intro">
-        <div>
-          <p className="eyebrow">BROKER CONNECTIVITY</p>
-          <h2>
-            {market === "india"
-              ? "Indian Markets"
-              : market === "crypto"
-                ? "Crypto"
-                : "Forex"}
-          </h2>
-
-        </div>
-        <button onClick={() => void load()} className="zx-secondary-action">
-          <RefreshCw className="mr-2 h-4 w-4" />
-          Refresh connections
-        </button>
-      </section>
       <div className="zx-market-tabs">
         {(["india", "forex", "crypto"] as const).map((v) => (
           <button
@@ -286,19 +268,12 @@ export function BrokerConnectionCenter() {
                     <Cable className="h-4 w-4" />
                   )}
                 </span>
-                <span className="data-badge">{healthLabel(b, c)}</span>
+                {!reauth && <span className="data-badge">{healthLabel(b, c)}</span>}
               </div>
               <h3>{b.name}</h3>
-              <p>
-                {reauth
-                  ? "Your account needs authorization again."
-                  : connected
-                    ? "Your account is connected."
-                    : b.description}
-              </p>
-              {b.key==="coindcx"&&<section className="coin-ip">
+              {b.key==="coindcx"&&!connected&&<section className="coin-ip">
                <strong>CoinDCX · IP binding</strong>
-               {config.coindcx?.fixedIp?<><p>Bind this server address to your CoinDCX API key.</p><button className="z-control" onClick={async()=>{try{await navigator.clipboard.writeText(config.coindcx!.fixedIp!);copy(true)}catch{setMessage("Select and copy the displayed IP manually.")}}}>{config.coindcx.fixedIp} · {copied?"Copied":"Copy IP"}</button></>:<p>No verified fixed server IP yet. New API keys require IP binding. Keep your current key and wait for a verified address. Public prices and paper trading remain available.</p>}
+               {config.coindcx?.fixedIp?<><p>Bind this server address to your CoinDCX API key.</p><button className="z-control" onClick={async()=>{try{await navigator.clipboard.writeText(config.coindcx!.fixedIp!);copy(true)}catch{setMessage("Select and copy the displayed IP manually.")}}}>{config.coindcx.fixedIp} · {copied?"Copied":"Copy IP"}</button></>:<p>Real trading needs a fixed server IP. Paper trading is available.</p>}
                <a target="_blank" rel="noopener noreferrer" href="https://coindcx.com/blog/announcements/mandatory-security-update-for-coindcx-api-traders">CoinDCX IP rules ↗</a>
               </section>}
               {b.key==="coindcx"&&!connected&&<div className="space-y-3">
@@ -409,13 +384,6 @@ export function BrokerConnectionCenter() {
                     >
                       Retry saved verification
                     </button>
-                    <button
-                      disabled={busy === b.key}
-                      onClick={() => void disconnect(b, c!)}
-                      className="zx-secondary-action"
-                    >
-                      Remove saved link
-                    </button>
                   </>
                 ) : saved && !reauth && c && b.key!=="coindcx" && b.key!=="upstox" && state!=="disconnected" ? (
                   <>
@@ -443,16 +411,7 @@ export function BrokerConnectionCenter() {
                           ? "Reconnect account"
                           : "Connect account"}
                     </button>
-                    {c && reauth ? (
-                      <button
-                        disabled={busy === b.key}
-                        onClick={() => void disconnect(b, c)}
-                        className="zx-secondary-action"
-                      >
-                        Remove saved link
-                      </button>
-                    ) : null}
-                    {b.createAccountUrl ? (
+                    {!saved && !connected && !reauth && b.createAccountUrl ? (
                       <a
                         href={b.createAccountUrl}
                         target="_blank"
