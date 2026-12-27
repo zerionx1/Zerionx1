@@ -379,3 +379,15 @@
   @media(min-width:720px){.zt-tabs{grid-auto-flow:column!important;grid-auto-columns:1fr!important}}
  }
 }
+#zerion-app .zx-intro {
+ min-height:100dvh;display:flex;flex-direction:column;align-items:center;justify-content:center;
+ background:radial-gradient(ellipse at center,#69273d,#260e19 78%);color:#fff2e4;
+}
+#zerion-app .zx-intro strong{font:600 18px system-ui;letter-spacing:.27em;color:#fff2e4}
+@media(prefers-reduced-motion:no-preference){
+ .zx-intro svg{animation:zerion-reveal .72s cubic-bezier(.22,.6,.3,1) both}
+ .zx-intro strong{animation:zerion-type .55s .28s both}
+}
+@keyframes zerion-reveal{from{clip-path:inset(0 100% 0 0);transform:scale(.8)}to{clip-path:inset(0);transform:scale(1)}}
+@keyframes zerion-type{from{opacity:0;transform:translateY(9px)}to{opacity:1;transform:none}}
+#zerion-app .z-terminal .zx-price-age{display:block;text-align:right;padding:4px 10px;color:#623849;font:500 12px/1.5 system-ui}

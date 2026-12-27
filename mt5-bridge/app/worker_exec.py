@@ -352,7 +352,10 @@ def handle(payload: dict[str, Any]) -> tuple[dict[str, Any], int]:
                 tick=mt5.symbol_info_tick(symbol)
                 if tick is None: fail(503,f"No MT5 tick for {symbol}: {mt5.last_error()}")
                 data=asdict(tick)
-                return {"ok":True,"symbol":symbol,"bid":float(data.get("bid") or 0),"ask":float(data.get("ask") or 0),"last":float(data.get("last") or data.get("bid") or data.get("ask") or 0),"time_msc":int(data.get("time_msc") or 0)},200
+                profits = {}
+                if environment == "real" and info.trade_mode == mt5.ACCOUNT_TRADE_MODE_REAL:
+                    profits = {str(p.ticket): float(p.profit) for p in (mt5.positions_get(symbol=symbol) or []) if p.symbol == symbol and math.isfinite(p.profit)}
+                return {"ok":True,"ticketProfit":profits,"symbol":symbol,"bid":float(data.get("bid") or 0),"ask":float(data.get("ask") or 0),"last":float(data.get("last") or data.get("bid") or data.get("ask") or 0),"time_msc":int(data.get("time_msc") or 0)},200
             if operation == "market_candles":
                 market=payload.get("market")
                 if not isinstance(market,dict): fail(400,"market payload is required")

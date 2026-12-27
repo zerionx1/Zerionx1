@@ -6,7 +6,8 @@ export async function registerPush(){
  if(!("Notification" in window)||!("serviceWorker" in navigator)||await Notification.requestPermission()!=="granted")throw Error("Allow notifications on this device first.");
  const config=await fetch("/api/notifications/push/config",{cache:"no-store"}).then(r=>r.json());
  const {firebase,publicKey,enabled}=config.data;
- const registration=await navigator.serviceWorker.ready;
+ await navigator.serviceWorker.register("/zerion-push-sw.js",{scope:"/"});
+ const registration=await Promise.race([navigator.serviceWorker.ready,new Promise<never>((_,reject)=>setTimeout(()=>reject(Error("Notification service timed out.")),8000))]);
  const current=await registration.pushManager.getSubscription();
  const previousEndpoint=localStorage.getItem("zx-push-endpoint")||current?.endpoint;
  let data:Record<string,unknown>;
@@ -27,4 +28,5 @@ export async function registerPush(){
  const response=await fetch("/api/notifications/push/subscribe",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(data)});
  if(!response.ok)throw Error("Please retry.");
  localStorage.setItem("zx-push-endpoint",endpoint);
+ return firebase?"Firebase Cloud Messaging":"Web Push";
 }

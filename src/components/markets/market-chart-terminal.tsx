@@ -60,9 +60,6 @@ export function MarketChartTerminal() {
     [mt5, setMt5] = useState<Record<string, unknown>[]>([]),
     [cdx, setCdx] = useState<Record<string, unknown>[]>([]),
     [ctx, setCtx] = useState<Record<string, unknown>>({}),
-    [httpMark, setHttpMark] = useState<{ id: string; price: number } | null>(
-      null,
-    ),
     [exitBusy, setExitBusy] = useState(""),
     [exitMessage, setExitMessage] = useState("");
   const refresh = useCallback(async () => {
@@ -113,7 +110,7 @@ export function MarketChartTerminal() {
     void refresh();
     const t = setInterval(() => {
       if (!document.hidden) void refresh();
-    }, 10000);
+    }, mode==="live"&&selected.market==="forex"?3000:6000);
     return () => clearInterval(t);
   }, [refresh, selected]);
   function choose(x: MarketInstrument) {
@@ -226,41 +223,7 @@ export function MarketChartTerminal() {
       tick && !tick.delayed && Date.now() - Date.parse(tick.timestamp) < 20000
         ? tick.price
         : null;
-  useEffect(() => {
-    if (!selected) return;
-    let stop = false;
-    const f = async () => {
-      try {
-        const r = await fetch(
-            `/api/markets/${encodeURIComponent(selected.id)}/quote`,
-            { cache: "no-store" },
-          ),
-          b = await r.json();
-        if (
-          !stop &&
-          r.ok &&
-          b.data?.instrumentId?.toUpperCase() === selected.id.toUpperCase() &&
-          b.data?.delayed === false &&
-          Date.now() - Date.parse(b.data.timestamp) < 20000 &&
-          num(b.data?.price) > 0
-        )
-          setHttpMark({ id: selected.id, price: num(b.data.price) });
-        else if (!stop) setHttpMark(null);
-      } catch {
-        if (!stop) setHttpMark(null);
-      }
-    };
-    void f();
-    const t = setInterval(() => {
-      if (!document.hidden) void f();
-    }, 6000);
-    return () => {
-      stop = true;
-      clearInterval(t);
-    };
-  }, [selected]);
-  const mark =
-    ws ?? (selected && httpMark?.id === selected.id ? httpMark.price : null);
+  const mark=ws;
   useEffect(() => {
     const s = selected?.symbol;
     if (!s) return;
@@ -403,7 +366,7 @@ export function MarketChartTerminal() {
             price: e,
             label: "MT5 entry",
             kind: "entry",
-            pnl: r.profit == null ? undefined : num(r.profit),
+            pnl: (ws!=null?tick?.ticketProfit?.[String(ticket)]:undefined)??(r.profit == null ? undefined : num(r.profit)),
             exit: ticket
               ? {
                   mode: "live",
@@ -525,7 +488,7 @@ export function MarketChartTerminal() {
       );
     }
     return a;
-  }, [mode, analysis, cdx, mark, mt5, paper, selected, upstox]);
+  }, [mode, analysis, cdx, mark, mt5, paper, selected, upstox,tick,ws]);
   async function exit(line: ChartPriceLine) {
     if (!line.exit || line.exit.mode !== mode || exitBusy) return;
     if (

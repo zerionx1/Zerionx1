@@ -1,4 +1,6 @@
 "use client";
+import {useZerionMarketStream} from "@/hooks/use-zerion-market-stream";
+import {displayPnl,usableTick} from "@/lib/market-data/display-tick";
 import {useTradingMode} from "@/components/mobile/trading-mode";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -9,6 +11,7 @@ import { isRealMt5Account, reportedNumber } from "@/lib/dashboard/position-displ
 type ViewMode = "paper" | "live";
 type ExitKind = "paper" | "upstox" | "mt5" | "coindcx" | "none";
 type PositionRow = {
+  streamId?:string;rate?:number;estimated?:boolean;
   id: string;
   mode: "paper" | "live";
   broker: string;
@@ -56,7 +59,7 @@ function paperRows(rows: Record<string, unknown>[]): PositionRow[] {
     .map((r, i) => ({
       id: s(r.id) || `paper-${i}`,
       mode: "paper",
-      broker: "Paper",
+      broker: "Paper",streamId:s(r.instrumentId??r.instrument_id),rate:n(r.paperRate??r.paper_rate)||1,
       market: s(r.market) || "Paper",
       symbol: s(r.symbol),
       side: n(r.quantity) >= 0 ? "LONG" : "SHORT",
@@ -88,7 +91,7 @@ function upstoxRows(rows: Record<string, unknown>[]): PositionRow[] {
       return {
         id: instrument || `up-${i}`,
         mode: "live",
-        broker: "Upstox",
+        broker: "Upstox",streamId:instrument?"upstox:"+instrument:undefined,
         market: "India",
         symbol: s(r.trading_symbol ?? r.tradingsymbol ?? r.symbol),
         side: q >= 0 ? "LONG" : "SHORT",
@@ -116,7 +119,7 @@ function mt5Rows(rows: Record<string, unknown>[]): PositionRow[] {
     return {
       id: ticket || `mt5-${i}`,
       mode: "live",
-      broker: "Exness MT5",
+      broker: "Exness MT5",streamId:r.symbol?"forex:"+r.symbol:undefined,
       market: "Forex",
       symbol: s(r.symbol),
       side: signed >= 0 ? "LONG" : "SHORT",
@@ -146,7 +149,7 @@ function coinFutureRows(rows: Record<string, unknown>[]): PositionRow[] {
         id: id || `cdx-f-${i}`,
         mode: "live",
         broker: "CoinDCX",
-        market: "Crypto Futures",
+        market: "Crypto Futures",streamId:r.pair?"coindcx-futures:"+r.pair:undefined,
         symbol: s(r.pair ?? r.symbol ?? r.market),
         side: signed >= 0 ? "LONG" : "SHORT",
         quantity: q,
@@ -270,7 +273,7 @@ export function UnifiedPositionsCenter({summaryOnly=false}:{summaryOnly?:boolean
     void load(false);
     const timer = window.setInterval(() => {
       if (!document.hidden) void load(false);
-    }, mode === "paper" ? 5000 : 10000);
+    }, mode === "paper" ? 4000 : 5000);
     const onVisible = () => {
       if (!document.hidden) void load(false);
     };
@@ -294,7 +297,20 @@ export function UnifiedPositionsCenter({summaryOnly=false}:{summaryOnly?:boolean
     return () => window.clearInterval(timer);
   }, [mode]);
 
-  const visible = useMemo(() => rows.filter(row => row.mode === mode), [rows, mode]);
+  const active=useMemo(()=>rows.filter(row=>row.mode===mode),[rows,mode]);
+  const ticks=useZerionMarketStream(active.map(row=>row.streamId??""));
+  const visible=active.map(row=>{
+    if(!row.streamId||sourceState[row.broker]!=="Updated")return row;
+    const tick=ticks[row.streamId.toUpperCase()];
+    if(!usableTick(tick,row.streamId))return row;
+    if(row.exitKind==="mt5"){
+      const profit=tick.ticketProfit?.[row.id];
+      return {...row,mark:(row.side==="LONG"?tick.bid:tick.ask)||tick.price,pnl:typeof profit==="number"&&Number.isFinite(profit)?profit:row.pnl};
+    }
+    const signed=row.side==="SHORT"?-Math.abs(row.quantity):Math.abs(row.quantity);
+    const pnl=displayPnl(tick.price,row.entry,signed,row.rate);
+    return pnl===null?row:{...row,mark:tick.price,pnl,estimated:true};
+  });
   const sources = mode === "paper" ? ["Paper", ...(internalForex.length?["Zerion Forex (INR)"]:[]), ...(forexPaper.length?["Legacy Forex sandbox (USD)"]:[])] : ["Upstox", "CoinDCX", "Exness MT5"];
 
   async function exitPosition(row: PositionRow) {
@@ -427,7 +443,7 @@ export function UnifiedPositionsCenter({summaryOnly=false}:{summaryOnly?:boolean
                 <div className="zx-position-metrics">
                   <div><small>Quantity</small><strong>{Math.abs(row.quantity)}</strong></div>
                   <div><small>Entry</small><strong>{displayPrice(row.entry)}</strong></div>
-                  <div><small>Current</small><strong>{displayPrice(row.mark)}</strong></div>
+                  <div><small>{row.estimated?"Latest · est. P&L":"Last sync"}</small><strong>{displayPrice(row.mark)}</strong></div>
                   <div><small>SL / Target</small><strong>{displayPrice(row.stopLoss)} / {displayPrice(row.target)}</strong></div>
                 </div>
 

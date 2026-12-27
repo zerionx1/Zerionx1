@@ -14,3 +14,10 @@ __pycache__/
 *.pyc
 
 .phase-backups/
+
+android/build/
+android/local.properties
+android/.gradle/
+*.p12
+*.jks
+*.keystore

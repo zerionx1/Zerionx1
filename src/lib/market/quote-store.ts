@@ -11,7 +11,7 @@ import { resolveIndianInstrument } from "@/lib/market-data/providers/upstox/inst
 import type { MarketQuote } from "@/types/market";
 
 export interface QuoteStore {
-  list(symbols?: string[], scope?: "user" | "scanner"): Promise<MarketQuote[]>;
+  list(symbols?: string[], scope?: "user" | "scanner" | "display"): Promise<MarketQuote[]>;
   get(instrumentId: string): Promise<MarketQuote | null>;
 }
 
@@ -182,9 +182,9 @@ async function mt5Quote(resolved: Resolved, credentials: Mt5UserCredentials): Pr
 }
 
 class LiveQuoteStore implements QuoteStore {
-  async list(symbols = ["NIFTY 50", "BANKNIFTY", "RELIANCE", "TCS", "HDFCBANK", "BTC/USDT", "ETH/USDT", "SOL/USDT"], scope:"user"|"scanner"="user") {
+  async list(symbols = ["NIFTY 50", "BANKNIFTY", "RELIANCE", "TCS", "HDFCBANK", "BTC/USDT", "ETH/USDT", "SOL/USDT"], scope:"user"|"scanner"|"display"="user") {
     const resolved = await resolveMany([...new Set(symbols.map((symbol) => symbol.trim()).filter(Boolean))]);
-    const [gateway] = await Promise.all([gatewaySnapshot(resolved),warmScannerSubscriptions(resolved)]);
+    const [gateway] = scope==="display"?[new Map<string,MarketQuote>()]:await Promise.all([gatewaySnapshot(resolved),warmScannerSubscriptions(resolved)]);
     const missing = resolved.filter((item) => !gateway.has(item.instrumentId.toUpperCase()));
     const [upstox, coindcx, coindcxFutures, mt5Credentials] = await Promise.all([
       batchUpstox(missing).catch(()=>new Map<string,MarketQuote>()),

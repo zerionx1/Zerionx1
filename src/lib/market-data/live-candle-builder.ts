@@ -46,13 +46,14 @@ export function mergeLiveQuoteIntoCandles(
     }];
   }
 
-  const next = candles.map((c) => ({ ...c }));
-  const last = next[next.length - 1]!;
+  const last = {...candles[candles.length - 1]!};
   const lastBucket = candleBucket(last.time, timeframe);
 
   if (bucket < lastBucket) return candles;
 
+  const next = candles.slice();
   if (bucket === lastBucket) {
+    next[next.length-1]=last;
     last.high = Math.max(last.high, quote.price);
     last.low = Math.min(last.low, quote.price);
     last.close = quote.price;

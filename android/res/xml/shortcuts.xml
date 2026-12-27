@@ -1,0 +1,11 @@
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+ <shortcut android:shortcutId="charts" android:shortcutShortLabel="@string/charts" android:icon="@drawable/mark">
+  <intent android:action="com.zerionx1.charts" android:targetPackage="com.zerionx1.terminal" android:targetClass="com.zerionx1.terminal.MainActivity"/>
+ </shortcut>
+ <shortcut android:shortcutId="positions" android:shortcutShortLabel="@string/positions" android:icon="@drawable/mark">
+  <intent android:action="com.zerionx1.positions" android:targetPackage="com.zerionx1.terminal" android:targetClass="com.zerionx1.terminal.MainActivity"/>
+ </shortcut>
+ <shortcut android:shortcutId="notifications" android:shortcutShortLabel="@string/notifications" android:icon="@drawable/mark">
+  <intent android:action="com.zerionx1.notifications" android:targetPackage="com.zerionx1.terminal" android:targetClass="com.zerionx1.terminal.MainActivity"/>
+ </shortcut>
+</shortcuts>

@@ -9,10 +9,10 @@ export function NotificationPreferences(){
  async function save(){
   block(true);message("");
   try{
-   if(prefs.push)await registerPush();
+   const delivery=prefs.push?await registerPush():null;
    const r=await fetch("/api/account/preferences",{method:"PUT",headers:{"content-type":"application/json"},body:JSON.stringify({kind:"notifications",payload:prefs})});
    if(!r.ok)throw Error();
-   message("Saved");
+   message(delivery?"Saved · "+delivery+" enabled on this device":"Saved · Push off");
   }catch{message("Couldn’t save. Check your connection and notification permissions.")}
   finally{block(false)}
  }

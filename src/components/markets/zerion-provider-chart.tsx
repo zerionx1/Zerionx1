@@ -26,7 +26,7 @@ function ProviderChart({ticket,instrument,symbol,timeframe,height=700,priceLines
  const [candles,setCandles]=useState<Candle[]>([]);
  const [loading,setLoading]=useState(true),[message,setMessage]=useState("Loading price history…"),[retry,setRetry]=useState(0);
  const [now,setNow]=useState(Date.now());
- useEffect(()=>{const timer=setInterval(()=>setNow(Date.now()),5000);return()=>clearInterval(timer)},[]);
+ useEffect(()=>{const timer=setInterval(()=>setNow(Date.now()),500);return()=>clearInterval(timer)},[]);
  useEffect(()=>{
    const controller=new AbortController();
    async function load(){
@@ -56,7 +56,7 @@ function ProviderChart({ticket,instrument,symbol,timeframe,height=700,priceLines
  const keys=useMemo(()=>resolved?[resolved.id]:[],[resolved]);
  const quotes=useZerionMarketStream(keys);
  const candidate=resolved?quotes[identity(resolved.id)]:undefined;
- const age=candidate?now-Date.parse(candidate.timestamp):Infinity;
+ const age=candidate?Math.max(now,Date.now())-Date.parse(candidate.timestamp):Infinity;
  const fresh=Boolean(candidate&&resolved&&identity(candidate.instrumentId)===identity(resolved.id)&&!candidate.delayed&&age>=-1000&&age<=20000);
  const live=fresh?candidate:undefined;
  // REST marks can be closing snapshots; display the price but never manufacture a new candle from one.
@@ -65,6 +65,7 @@ function ProviderChart({ticket,instrument,symbol,timeframe,height=700,priceLines
  useEffect(()=>{if(!resolved)return;const timer=setInterval(()=>{if(!document.hidden)setRetry(v=>v+1)},timeframe==="1m"?60000:120000);return()=>clearInterval(timer)},[resolved,timeframe]);
  if(!candles.length)return <div className="panel p-6 text-center" role="status"><p>{loading?"Loading chart…":message}</p><button className="zx-secondary-action mt-3" disabled={loading} onClick={()=>setRetry(v=>v+1)}>Try again</button></div>;
  return <div>
+   <small className="zx-price-age">{live?(live.transport==="stream"?"Stream":"Provider snapshot")+" · "+(age<1000?"<1s":Math.floor(age/1000)+"s")+" old":"Last candle · waiting for quotes"}</small>
    <ZerionProChart snapshot={!live} candles={candles} symbol={resolved?.symbol??symbol} timeframe={timeframe} livePrice={live?.price??candles.at(-1)?.close??null} priceLines={priceLines} instrumentId={resolved?.id??symbol} height={height} onExitPriceLine={onExitPriceLine} exitBusyId={exitBusyId}/>
    {ticket&&resolved&&<ChartExecutionPanel key={resolved.id} instrument={resolved} markPrice={live?.price??null}/>}
  </div>;

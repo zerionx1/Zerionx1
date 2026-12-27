@@ -55,9 +55,9 @@ export async function emitUserNotification(input: NotificationEventInput) {
   });
   const notification = rows[0];
 
-  if (!notification || ["system-warning","stale-market-feed"].includes(input.kind)) return notification;
+  if (!notification || input.kind==="stale-market-feed") return notification;
   const mode=input.data?.mode==="live"||input.kind==="live-order-update"?"Real":input.data?.mode==="paper"||input.kind.startsWith("paper-")?"Paper":"";
-  const category=mode?"trade_fills":/threshold|stop-loss|target|disconnected/.test(input.kind)?"risk_events":"market_alerts";
+  const category=/threshold|stop-loss|target|disconnected|system-warning/.test(input.kind)?"risk_events":mode?"trade_fills":"market_alerts";
   const delivery=await sendPushToUser(user.id,{title:(mode?mode+" · ":"")+input.title,body:input.body,tag:String(notification.id),url:input.actionUrl,category}).catch(()=>null);
   if(delivery?.sent){
     await update(

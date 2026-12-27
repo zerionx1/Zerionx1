@@ -8,9 +8,12 @@ import { fail,ok } from "@/lib/security/api-response";
 export async function GET() {
   const positions = await paperStore.listPositions();
   const marks:{id:string;instrumentId:string;price:number;observedAt:string;expectedUpdatedAt:string}[]=[];
+  const ids=[...new Set(positions.filter(p=>p.quantity&&p.instrumentId&&p.updatedAt).map(p=>p.instrumentId!))];
+  const snapshots=ids.length?await quoteStore.list(ids).catch(()=>[]):[];
+  const prices=new Map(snapshots.map(q=>[q.instrumentId.toUpperCase(),q]));
   for (const position of positions) {
     if (!position.quantity || !position.instrumentId || !position.updatedAt) continue;
-    const quote = await quoteStore.get(position.instrumentId??position.symbol).catch(()=>null);
+    const quote = prices.get(position.instrumentId.toUpperCase());
     if (!executableQuote(quote,position.instrumentId)) continue;
     const markPrice=quote.price*(position.paperRate??1);
     const protection=protectiveExit(position,{...quote,price:markPrice});

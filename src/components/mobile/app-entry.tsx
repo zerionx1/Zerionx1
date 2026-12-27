@@ -56,10 +56,14 @@ export function InstallApp(){
   setUsed(true);
   try{await prompt.prompt(); if((await prompt.userChoice).outcome==="accepted")setState("done")}catch{setState("browser")}
  }
+ if(state==="loading")return <main className="zx-intro" aria-label="Zerion X1" role="status">
+  <svg viewBox="0 0 100 100" width="146" height="146" aria-hidden="true"><path fill="#fff2e4" d="M24 26H76L68 35H17ZM66 39L37 65H83L76 74H17L56 39Z"/><path fill="#DDBA7D" d="M55 55L76 37V50H69V46L59 59Z"/></svg>
+  <strong>ZERION X1</strong>
+ </main>;
  return <main className="z-entry"><section className="z-card z-install">
  <Link href="/" className="z-brand"><img src="/zerion-x1-mark.svg" width="44" height="44" alt=""/>ZERION X1</Link>
  <Smartphone size={52} strokeWidth={1.3}/>
- {state==="loading"?<h1>Opening your app…</h1>:state==="retry"?<><h1>Can’t connect</h1><button className="z-solid" onClick={()=>location.reload()}>Try again</button><Link href="/login">Sign in</Link></>:state==="done"?<><h1>Open Zerion X1</h1><p>Tap the Zerion X1 icon on your home screen to continue.</p></>:<>
+ {state==="retry"?<><h1>Can’t connect</h1><button className="z-solid" onClick={()=>location.reload()}>Try again</button><Link href="/login">Sign in</Link></>:state==="done"?<><h1>Open Zerion X1</h1><p>Tap the Zerion X1 icon on your home screen to continue.</p></>:<>
  <h1>Get the app</h1><p>Open your charts, positions and strategies from your home screen.</p>
  {prompt&&!used?<button className="z-solid" onClick={install}><Download size={18}/>Install Zerion X1</button>:state==="ios"?<p>In Safari, tap <b>Share → Add to Home Screen</b>. Turn on <b>Open as Web App</b> and tap <b>Add</b>.</p>:<p>Open this page in Chrome on your phone. Tap <b>⋮ → Add to Home screen → Install</b>.</p>}
  <p>Launch Zerion X1 and sign in with the same account.</p>

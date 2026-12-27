@@ -1,0 +1,8 @@
+[{
+  "relation": ["delegate_permission/common.handle_all_urls"],
+  "target": {
+    "namespace": "android_app",
+    "package_name": "com.zerionx1.terminal",
+    "sha256_cert_fingerprints": ["9F:2B:65:66:BE:A0:7C:B8:79:5B:F0:00:E6:43:4F:24:78:06:86:4E:F6:D1:99:23:82:31:AB:CC:58:B7:3B:E3"]
+  }
+}]

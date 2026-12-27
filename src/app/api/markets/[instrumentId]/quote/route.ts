@@ -50,7 +50,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ ins
       const price = last || ((bid && ask) ? (bid + ask) / 2 : bid || ask);
       if (!price) return fail("QUOTE_UNAVAILABLE", `No MT5 tick for ${symbol}`, 503);
       const time=providerQuoteTime(tick.time_msc??tick.time);if(time===null)return fail("QUOTE_UNAVAILABLE","Price timestamp is unavailable",503);
-      return ok({ instrumentId: decoded, symbol, price, bid, ask, change: 0, changePercent: 0, open: price, high: price, low: price, previousClose: price, timestamp: new Date(time).toISOString(), direction: "flat", source: "provider", delayed: !isRecentMarketEvent(time) });
+      return ok({ instrumentId: decoded, symbol, price, bid, ask,ticketProfit:credentials.environment==="real"?tick.ticketProfit:undefined, change: 0, changePercent: 0, open: price, high: price, low: price, previousClose: price, timestamp: new Date(time).toISOString(), direction: "flat", source: "provider", delayed: !isRecentMarketEvent(time) });
     } catch {
       return fail("QUOTE_PROVIDER_ERROR","Price is temporarily unavailable",502);
     }
@@ -82,7 +82,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ ins
   }
 
   try {
-    const quote = await quoteStore.get(decoded);
+    const quote = (await quoteStore.list([decoded],"display"))[0];
     return quote ? ok(quote) : fail("QUOTE_UNAVAILABLE", "Provider quote unavailable", 404);
   } catch {
       return fail("QUOTE_PROVIDER_ERROR","Price is temporarily unavailable",502);

@@ -7,8 +7,10 @@ import {isRecentMarketEvent} from "@/lib/market-data/quote-time";
 import {paperMoney,type PaperDisplayRate} from "@/lib/forex-paper/display-money";
 import {LiveTradingCommandCenter} from "@/components/live/live-trading-command-center";
 import type {MarketQuote} from "@/types/market";
-import type {PaperAccount} from "@/types/paper-trading";
+import type {PaperPosition,PaperAccount} from "@/types/paper-trading";
 import dynamic from "next/dynamic";
+import {useZerionMarketStream} from "@/hooks/use-zerion-market-stream";
+import {usableTick} from "@/lib/market-data/display-tick";
 import {useTradingMode} from "./trading-mode";
 const HomeChart=dynamic(()=>import("@/components/markets/zerion-provider-chart").then(m=>m.ZerionProviderChart),{ssr:false,loading:()=> <p role="status">Loading chart…</p>});
 function ChartPreview(){
@@ -53,10 +55,13 @@ export function MarketBoard({group="all"}:{group?:"india"|"forex"|"crypto"|"all"
   document.addEventListener("visibilitychange",focus);
   return()=>{controller.abort();timers.forEach(clearTimeout);document.removeEventListener("visibilitychange",focus)};
  },[refresh,group]);
+ const prices=useZerionMarketStream(quotes.map(q=>q.instrumentId));
  return <section className="z-card z-board"><div className="z-row"><h2><Link href="/dashboard/markets">Markets<ArrowUpRight size={17}/></Link></h2><button className="z-icon" aria-label="Refresh markets" onClick={()=>reload(v=>v+1)}><RefreshCw size={18}/></button></div>
  {coreSymbols.map((s,i)=>{
   if(group!=="all"&&groupsToShow[Math.floor(i/2)]!==group)return null;
-  const q=quotes.find(x=>x.source==="provider"&&key(x.symbol)===key(s)&&Number.isFinite(x.price)&&x.price>0);
+  const base=quotes.find(x=>x.source==="provider"&&key(x.symbol)===key(s)&&Number.isFinite(x.price)&&x.price>0);
+  const tick=base?prices[base.instrumentId.toUpperCase()]:undefined;
+  const q=base&&usableTick(tick,base.instrumentId)&&Date.parse(tick.timestamp)>=Date.parse(base.timestamp)?{...base,price:tick.price,timestamp:tick.timestamp,delayed:false,changePercent:base.previousClose>0?(tick.price/base.previousClose-1)*100:base.changePercent}:base;
   const fresh=q&&!q.delayed&&isRecentMarketEvent(q.timestamp);
   return <Link key={s} href={"/dashboard/charts?symbol="+encodeURIComponent(s)}><span className="z-code" aria-hidden="true">{["N","B","Au","€","₿","Ξ"][i]}</span><span><strong>{s}</strong><small>{i<2?"India · INR":i<4?"Forex · USD":"Crypto · USDT"}</small></span><span className="z-move" data-move={q?.changePercent?q.changePercent>0?"up":"down":undefined}>{q&&Number.isFinite(q.changePercent)?(q.changePercent>0?"+":"")+q.changePercent.toFixed(2)+"%":"—"}</span><span className="z-quote"><b>{q?q.price.toLocaleString("en-IN",{maximumFractionDigits:5}):"—"}</b><small>{fresh?"Live":q?"Last quote":loading?"Updating…":"No quote"}</small></span><ChevronRight size={16}/></Link>
  })}</section>
@@ -67,13 +72,38 @@ export function MobileHome({account,rate}:{account:PaperAccount|null;rate:PaperD
  const [conversion,setConversion]=useState(rate);
  useEffect(()=>{if(!rate)return;const id=window.setTimeout(()=>setConversion(null),Math.max(0,Date.parse(rate.observedAt)+(rate.reference?4*86400000:20000)-Date.now()));return()=>clearTimeout(id)},[rate]);
  const money=(x:unknown)=>paperMoney(x,account?.currency??"INR",conversion);
- const equity=money(account?.equity);
+ const [snapshot,update]=useState<{positions:PaperPosition[];account:PaperAccount}|null>(null);
+ useEffect(()=>{
+  if(mode!=="paper")return;
+  const controller=new AbortController();
+  let timer:number;
+  async function sync(){
+   try{
+    if(document.hidden)return;
+    const get=async(path:string)=>{const r=await fetch("/api/paper/"+path,{cache:"no-store",signal:controller.signal});if(!r.ok)throw Error();return (await r.json()).data};
+    const positions=await get("positions"),balance=await get("account");
+    if(!controller.signal.aborted&&Array.isArray(positions)&&balance?.id===account?.id&&balance?.id)update({positions,account:balance});
+   }catch{if(!controller.signal.aborted)update(null)}
+   finally{if(!controller.signal.aborted)timer=window.setTimeout(sync,8000)}
+  }
+  void sync();return()=>{controller.abort();clearTimeout(timer)};
+ },[mode,account?.id]);
+ const positions=snapshot?.positions??[];
+ const ticks=useZerionMarketStream(positions.filter(p=>p.quantity).map(p=>p.instrumentId??""));
+ const adjustment=positions.reduce((delta,p)=>{
+   const key=p.instrumentId??"",q=ticks[key.toUpperCase()];
+   if(!p.quantity||!usableTick(q,key))return delta;
+   return delta+(q.price*(p.paperRate??1)-p.markPrice)*p.quantity;
+ },0);
+ const balance=snapshot?.account??account;
+ const total=balance?balance.totalPnl+adjustment:null;
+ const equity=money(balance?balance.equity+adjustment:null);
  return <main className="z-home">
  <div className="z-overview"><h1>Overview</h1><Link href="/dashboard/notifications" className="z-solid"><Bell size={17}/>Trade ideas</Link></div>
  <div className="z-account-stack">
  {mode==="paper"?<section className="z-card z-balance"><div className="z-row"><span>Paper balance</span><button className="z-icon" aria-label={hide?"Show balance":"Hide balance"} onClick={()=>setHide(v=>!v)}>{hide?<EyeOff size={19}/>:<Eye size={19}/>}</button></div>
  <h2 className="z-equity">{hide?"••••••":equity.primary}</h2>{!hide&&equity.secondary&&<p>{equity.secondary}</p>}
- {account?<div className="z-split"><span>Available<b>{hide?"••••":money(account.buyingPower).primary}</b></span><span>Total P&amp;L<b data-tone={hide||!account.totalPnl?undefined:account.totalPnl>0?"profit":"loss"}>{hide?"••••":money(account.totalPnl).primary}</b></span></div>:<button onClick={()=>location.reload()}>Retry</button>}
+ {account?<div className="z-split"><span>Available<b>{hide?"••••":money(balance?.buyingPower).primary}</b></span><span>{adjustment?"Est. P&L":"Total P&L"}<b data-tone={hide||!total?undefined:total>0?"profit":"loss"}>{hide?"••••":money(total).primary}</b></span></div>:<button onClick={()=>location.reload()}>Retry</button>}
  <Link href="/dashboard/paper/account">Manage funds<ArrowUpRight size={16}/></Link></section>:<LiveTradingCommandCenter compact/>}
  {mode==="paper"&&<div className="z-actions"><Link className="z-solid" href="/dashboard/paper/order">Paper order<ArrowUpRight size={17}/></Link><Link className="z-solid" href="/dashboard/positions?mode=paper">Positions</Link></div>}
  <nav aria-label="Quick access" className="z-card zx-links">
