@@ -113,7 +113,7 @@ function extractDailyOhlc(feed: Feed) {
 export function normalizeUpstoxFeedQuote(
   instrumentKey: string,
   feed: unknown,
-  _receivedAt = Date.now(),
+  providerLiveTime?: number,
 ): ZerionRealtimeQuote {
   const value = feed as Feed;
   const ltpc = extractLtpc(value);
@@ -127,7 +127,7 @@ export function normalizeUpstoxFeedQuote(
   const change = ltpc.ltp - previousClose;
   const daily = extractDailyOhlc(value);
   const { bid, ask } = extractBidAsk(value);
-  const eventTime=providerQuoteTime(ltpc.ltt);
+  const eventTime=instrumentKey.startsWith("NSE_INDEX|") && providerLiveTime!=null ? providerQuoteTime(providerLiveTime) : providerQuoteTime(ltpc.ltt);
   if(eventTime===null||!isRecentMarketEvent(eventTime))throw new Error("No recent provider event time");
   const volume =
     value.firstLevelWithGreeks?.vtt ??

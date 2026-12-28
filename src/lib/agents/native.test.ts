@@ -1,0 +1,14 @@
+import {it,expect} from "vitest";
+import {paperSize} from "./size";
+import {normalizeUpstoxFeedQuote as parse} from "../market-data/providers/upstox/feed-normalizer";
+const qty=(rate:number)=>paperSize(100,98,rate,100000,100000,1,150,1);
+it.each([0,-1,NaN,Infinity])("rejects missing or invalid FX %s",rate=>expect(qty(rate)).toBeNull());
+it("rounds units down within budget including costs",()=>expect(qty(1)?.quantity).toBe(71));
+it("does not round up to an unaffordable lot",()=>expect(qty(90)).toBeNull());
+it("rejects a zero-distance stop",()=>expect(paperSize(10,10,1,100,100,1,null,1)).toBeNull());
+it("caps notional at available funds",()=>expect(paperSize(100,101,1,10000,350,1,null,1)?.quantity).toBe(3));
+const index="NSE_INDEX|Nifty 50",feed={ltpc:{ltp:25000,ltt:0}};
+it("accepts provider live index event time",()=>expect(parse(index,feed,Date.now()).price).toBe(25000));
+it("does not redate a snapshot",()=>expect(()=>parse(index,feed)).toThrow());
+it("rejects delayed index frames",()=>expect(()=>parse(index,feed,Date.now()-60000)).toThrow());
+it("does not use packet time for securities",()=>expect(()=>parse("NSE_EQ|ABC",feed,Date.now())).toThrow());

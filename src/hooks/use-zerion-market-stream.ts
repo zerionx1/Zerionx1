@@ -75,6 +75,19 @@ class Gateway {
     this.stopDcx?.();
     this.stopDcx=ids.length?openDcx(ids,q=>this.ingest(q)):undefined;
   }
+  private india?:EventSource;
+  private indiaKey="";
+  private watchIndia(){
+    const ids=[...this.wireIds.values()].filter(id=>/^upstox:/i.test(id)).slice(0,50);
+    const key=ids.join(",");
+    if(key===this.indiaKey||typeof EventSource==="undefined")return;
+    this.indiaKey=key;
+    this.india?.close();
+    if(!ids.length)return;
+    const stream=new EventSource("/api/markets/stream?"+new URLSearchParams(ids.map(id=>["id",id])));
+    this.india=stream;
+    stream.onmessage=e=>{if(this.india===stream)try{this.ingest(JSON.parse(e.data))}catch{}};
+  }
   private url() { return process.env.NEXT_PUBLIC_ZERION_REALTIME_URL ?? "wss://zerionx1.onrender.com/realtime"; }
   private emit() { for (const listener of this.listeners) listener(); }
   private setStatus(value: ZerionFeedStatus) { if (value !== this.status) { this.status = value; this.emit(); } }
@@ -168,6 +181,7 @@ class Gateway {
       let expired=false;
       for(const [key,q] of this.quotes)if(Date.now()-quoteTime(q)>=QUOTE_STALE_MS){this.quotes.delete(key);expired=true}
       if(expired)this.emit();
+      if(!process.env.NEXT_PUBLIC_ZERION_REALTIME_URL)return;
       if (this.socket?.readyState !== WebSocket.OPEN) { this.setStatus("RECONNECTING"); this.scheduleReconnect(); return; }
       const transportSilence = this.lastGatewayMessageAt ? Date.now() - this.lastGatewayMessageAt : Infinity;
       if (transportSilence > TRANSPORT_STALE_MS) {
@@ -181,6 +195,7 @@ class Gateway {
     if (!this.fallbackTimer) this.fallbackTimer = setInterval(() => void this.restFallback(), REST_FALLBACK_MS);
   }
   connect() {
+    if(!process.env.NEXT_PUBLIC_ZERION_REALTIME_URL)return;
     if (typeof window === "undefined" || !this.refs.size) return;
     if (this.socket?.readyState === WebSocket.OPEN || this.socket?.readyState === WebSocket.CONNECTING) return;
     this.setStatus("RECONNECTING");
@@ -228,13 +243,13 @@ class Gateway {
     const wanted = [...new Map(instruments.map(value => [norm(value), value.trim()] as const).filter(([key]) => Boolean(key))).entries()];
     const added: string[] = [];
     for (const [id, wire] of wanted) { const count = this.refs.get(id) ?? 0; this.refs.set(id, count + 1); if (count === 0) { this.wireIds.set(id, wire); added.push(wire); } }
-    this.syncDcx(); this.connect(); this.startTimers(); void this.restFallback();
+    this.watchIndia();this.syncDcx(); this.connect(); this.startTimers(); void this.restFallback();
     if (added.length && this.socket?.readyState === WebSocket.OPEN) this.socket.send(JSON.stringify({ type: "subscribe", instruments: added }));
     return () => {
       this.listeners.delete(listener);
       const removed: string[] = [];
       for (const [id] of wanted) { const count = this.refs.get(id) ?? 0; if (count <= 1) { this.refs.delete(id); removed.push(this.wireIds.get(id) ?? id); this.wireIds.delete(id); } else this.refs.set(id, count - 1); }
-      this.syncDcx();
+      this.watchIndia();this.syncDcx();
       if (removed.length && this.socket?.readyState === WebSocket.OPEN) this.socket.send(JSON.stringify({ type: "unsubscribe", instruments: removed }));
       if (!this.refs.size) {
         if (this.reconnectTimer) clearTimeout(this.reconnectTimer);

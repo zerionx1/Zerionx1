@@ -1,6 +1,6 @@
 /* Shared glass material and mobile navigation. No absolute sizing on text rows. */
 :root {
- --fog:radial-gradient(ellipse at 100% 4%,#702B4075,transparent 49%),radial-gradient(ellipse at 0 70%,#A64C6144,transparent 45%),linear-gradient(148deg,#F1DDE0,#F1DDE0 73%,#F1DDE0);
+ --fog:radial-gradient(ellipse at 100% 4%,#702B4075,transparent 49%),radial-gradient(ellipse at 0 70%,#A64C6144,transparent 45%),linear-gradient(148deg,#F1DDE0,#F1DDE0 73%,#F1DDE0);;
  --edge:1px solid #F1DDE0B3;
  --frost:blur(24px) saturate(115%);
  --lift:inset 0 1px 1px #F1DDE0BD, 0 10px 36px #421B2912;

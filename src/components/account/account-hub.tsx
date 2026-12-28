@@ -138,28 +138,28 @@ export function AccountHub() {
 
       <section>
         <div className="mb-3">
-          <span className="x1-kicker">What to do next</span>
+          <span className="x1-kicker">Shortcuts</span>
         </div>
         <div className="zx-next-steps">
           <Link href="/dashboard/settings" className="zx-step">
             <span className="zx-step-number">01</span>
-            <h3>Complete profile</h3>
-            <p>Set timezone, currency and risk profile so the workspace can personalize limits.</p>
+            <h3>Profile</h3>
+            <p>Currency, time zone and risk settings.</p>
           </Link>
           <Link href="/dashboard/brokers" className="zx-step">
             <span className="zx-step-number">02</span>
             <h3>Connect data/broker</h3>
-            <p>Choose a supported provider. Secrets stay server-side and can be revoked.</p>
+            <p>Upstox, CoinDCX and Exness.</p>
           </Link>
           <Link href="/dashboard/paper" className="zx-step">
             <span className="zx-step-number">03</span>
             <h3>Paper trade</h3>
-            <p>Validate entries, position sizing and P&amp;L before enabling live execution.</p>
+            <p>Practice orders and review P&amp;L.</p>
           </Link>
           <Link href="/dashboard/strategies" className="zx-step">
             <span className="zx-step-number">04</span>
             <h3>Build a strategy</h3>
-            <p>Start from a curated template, backtest it and keep it private to your account.</p>
+            <p>Templates and backtests.</p>
           </Link>
         </div>
       </section>

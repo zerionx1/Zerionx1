@@ -65,7 +65,7 @@ function ProviderChart({ticket,instrument,symbol,timeframe,height=700,priceLines
  useEffect(()=>{if(!resolved)return;const timer=setInterval(()=>{if(!document.hidden)setRetry(v=>v+1)},timeframe==="1m"?60000:120000);return()=>clearInterval(timer)},[resolved,timeframe]);
  if(!candles.length)return <div className="panel p-6 text-center" role="status"><p>{loading?"Loading chart…":message}</p><button className="zx-secondary-action mt-3" disabled={loading} onClick={()=>setRetry(v=>v+1)}>Try again</button></div>;
  return <div>
-   <small className="zx-price-age">{live?(live.transport==="stream"?"Stream":"Provider snapshot")+" · "+(age<1000?"<1s":Math.floor(age/1000)+"s")+" old":"Last candle · waiting for quotes"}</small>
+   {!live&&<small className="zx-price-age">Last candle · awaiting fresh price</small>}
    <ZerionProChart snapshot={!live} candles={candles} symbol={resolved?.symbol??symbol} timeframe={timeframe} livePrice={live?.price??candles.at(-1)?.close??null} priceLines={priceLines} instrumentId={resolved?.id??symbol} height={height} onExitPriceLine={onExitPriceLine} exitBusyId={exitBusyId}/>
    {ticket&&resolved&&<ChartExecutionPanel key={resolved.id} instrument={resolved} markPrice={live?.price??null}/>}
  </div>;

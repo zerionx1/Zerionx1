@@ -391,3 +391,39 @@
 @keyframes zerion-reveal{from{clip-path:inset(0 100% 0 0);transform:scale(.8)}to{clip-path:inset(0);transform:scale(1)}}
 @keyframes zerion-type{from{opacity:0;transform:translateY(9px)}to{opacity:1;transform:none}}
 #zerion-app .z-terminal .zx-price-age{display:block;text-align:right;padding:4px 10px;color:#623849;font:500 12px/1.5 system-ui}
+
+/* One surface and common spacing for repeated workspace sections. */
+#zerion-app .z-terminal {
+ --desk-gap:12px;
+ --desk-inset:clamp(14px,4vw,18px);
+ --desk-radius:18px;
+ font-family:system-ui,sans-serif;
+ font-variant-numeric:tabular-nums;
+}
+#zerion-app .z-terminal :is(.z-card,.x1-profile-card,.zx-account-progress,.x1-menu-group,.zx-step){
+ min-width:0;
+ border-radius:var(--desk-radius);
+ padding:var(--desk-inset);
+ background:#fff9f9;
+ color:#401b28;
+ box-shadow:0 2px 8px #401b280a;
+}
+#zerion-app .z-terminal .z-card .z-card{
+ background:transparent;box-shadow:none;border:0;border-radius:0;padding:0;
+}
+#zerion-app .z-terminal .zx-next-steps{
+ display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:var(--desk-gap)
+}
+#zerion-app .z-terminal .zx-step{
+ display:grid;grid-template-columns:32px 1fr;gap:4px 10px;align-items:start
+}
+#zerion-app .z-terminal .zx-step-number{
+ grid-row:span 2;background:#efdedf;border-radius:50%;text-align:center;line-height:32px
+}
+#zerion-app .z-terminal .zx-step p{font-size:14px;line-height:1.45}
+#zerion-app .z-terminal .zx-account-progress{
+ display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:var(--desk-gap)
+}
+#zerion-app .z-terminal .zx-account-progress>div{flex:1 1 170px}
+#zerion-app .z-terminal .zx-progress-track{border-radius:6px;overflow:hidden;height:6px;background:#efdedf;margin-top:8px}
+#zerion-app .z-terminal .zx-progress-track>*{height:100%;background:#702b41;display:block}

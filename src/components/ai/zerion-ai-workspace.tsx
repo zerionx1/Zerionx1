@@ -34,6 +34,15 @@ export function ZerionAIWorkspace() {
     if (!message || busy || left === 0) return;
     wait(true);
     warn("");
+    if(!image&&/\b(execute|place (?:a )?trade|trade karo|trade lo)\b/i.test(message)){
+      try{
+        const scan=await fetch("/api/agents/scan-now",{method:"POST"});
+        if(!scan.ok)throw Error();
+        set(old=>[...old,message,"Scan complete. Review eligible setups in Alerts. No order submitted."]);
+        ask("");
+      }catch{warn("Scan unavailable. No order submitted.")}finally{wait(false)}
+      return;
+    }
     try {
       const r = await fetch("/api/ai/chat", {
         method: "POST",
@@ -112,6 +121,7 @@ export function ZerionAIWorkspace() {
             {i % 2 ? <Answer text={text} /> : <p>{text}</p>}
           </article>
         ))}
+        {rows.length>0&&<a className="z-control" href="/dashboard/notifications">Review trade ideas</a>}
         {busy && <p role="status">Working…</p>}
         {error && <p role="alert">{error}</p>}
       </div>

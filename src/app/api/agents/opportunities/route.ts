@@ -1,7 +1,8 @@
+import {sizes} from "@/lib/agents/sizing";
 import { currentUser, select } from "@/lib/supabase/rest";
 import { fail, ok } from "@/lib/security/api-response";
 
-export async function GET() {
+export async function GET(request:Request) {
   try {
     await currentUser();
     const now = new Date().toISOString();
@@ -9,7 +10,8 @@ export async function GET() {
       "agent_opportunities",
       `status=eq.active&expires_at=gt.${encodeURIComponent(now)}&order=confidence.desc&limit=100`,
     );
-    return ok({ opportunities: rows });
+    const estimates=new URL(request.url).searchParams.get("mode")==="paper"?await sizes(rows).catch(()=>new Map()):new Map();
+    return ok({ opportunities: rows.map(r=>({...r,sizing:estimates.get(String(r.id))??null})) });
   } catch (error) {
     return fail(
       "OPPORTUNITIES_READ_FAILED",

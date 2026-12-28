@@ -315,12 +315,12 @@ async function runUpstoxConnection(
         providers.upstox.lastFrameAt = new Date().toISOString();
       },
       onMessage: (message) => {
-        const response = message as { feeds?: Record<string, unknown> };
+        const response = message as { type?:string;currentTs?:number;feeds?: Record<string, unknown> };
         for (const [instrumentKey, feed] of Object.entries(
           response.feeds ?? {},
         )) {
           try {
-            const quote = normalizeUpstoxFeedQuote(instrumentKey, feed);
+            const quote = normalizeUpstoxFeedQuote(instrumentKey, feed,response.type==="live_feed"?response.currentTs:undefined);
             remember(quote);
           } catch {
             // Snapshot frames without LTPC are valid.

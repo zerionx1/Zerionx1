@@ -1,3 +1,4 @@
+import {sizes} from "@/lib/agents/sizing";
 import { currentUser, select, update } from "@/lib/supabase/rest";
 import { fail, ok } from "@/lib/security/api-response";
 
@@ -81,8 +82,10 @@ export async function GET() {
 
     // Reads never create alerts. Reconcile the latest active plan with the saved read state.
     const existing=new Map(persisted.filter(r=>r.opportunity_id).map(r=>[String(r.opportunity_id),r]));
+    const estimates=await sizes(strongest.map(x=>x.row)).catch(()=>new Map());
     const ideas=strongest.map(({row})=>{
       const saved=existing.get(String(row.id)),next=opportunityNotification(row);
+      const size=estimates.get(String(row.id));if(size)next.event_data={...record(next.event_data),quantity:size.quantity};
       return saved?{...next,id:saved.id,read_at:saved.read_at}:next;
     });
     const notifications=dedupe([...ideas,...persisted.filter(r=>!r.opportunity_id)])

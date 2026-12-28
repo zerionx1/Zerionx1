@@ -40,7 +40,8 @@ function looksCrypto(value: string) {
 }
 
 async function resolveUpstox(requested: string): Promise<Resolved | null> {
-  const instrument = await resolveIndianInstrument(requested);
+  const key=({NIFTY:"Nifty 50",NIFTY50:"Nifty 50",BANKNIFTY:"Nifty Bank",NIFTYBANK:"Nifty Bank"} as Record<string,string>)[normalize(requested)];
+  const instrument = await resolveIndianInstrument(key?"upstox:NSE_INDEX|"+key:requested);
   if (!instrument?.providerKey) return null;
   return { requested, symbol: instrument.symbol, instrumentId: instrument.id, provider: "upstox", providerKey: instrument.providerKey };
 }
@@ -103,7 +104,7 @@ function upstoxQuote(row: Row, resolved: Resolved): MarketQuote | null {
   const price = Number(row.last_price ?? row.ltp); if (!(price > 0)) return null;
   const ohlc = (row.ohlc && typeof row.ohlc === "object" ? row.ohlc : {}) as Row;
   const previousClose = Number(ohlc.close ?? row.cp ?? price), change = Number(row.net_change ?? price - previousClose);
-  const timestamp=providerQuoteTime(row.last_trade_time??row.timestamp);if(timestamp===null)return null;
+  const timestamp=resolved.providerKey.startsWith("NSE_INDEX|") ? providerQuoteTime(row.timestamp)??providerQuoteTime(row.last_trade_time) : providerQuoteTime(row.last_trade_time??row.timestamp);if(timestamp===null)return null;
   return { instrumentId: resolved.instrumentId, symbol: resolved.symbol, price, change, changePercent: previousClose ? change / previousClose * 100 : 0, open: Number(ohlc.open ?? previousClose), high: Number(ohlc.high ?? Math.max(price, previousClose)), low: Number(ohlc.low ?? Math.min(price, previousClose)), previousClose, volume: Number.isFinite(Number(row.volume)) ? Number(row.volume) : undefined, timestamp: new Date(timestamp).toISOString(), direction: direction(change), source: "provider", delayed: !isRecentMarketEvent(timestamp) };
 }
 
@@ -184,7 +185,7 @@ async function mt5Quote(resolved: Resolved, credentials: Mt5UserCredentials): Pr
 class LiveQuoteStore implements QuoteStore {
   async list(symbols = ["NIFTY 50", "BANKNIFTY", "RELIANCE", "TCS", "HDFCBANK", "BTC/USDT", "ETH/USDT", "SOL/USDT"], scope:"user"|"scanner"|"display"="user") {
     const resolved = await resolveMany([...new Set(symbols.map((symbol) => symbol.trim()).filter(Boolean))]);
-    const [gateway] = scope==="display"?[new Map<string,MarketQuote>()]:await Promise.all([gatewaySnapshot(resolved),warmScannerSubscriptions(resolved)]);
+    const [gateway] = scope==="display"||!process.env.ZERION_MARKET_DATA_BASE_URL?[new Map<string,MarketQuote>()]:await Promise.all([gatewaySnapshot(resolved),warmScannerSubscriptions(resolved)]);
     const missing = resolved.filter((item) => !gateway.has(item.instrumentId.toUpperCase()));
     const [upstox, coindcx, coindcxFutures, mt5Credentials] = await Promise.all([
       batchUpstox(missing).catch(()=>new Map<string,MarketQuote>()),
@@ -196,7 +197,12 @@ class LiveQuoteStore implements QuoteStore {
     const forex = new Map(forexRows.filter((row): row is MarketQuote => Boolean(row)).map((row) => [row.instrumentId.toUpperCase(), row]));
     return resolved.map((item) => gateway.get(item.instrumentId.toUpperCase()) ?? upstox.get(item.instrumentId.toUpperCase()) ?? coindcx.get(item.instrumentId.toUpperCase()) ?? coindcxFutures.get(item.instrumentId.toUpperCase()) ?? forex.get(item.instrumentId.toUpperCase()) ?? null).filter((row): row is MarketQuote => Boolean(row));
   }
-  async get(instrumentId: string) { return (await this.list([instrumentId]))[0] ?? null; }
+  async get(instrumentId:string) {
+    const direct=(await this.list([instrumentId],"display"))[0];
+    if(direct && !direct.delayed && isRecentMarketEvent(direct.timestamp))return direct;
+    if(!process.env.ZERION_MARKET_DATA_BASE_URL)return direct??null;
+    return (await this.list([instrumentId]))[0]??direct??null;
+  }
 }
 
 export const quoteStore: QuoteStore = new LiveQuoteStore();

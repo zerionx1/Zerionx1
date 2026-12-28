@@ -23,7 +23,7 @@ function upstoxQuote(payload: unknown, instrumentId: string, symbol: string) {
   const ohlc = (row.ohlc && typeof row.ohlc === "object" ? row.ohlc : {}) as Row;
   const previousClose = Number(ohlc.close ?? row.cp ?? price);
   const change = Number(row.net_change ?? price - previousClose);
-  const ts=providerQuoteTime(row.last_trade_time ?? row.timestamp);
+  const ts=instrumentId.includes("NSE_INDEX|") ? providerQuoteTime(row.timestamp)??providerQuoteTime(row.last_trade_time) : providerQuoteTime(row.last_trade_time ?? row.timestamp);
   if(ts===null)return null;
   return {
     instrumentId, symbol, price, change,

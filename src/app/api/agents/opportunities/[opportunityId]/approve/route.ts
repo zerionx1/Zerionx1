@@ -1,8 +1,9 @@
+import {freshReview} from "@/lib/risk/manual-review";
 import {createHash} from "node:crypto";
 import {reviewLevels} from "@/lib/risk/review-levels";
 import {hasPermission} from "@/lib/auth/permissions";
 import {PersistenceError} from "@/lib/supabase/rest";
-import { assertNewEntryAllowed,EntryBlockedError } from "@/lib/risk/entry-safety";
+import { assertManualEntryAllowed,EntryBlockedError } from "@/lib/risk/entry-safety";
 import { currentUser, insert, select, update } from "@/lib/supabase/rest";
 import { fail, ok } from "@/lib/security/api-response";
 import { executeManualTrade, ManualRiskConfirmationRequiredError as RiskConfirmationRequiredError } from "@/lib/execution/manual-trade-executor";
@@ -18,11 +19,12 @@ export async function POST(request: Request, context: { params: Promise<{ opport
   try {
     const user = await currentUser(), { opportunityId } = await context.params;
     const body = await request.json().catch(() => null) as {
-      entry?:number; side?:string; symbol?:string; stopLoss?:number;takeProfit?:number;confirmed?: boolean; mode?: "paper" | "live"; quantity?: number; autoTrailing?: boolean; riskOverrideConfirmed?: boolean;
+      reviewedAt?:number;clientOrderId?:string;entry?:number; side?:string; symbol?:string; stopLoss?:number;takeProfit?:number;confirmed?: boolean; mode?: "paper" | "live"; quantity?: number; autoTrailing?: boolean; riskOverrideConfirmed?: boolean;
     } | null;
     if (body?.confirmed !== true || (body.mode!=="paper"&&body.mode!=="live")) return fail("CONFIRMATION_REQUIRED", "Explicit Paper or Real confirmation is required", 400);
     if(body.mode==="paper"&&!hasPermission(user.role,"paper.trade"))return fail("FORBIDDEN","Paper trading is unavailable for this account.",403);
-    try{await assertNewEntryAllowed(body.mode)}catch(e){return fail("ENTRY_BLOCKED",e instanceof EntryBlockedError?e.message:"New entries are paused",423)}
+    if(body.mode==="live"&&(!hasPermission(user.role,"live.trade")||!freshReview(body.clientOrderId,body.reviewedAt)))return fail("REVIEW","Review this real order again.",403);
+    try{await assertManualEntryAllowed(body.mode)}catch(e){return fail("ENTRY_BLOCKED",e instanceof EntryBlockedError?e.message:"New entries are paused",423)}
     const quantity = Number(body.quantity);
     if (!Number.isFinite(quantity) || quantity <= 0) return fail("INVALID_QUANTITY", "Quantity must be greater than zero", 400);
 
@@ -70,26 +72,26 @@ export async function POST(request: Request, context: { params: Promise<{ opport
 
     try {
       const quote=await quoteStore.get(String(plan.instrumentId||opportunity.symbol));
-      if(!quote)throw new EntryBlockedError("No current price. Review this instrument on the chart.");
+      if(!quote||!plan.instrumentId||quote.instrumentId!==plan.instrumentId||Date.now()>=expiresAt)throw new EntryBlockedError("No current price. Review this instrument on the chart.");
       const execution=await executeManualTrade(body.mode,{
-        instrumentId:quote.instrumentId,symbol:quote.symbol,market:market==="crypto"?"crypto":market==="forex"?"forex":"indian-equity",
+        instrumentId:quote.instrumentId,symbol:quote.symbol,market:market==="crypto"?"crypto":market==="forex"?"forex":quote.instrumentId.includes("_INDEX|")?"indian-index":"indian-equity",
         side,quantity,entry,stopLoss,takeProfit,riskOverrideConfirmed:body.riskOverrideConfirmed===true
       });
-      await update("trade_proposals", `owner_id=eq.${user.id}&id=eq.${encodeURIComponent(String(proposal.id))}`, { status: "executed", execution_result: execution, order_payload: { ...orderPayload, execution }, updated_at: new Date().toISOString() });
+      await update("trade_proposals", `owner_id=eq.${user.id}&id=eq.${encodeURIComponent(String(proposal.id))}`, { status: body.mode==="paper"?"executed":"submitted", execution_result: execution, order_payload: { ...orderPayload, execution }, updated_at: new Date().toISOString() });
       await emitUserNotification({
         kind: body.mode === "paper" ? "paper-order-filled" : "live-order-update", title: `${String(opportunity.symbol)} order accepted`,
         body: `${body.mode === "paper" ? "Paper" : "Real"} ${side.toUpperCase()} · quantity ${quantity} · SL ${stopLoss} · Target ${takeProfit}`,
         priority: "normal", eventKey: `execution:${proposal.id}:accepted`, actionUrl: "/dashboard/positions",
         data: { proposalId: proposal.id, opportunityId, symbol: opportunity.symbol, side, quantity, mode: body.mode, riskReward, userReviewed: true, status: "accepted" },
       }).catch(() => {});
-      return ok({ proposal: { ...proposal, status: "executed" }, executionStarted: true, execution, nextAction: { url: "/dashboard/positions", mode: body.mode, broker }, message: `${body.mode === "paper" ? "Paper" : "Real"} order accepted.` }, 201);
+      return ok({ proposal: { ...proposal, status: body.mode==="paper"?"executed":"submitted" }, executionStarted: true, execution, nextAction: { url: "/dashboard/positions", mode: body.mode, broker }, message: ("protectionWarning" in execution && execution.protectionWarning) || `${body.mode === "paper" ? "Paper" : "Real"} order submitted.` }, 201);
     } catch (executionError) {
       if (executionError instanceof RiskConfirmationRequiredError) {
         await update("trade_proposals", `owner_id=eq.${user.id}&id=eq.${encodeURIComponent(String(proposal.id))}`, { status: "awaiting-risk-confirmation", execution_result: { ok: false, code: executionError.code, ...executionError.details }, updated_at: new Date().toISOString() }).catch(() => {});
         return fail(executionError.code, executionError.message, 409, executionError.details);
       }
       const message = executionError instanceof EntryBlockedError ? executionError.message : "Unable to confirm order status. Review your orders before retrying.";
-      await update("trade_proposals", `owner_id=eq.${user.id}&id=eq.${encodeURIComponent(String(proposal.id))}`, { status: executionError instanceof EntryBlockedError && body.mode==="paper"?"risk-blocked":"execution-failed", execution_result: { ok: false, error: message }, updated_at: new Date().toISOString() }).catch(() => {});
+      await update("trade_proposals", `owner_id=eq.${user.id}&id=eq.${encodeURIComponent(String(proposal.id))}`, { status: executionError instanceof EntryBlockedError && body.mode==="paper"?"risk-blocked":body.mode==="live"?"reconciliation-required":"execution-failed", execution_result: { ok: false, error: message }, updated_at: new Date().toISOString() }).catch(() => {});
       await emitUserNotification({ kind: body.mode === "paper" ? "paper-order-rejected" : "live-order-update", title: `${String(opportunity.symbol)} · ${executionError instanceof EntryBlockedError?"Order blocked":"Check order status"}`, body: message, priority: "high", eventKey: `execution:${proposal.id}:rejected`, actionUrl: "/dashboard/notifications", data: { proposalId: proposal.id, symbol: opportunity.symbol, quantity, mode: body.mode, status: "rejected" } }).catch(() => {});
       return fail("APPROVED_TRADE_EXECUTION_FAILED", message, 502);
     }

@@ -22,6 +22,7 @@ function inferMarket(symbol: string, instrumentId?: string | null) {
 }
 export async function persistScanOpportunities(result: ZerionScanResult) {
   await resolveOpenSignalOutcomes().catch(() => {});
+  await adminRest("agent_opportunities?status=eq.active&expires_at=lte."+encodeURIComponent(new Date().toISOString()),{method:"PATCH",body:JSON.stringify({status:"expired"})});
   const validation = await getSignalValidationSummary().catch(() => ({
       sampleSize: 0,
       wins: 0,

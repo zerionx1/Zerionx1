@@ -44,7 +44,7 @@ export async function PUT(request: Request) {
     minRiskReward: Number(body.minRiskReward ?? 1.5),
     trailingStopEnabled: body.trailingStopEnabled === true,
     trailingStopPct: optionalNumber(body.trailingStopPct),
-    autoPaperExecution: body.mode === "paper" && body.autoPaperExecution === true,
+    autoPaperExecution: false,
   };
 
   if (

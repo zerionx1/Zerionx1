@@ -16,7 +16,7 @@ function Ticket({ row }: { row: Row }) {
   const [message, show] = useState(""),
     [busy, setBusy] = useState(false);
   const [declined,decline]=useState(false);
-  const [qty,quantityChanged]=useState("");
+  const [qty,quantityChanged]=useState(()=>mode==="paper"?String(d.quantity??""):"");
   const [sl,stopChanged]=useState(String(d.stopLoss));
   const [tp,targetChanged]=useState(String(d.target));
   const storage=["zx-decline",owner,mode,row.opportunity_id].join("-");
@@ -41,7 +41,7 @@ function Ticket({ row }: { row: Row }) {
   const fmt=(v:number)=>v.toLocaleString("en-IN",{maximumFractionDigits:3});
   const currency=fx?"USD":symbol.includes("USDT")?"USDT":"INR";
   if(declined)return <div className="z-card z-row">{symbol} · Declined<button className="z-control" onClick={()=>{decline(false);try{sessionStorage.removeItem(storage)}catch{}}}>Undo</button></div>;
-  if(live)return <article className="z-card"><h2>{symbol} · Real</h2><p>{side.toUpperCase()} · Entry {entry} · SL {stop} · Target {Number(d.target)}</p><a className="z-control" href={"/dashboard/charts?mode=live&symbol="+encodeURIComponent(symbol)}>Review on chart</a></article>;
+  if(live&&(String(d.instrumentId).includes("_INDEX|")||String(d.instrumentId).startsWith("coindcx:")))return <article className="z-card"><h2>{symbol} · Real</h2><p>{side.toUpperCase()} · Entry {entry} · SL {stop} · Target {Number(d.target)}</p><a className="z-control" href={"/dashboard/charts?mode=live&symbol="+encodeURIComponent(symbol)}>Review on chart</a></article>;
   return (
     <form
       className="z-card z-library"
@@ -67,6 +67,7 @@ function Ticket({ row }: { row: Row }) {
           show("This idea has expired.");
           return;
         }
+        const reviewedAt=Date.now(),clientOrderId=crypto.randomUUID();
         if (
           !window.confirm(
             label +
@@ -100,7 +101,7 @@ function Ticket({ row }: { row: Row }) {
               method: "POST",
               headers: { "Content-Type": "application/json" },
               body: JSON.stringify({
-                confirmed: true,
+                confirmed: true,reviewedAt,clientOrderId,
                 mode,
                 quantity,
                 entry,
@@ -127,6 +128,7 @@ function Ticket({ row }: { row: Row }) {
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ id: row.id }),
           }).catch(() => {});
+          if(body.data?.execution?.protectionWarning)window.alert(body.data.execution.protectionWarning);
           location.replace("/dashboard/positions?mode=" + mode);
         } catch {
           show("Check your orders before retrying.");
@@ -211,6 +213,7 @@ function Ticket({ row }: { row: Row }) {
   );
 }
 export function AgentOpportunityInbox() {
+  const {mode,owner}=useTradingMode();
   const [rows, set] = useState<Row[]>([]),
     [message, status] = useState("Loading ideas…");
   useEffect(() => {
@@ -254,7 +257,7 @@ export function AgentOpportunityInbox() {
       {message && <p>{message}</p>}
       {rows.map((row) => (
         <Ticket
-          key={[
+          key={[mode,owner,
             row.opportunity_id,
             row.event_data.entry,
             row.event_data.stopLoss,

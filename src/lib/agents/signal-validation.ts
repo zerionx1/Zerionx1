@@ -66,6 +66,11 @@ export async function resolveOpenSignalOutcomes() {
       target = num(row.target_price),
       generated = Date.parse(String(row.generated_at ?? ""));
     if (!id || !instrument || !stop || !target) continue;
+    const expires=Date.parse(String(row.expires_at??""));
+    if(Number.isFinite(expires)&&expires<=Date.now()){
+      await adminRest(`signal_outcomes?outcome=eq.open&id=eq.${encodeURIComponent(id)}`,{method:"PATCH",body:JSON.stringify({outcome:"expired",resolved_at:new Date().toISOString()})}).catch(()=>{});
+      continue;
+    }
     let candles = [] as Awaited<
       ReturnType<typeof loadMarketCandles>
     >["candles"];

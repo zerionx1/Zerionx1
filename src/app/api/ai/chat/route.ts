@@ -1,8 +1,9 @@
+import {chartAnswer} from "@/lib/ai/chart-answer";
 import { ok, fail } from "@/lib/security/api-response";
 import { currentUser, insert, select } from "@/lib/supabase/rest";
 import { adminRest } from "@/lib/supabase/admin-rest";
 import { quoteStore } from "@/lib/market/quote-store";
-import { coreSymbols } from "@/config/core-symbols";
+import { ZERION_CORE_SCAN_SYMBOLS as coreSymbols } from "@/lib/agents/scan-universe";
 
 export const maxDuration = 55;
 export async function POST(request: Request) {
@@ -11,6 +12,7 @@ export async function POST(request: Request) {
   const body = await request.json().catch(() => null);
   const message = typeof body?.message === "string" ? body.message.trim() : "";
   const image = body?.image;
+  const setup=Boolean(image && /entry|target|trade|setup|\bsl\b|buy|sell|ट्रेड|एंट्री|टारगेट/i.test(message));
   if (
     !message ||
     message.length > 3000 ||
@@ -65,7 +67,7 @@ export async function POST(request: Request) {
           "content-type": "application/json",
         },
         body: JSON.stringify({
-          message:message+"\nUse brief headings and one point per line. For a chart, separate visible evidence, trigger, risk, and invalidation. If the price or time is unclear ask for it and avoid guessing levels.",
+          message:message+"\nTrading only. Answer the exact question in under 100 words, plain text. For uploaded charts read symbol, interval and axis yourself, use the native quote currency and distinguish screenshot from current price. No generic checklists or requests for user-supplied analysis. Give direction, conditional entry, SL, target and invalidation on separate lines only if supported by visible levels and reward/risk at least 3. Otherwise say WAIT and the one missing trigger. Never invent a level or claim execution. Orders require explicit review in Ideas."+(setup&&image?" Use this exact 5 line format with bare decimal numbers in chart units. Line 1 BUY or SELL. Line 2 Trigger: condition. Line 3 Entry: number. Line 4 SL: number. Line 5 Target: number. Otherwise one line WAIT with reason. Do not stretch a target to force a setup.":""),
           image,
           history: [...history].reverse(),
           snapshot,
@@ -99,6 +101,7 @@ export async function POST(request: Request) {
     }
     const data = await res.json();
     if (!res.ok || !data.answer) return fail("OFFLINE", "AI unavailable.", 503);
+    if(setup&&!limited)data.answer=chartAnswer(String(data.answer));
     if (limited)
       data.answer =
         "Shape estimate only · Image labels and prices could not be read.\n" +

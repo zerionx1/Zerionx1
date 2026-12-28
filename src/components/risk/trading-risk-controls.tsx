@@ -146,16 +146,7 @@ export function TradingRiskControlsPanel() {
           />
           Enable trailing-stop preference
         </label>
-        {mode === "paper" ? (
-          <label className="flex items-center gap-2">
-            <input
-              type="checkbox"
-              checked={value.autoPaperExecution}
-              onChange={(e) => set("autoPaperExecution", e.target.checked)}
-            />
-            Permit risk-gated automatic paper execution
-          </label>
-        ) : null}
+        <p>Each trade needs your approval.</p>
       </div>
 
       <button className="zx-primary-action" disabled={!ready||busy} onClick={() => void save()}>
