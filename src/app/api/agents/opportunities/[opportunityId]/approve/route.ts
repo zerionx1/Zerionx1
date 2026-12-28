@@ -1,3 +1,5 @@
+import {indexSessionOpen} from "@/lib/market-data/index-session";
+import {upstoxClient} from "@/lib/brokers/upstox-client";
 import {passesHistoryFilter} from "@/lib/agents/high-probability";
 import {freshReview} from "@/lib/risk/manual-review";
 import {createHash} from "node:crypto";
@@ -31,6 +33,7 @@ export async function POST(request: Request, context: { params: Promise<{ opport
 
     const opportunity = (await select("agent_opportunities", `id=eq.${encodeURIComponent(opportunityId)}&status=eq.active&limit=1`))[0];
     if (!opportunity) return fail("OPPORTUNITY_NOT_FOUND", "Opportunity not found or no longer active", 404);
+    if(opportunity.market==="india"&&!(await indexSessionOpen(upstoxClient.indexSession)))return fail("SESSION_CLOSED","No confirmed normal NSE session. This idea cannot be submitted.",409);
     const expiresAt = Date.parse(String(opportunity.expires_at ?? ""));
     if (!Number.isFinite(expiresAt) || expiresAt <= Date.now()) return fail("OPPORTUNITY_EXPIRED", "This setup is no longer current.", 410);
 

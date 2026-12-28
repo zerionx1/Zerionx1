@@ -1,4 +1,5 @@
 import "server-only";
+import {indexSessionOpen,indexWindow} from "@/lib/market-data/index-session";
 import {matchMt5} from "./core-chart";
 
 import { getCoinDcxFuturesTrades, getCoinDcxTicker } from "@/lib/brokers/coindcx-core";
@@ -184,7 +185,10 @@ async function mt5Quote(resolved: Resolved, credentials: Mt5UserCredentials): Pr
 
 class LiveQuoteStore implements QuoteStore {
   async list(symbols = ["NIFTY 50", "BANKNIFTY", "RELIANCE", "TCS", "HDFCBANK", "BTC/USDT", "ETH/USDT", "SOL/USDT"], scope:"user"|"scanner"|"display"="user") {
-    const resolved = await resolveMany([...new Set(symbols.map((symbol) => symbol.trim()).filter(Boolean))]);
+    const all = await resolveMany([...new Set(symbols.map((symbol) => symbol.trim()).filter(Boolean))]);
+    const isIndex=(item:Resolved)=>item.provider==="upstox"&&item.providerKey.startsWith("NSE_INDEX|");
+    const skipIndex = scope==="scanner" && all.some(isIndex) && !(await indexSessionOpen(upstoxClient.indexSession));
+    const resolved=skipIndex?all.filter(item=>!isIndex(item)):all;
     const [gateway] = scope==="display"||!process.env.ZERION_MARKET_DATA_BASE_URL?[new Map<string,MarketQuote>()]:await Promise.all([gatewaySnapshot(resolved),warmScannerSubscriptions(resolved)]);
     const missing = resolved.filter((item) => !gateway.has(item.instrumentId.toUpperCase()));
     const [upstox, coindcx, coindcxFutures, mt5Credentials] = await Promise.all([
@@ -195,7 +199,8 @@ class LiveQuoteStore implements QuoteStore {
     ]);
     const forexRows = mt5Credentials ? await Promise.all(missing.filter((row) => row.provider === "forex").map((row) => mt5Quote(row, mt5Credentials))) : [];
     const forex = new Map(forexRows.filter((row): row is MarketQuote => Boolean(row)).map((row) => [row.instrumentId.toUpperCase(), row]));
-    return resolved.map((item) => gateway.get(item.instrumentId.toUpperCase()) ?? upstox.get(item.instrumentId.toUpperCase()) ?? coindcx.get(item.instrumentId.toUpperCase()) ?? coindcxFutures.get(item.instrumentId.toUpperCase()) ?? forex.get(item.instrumentId.toUpperCase()) ?? null).filter((row): row is MarketQuote => Boolean(row));
+    const available=resolved.map((item) => gateway.get(item.instrumentId.toUpperCase()) ?? upstox.get(item.instrumentId.toUpperCase()) ?? coindcx.get(item.instrumentId.toUpperCase()) ?? coindcxFutures.get(item.instrumentId.toUpperCase()) ?? forex.get(item.instrumentId.toUpperCase()) ?? null).filter((row): row is MarketQuote => Boolean(row));
+    return indexWindow()?available:available.map(q=>q.instrumentId.includes("NSE_INDEX|")?{...q,delayed:true}:q);
   }
   async get(instrumentId:string) {
     const direct=(await this.list([instrumentId],"display"))[0];

@@ -87,6 +87,7 @@ const marketV2Get = (path: string, category: Parameters<typeof upstoxCategoryFor
 const marketV3Get = (path: string, category: Parameters<typeof upstoxCategoryFor>[2], headers?: HeadersInit) => upstoxFetch(API_V3, path, { headers }, "market", category);
 
 export const upstoxClient = {
+  indexSession: () => upstoxFetch(API_V2,"/market/status/NSE",{signal:AbortSignal.timeout(3500)},"market","QUOTE"),
   profile: () => accountV2Get("/user/profile"),
   funds: () => accountV3Get("/user/get-funds-and-margin", { "Api-Version": "3.0" }),
   positions: () => accountV2Get("/portfolio/short-term-positions"),

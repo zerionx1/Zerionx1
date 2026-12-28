@@ -1,0 +1,11 @@
+name = "zerion-x1-market-scan"
+main = "market-scan.mjs"
+compatibility_date = "2026-06-01"
+# Required for redirect: error so the scanner never forwards its token to a redirect.
+compatibility_flags = ["fetch_redirect_error"]
+workers_dev = false
+[triggers]
+crons = ["* * * * *"]
+[observability]
+enabled = true
+head_sampling_rate = 1
