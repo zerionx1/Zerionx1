@@ -10,10 +10,12 @@ export async function GET(){
  const user=await currentUser().catch(()=>null);
  if(!user)return fail("AUTH","Sign in again.",401);
  const day=new Date(Date.now()+19800000).toISOString().slice(0,10);
- const [rows,usage]=await Promise.all([
+ const history=await Promise.all([
  select("ai_messages","owner_id=eq."+user.id+"&select=role,content,thread_id,created_at&role=in.(user,assistant)&order=created_at.desc&limit=40"),
  adminRest<{used:number}[]>("trading_ai_daily?owner_id=eq."+user.id+"&day=eq."+day+"&select=used")
- ]);
+ ]).catch(()=>null);
+ if(!history)return fail("HISTORY","Chat history could not be loaded.",503);
+ const [rows,usage]=history;
  const threadId=rows[0]?.thread_id;
  return ok({threadId,messages:rows.filter(m=>m.thread_id===threadId).reverse(),remaining:Math.max(0,30-(usage[0]?.used??0))});
 }
