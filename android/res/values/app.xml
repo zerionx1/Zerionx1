@@ -1,8 +1,11 @@
 <resources>
- <style name="Zerion" parent="android:style/Theme.Material.NoActionBar">
-  <item name="android:windowBackground">#30121F</item>
-  <item name="android:statusBarColor">#30121F</item>
-  <item name="android:navigationBarColor">#30121F</item>
+ <style name="Zerion" parent="android:style/Theme.Material.Light.NoActionBar">
+  <item name="android:windowBackground">#EFDEDF</item>
+  <item name="android:statusBarColor">#EFDEDF</item>
+  <item name="android:navigationBarColor">#EFDEDF</item>
+  <item name="android:windowLightStatusBar">true</item>
+  <item name="android:colorAccent">#702B41</item>
+  <item name="android:windowLightNavigationBar">true</item>
   <item name="android:fontFamily">sans</item>
  </style>
  <string name="links" translatable="false">[{\&quot;relation\&quot;:[\&quot;delegate_permission/common.handle_all_urls\&quot;],\&quot;target\&quot;:{\&quot;namespace\&quot;:\&quot;web\&quot;,\&quot;site\&quot;:\&quot;https://zerionx1.vercel.app\&quot;}}]</string>

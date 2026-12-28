@@ -5,6 +5,6 @@ const nextConfig: NextConfig = {
   output: "standalone",
   reactStrictMode: true,
   poweredByHeader: false,
-  async headers() { return [{source:"/downloads/Zerion-X1-2.apk",headers:[{key:"Content-Type",value:"application/vnd.android.package-archive"},{key:"Content-Disposition",value:"attachment; filename=Zerion-X1-2.apk"}]},{ source: "/(.*)", headers: [...securityHeaders] }]; },
+  async headers() { return [{source:"/downloads/Zerion-X1-3.apk",headers:[{key:"Content-Type",value:"application/vnd.android.package-archive"},{key:"Content-Disposition",value:"attachment; filename=Zerion-X1-3.apk"}]},{ source: "/(.*)", headers: [...securityHeaders] }]; },
 };
 export default nextConfig;
