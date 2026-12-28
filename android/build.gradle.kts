@@ -9,8 +9,8 @@ android {
         applicationId = "com.zerionx1.terminal"
         minSdk = 26
         targetSdk = 35
-        versionCode = 3
-        versionName = "2.1.0"
+        versionCode = 4
+        versionName = "2.1.1"
     }
     sourceSets["main"].apply {
         manifest.srcFile("AndroidManifest.xml")

@@ -51,7 +51,7 @@ class MainActivity : Activity() {
     val row = orientation == 0
     val params = LinearLayout.LayoutParams(if (weight > 0) 0 else if (row) -2 else -1, -2, weight)
     if (
-      childCount > 0 && !(this === list && childCount == 1 && getChildAt(0).visibility == View.GONE)
+      childCount > 0 && !(!row && childCount == 1 && getChildAt(0).visibility == View.GONE)
     ) {
       if (row) params.marginStart = dp(6) else params.topMargin = dp(if (this === list) 12 else 8)
     }
@@ -491,7 +491,7 @@ class MainActivity : Activity() {
           i
         }
       }
-    if (!expanded) root.addView(header())
+
     val scroll =
       ScrollView(this).apply {
         clipChildren = true
@@ -502,6 +502,7 @@ class MainActivity : Activity() {
         gravity = Gravity.TOP
         setPadding(dp(14), dp(12), dp(14), dp(26))
       }
+    if (!expanded) root.addView(header())
     scroll.addView(list)
     root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
     notice = list.txt("", 14, true).apply { visibility = View.GONE }
