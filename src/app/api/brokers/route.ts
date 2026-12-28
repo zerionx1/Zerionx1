@@ -44,8 +44,18 @@ export async function GET() {
 
   const safeConnections = connections.map((row) => {
     const metadata = row.metadata as Record<string, unknown> | undefined;
+    let accountName=typeof metadata?.account_name==="string"?metadata.account_name:null;
+    let maskedId=typeof metadata?.masked_id==="string"?metadata.masked_id:null;
+    // Accounts linked before the native return flow have identity only in the sealed OAuth response.
+    if(row.broker_key==="upstox"&&row.status==="connected"&&!accountName&&typeof metadata?.token_envelope==="string"){
+      try{
+        const identity=openBrokerSecret<Record<string,unknown>>(metadata.token_envelope);
+        if(typeof identity.user_name==="string")accountName=identity.user_name.slice(0,96);
+        if(identity.user_id)maskedId="••••"+String(identity.user_id).slice(-3);
+      }catch{ /* Leave identity empty if the saved envelope is unreadable. */ }
+    }
     return {
-      id:row.id,broker_key:row.broker_key,status:row.status,display_name:row.display_name,updated_at:row.updated_at,
+      accountName,maskedId,id:row.id,broker_key:row.broker_key,status:row.status,display_name:row.display_name,updated_at:row.updated_at,
       metadata: metadata
         ? {
             provider: metadata.provider,
@@ -95,7 +105,10 @@ async function connectCoinDcx(
     )
   )[0];
 
+  const profile=(Array.isArray(info)?info[0]:info) as Record<string,unknown>|undefined;
   const metadata = {
+    account_name:[profile?.first_name,profile?.last_name].filter(n=>typeof n==="string").join(" ").slice(0,96),
+    masked_id:profile?.coindcx_id?"••••"+String(profile.coindcx_id).slice(-3):"",
     provider: "coindcx",
     auth_mode: "user-api-credentials",
     token_envelope: sealBrokerSecret({
@@ -138,6 +151,7 @@ export async function POST(request: Request) {
   const body = (await request.json().catch(() => null)) as
     | {
         brokerKey?: string;
+        nativeReturn?:boolean;
         reuseSaved?:boolean;
         apiKey?: string;
         apiSecret?: string;
@@ -230,7 +244,10 @@ export async function POST(request: Request) {
     )
   )[0];
 
+  const keep=existing?.status==="connected";
   const metadata = {
+    ...(keep ? existing.metadata as Record<string,unknown> : {}),
+    native_return:body?.nativeReturn===true,
     oauth_state: state,
     oauth_started_at: new Date().toISOString(),
     provider: broker.key,
@@ -242,7 +259,7 @@ export async function POST(request: Request) {
       "broker_connections",
       `id=eq.${String(existing.id)}&owner_id=eq.${user.id}`,
       {
-        status: "authorizing",
+        status: keep ? "connected" : "authorizing",
         metadata,
         updated_at: new Date().toISOString(),
       },

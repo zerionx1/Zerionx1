@@ -19,21 +19,112 @@ fun fmt(n: Double) =
 
 fun Int.dp(c: Context) = (this * c.resources.displayMetrics.density).roundToInt()
 
-class Candles(ctx: Context, val minutes: Int) : View(ctx) {
+class Candles(ctx: Context, val minutes: Int, val state: State = State()) : View(ctx) {
   data class Bar(val t: Long, val o: Double, var h: Double, var l: Double, var c: Double)
 
-  private val bars = sortedMapOf<Long, Bar>()
+  private val bars = java.util.TreeMap<Long, Bar>()
   private val step = minutes * 60000L
   private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-  private var count = 34
-  private var offset = 0
+
+  data class Point(val time: Long, val price: Double)
+
+  data class Drawing(val kind: String, val a: Point, val b: Point)
+
+  class State {
+    var count = 34
+    var offset = 0
+    val drawings = mutableListOf<Drawing>()
+    var tool = ""
+    var start: Point? = null
+  }
+
+  private var pick: ((Float, Float) -> Point)? = null
+  private val marks = mutableMapOf<Long, MutableList<Boolean>>()
+  private val overlays = mutableListOf<Map<Long, Double>>()
+  var entry: Double? = null
+    set(value) {
+      field = value
+      invalidate()
+    }
+
+  private var lowX = 0f
+  private var lowY = 0f
+  private var multi = false
+  private var dragging = false
+  private var count: Int
+    get() = state.count
+    set(v) {
+      state.count = v
+    }
+
+  private var offset: Int
+    get() = state.offset
+    set(v) {
+      state.offset = v
+    }
+
+  fun action(tool: String) {
+    when (tool) {
+      "Zoom +" -> rescale(1.35f)
+      "Zoom −" -> rescale(.75f)
+      "Earlier" -> offset = min(offset + count / 2, max(0, bars.size - count))
+      "Later" -> offset = max(0, offset - count / 2)
+      "Latest" -> offset = 0
+      "Undo" -> {
+        if (state.drawings.isNotEmpty()) state.drawings.removeAt(state.drawings.lastIndex)
+      }
+      "Clear" -> state.drawings.clear()
+    }
+    state.start = null
+    state.tool = if (tool in listOf("Trend line", "Fibonacci", "Price line")) tool else ""
+    if (state.tool.isNotEmpty())
+      android.widget.Toast.makeText(
+          context,
+          if (tool == "Price line") "Tap a price" else "Tap two points",
+          android.widget.Toast.LENGTH_SHORT,
+        )
+        .show()
+    invalidate()
+  }
+
+  private fun rescale(f: Float) {
+    if (!f.isFinite() || f <= 0) return
+    count = (count / f).roundToInt().coerceIn(8, 180)
+    offset = offset.coerceIn(0, max(0, bars.size - count))
+    invalidate()
+  }
+
+  fun studies(data: J) {
+    marks.clear()
+    overlays.clear()
+    val times = data.optJSONArray("times") ?: return
+    for (study in data.opt("plots").rows()) {
+      for (m in study.opt("points").rows()) {
+        val t = times.optLong(m.optInt("index", -1), 0)
+        if (t > 0) marks.getOrPut(t) { mutableListOf() }.add(m.str("side") == "up")
+      }
+      if (study.optBoolean("oscillator")) continue
+      val lines = study.optJSONArray("lines") ?: continue
+      for (i in 0 until lines.length()) {
+        val values = lines.optJSONArray(i) ?: continue
+        val map = mutableMapOf<Long, Double>()
+        for (j in 0 until times.length()) values
+          .optDouble(j)
+          .takeIf { it.isFinite() }
+          ?.let { map[times.optLong(j)] = it }
+        overlays.add(map)
+      }
+    }
+    invalidate()
+  }
+
   private var down = 0f
   private val zoom =
     ScaleGestureDetector(
       ctx,
       object : ScaleGestureDetector.SimpleOnScaleGestureListener() {
         override fun onScale(d: ScaleGestureDetector): Boolean {
-          count = (count / d.scaleFactor).roundToInt().coerceIn(12, 120)
+          rescale(d.scaleFactor)
           invalidate()
           return true
         }
@@ -41,16 +132,44 @@ class Candles(ctx: Context, val minutes: Int) : View(ctx) {
     )
 
   override fun onTouchEvent(e: MotionEvent): Boolean {
+    if (e.actionMasked == MotionEvent.ACTION_DOWN) {
+      lowX = e.x
+      lowY = e.y
+      down = e.x
+      multi = false
+      dragging = false
+      parent.requestDisallowInterceptTouchEvent(true)
+    }
+    if (e.pointerCount > 1) multi = true
     zoom.onTouchEvent(e)
-    if (e.actionMasked == 0) down = e.x
-    if (e.pointerCount > 1) parent.requestDisallowInterceptTouchEvent(true)
-    if (e.actionMasked == 2 && !zoom.isInProgress) {
-      val delta = ((e.x - down) * count / width.coerceAtLeast(1)).toInt()
-      if (delta != 0) {
+    if (e.actionMasked == MotionEvent.ACTION_MOVE && !multi) {
+      val dx = abs(e.x - lowX)
+      val dy = abs(e.y - lowY)
+      if (!dragging && dy > dx && dy > 10.dp(context)) {
+        parent.requestDisallowInterceptTouchEvent(false)
+        return true
+      }
+      if (dx > 6.dp(context)) dragging = true
+      val delta = ((e.x - down) * count / (width - 70.dp(context)).coerceAtLeast(1)).toInt()
+      if (dragging && delta != 0) {
         offset = (offset + delta).coerceIn(0, max(0, bars.size - count))
         down = e.x
         invalidate()
       }
+    }
+    if (e.actionMasked == MotionEvent.ACTION_UP) {
+      if (!multi && !dragging && state.tool.isNotEmpty())
+        pick?.invoke(e.x, e.y)?.let { point ->
+          val first = state.start
+          if (first == null && state.tool != "Price line") state.start = point
+          else {
+            state.drawings.add(Drawing(state.tool, first ?: point, point))
+            state.start = null
+            state.tool = ""
+          }
+          invalidate()
+        }
+      parent.requestDisallowInterceptTouchEvent(false)
     }
     return true
   }
@@ -86,6 +205,7 @@ class Candles(ctx: Context, val minutes: Int) : View(ctx) {
     val t = q.time - Math.floorMod(q.time - anchor, step)
     if (t < anchor) return
     val v = q.price
+    if (t > anchor && offset > 0) offset++
     val b = bars.getOrPut(t) { Bar(t, v, v, v, v) }
     b.h = max(v, b.h)
     b.l = min(v, b.l)
@@ -113,7 +233,8 @@ class Candles(ctx: Context, val minutes: Int) : View(ctx) {
   }
 
   override fun onDraw(c: Canvas) {
-    val a = bars.values.toList().dropLast(offset).takeLast(count)
+    if (bars.size > 1) offset = offset.coerceIn(0, max(0, bars.size - count))
+    val a = bars.descendingMap().values.asSequence().drop(offset).take(count).toList().asReversed()
     val d = resources.displayMetrics.density
     c.clipRect(0, 0, width, height)
     paint.color = Color.WHITE
@@ -164,6 +285,73 @@ class Candles(ctx: Context, val minutes: Int) : View(ctx) {
       val first = y(max(b.o, b.c))
       c.drawRect(pos - dx * .36f, first, pos + dx * .36f, max(first + d, y(min(b.o, b.c))), paint)
     }
+    pick = { px, py ->
+      val n = ((px - x(0)) / dx).roundToInt().coerceIn(0, a.lastIndex)
+      Point(a[n].t, top - (py - 15 * d).coerceIn(0f, height - 48 * d) / (height - 48 * d) * range)
+    }
+    c.save()
+    c.clipRect(0f, 0f, w, height - 20 * d)
+    paint.strokeWidth = 1.3f * d
+    overlays.forEachIndexed { idx, values ->
+      paint.color = if (idx % 2 == 0) wine else gold
+      for (i in 1..a.lastIndex) {
+        val p = values[a[i - 1].t] ?: continue
+        val q = values[a[i].t] ?: continue
+        c.drawLine(x(i - 1), y(p), x(i), y(q), paint)
+      }
+    }
+    a.forEachIndexed { i, b ->
+      marks[b.t]?.distinct()?.forEach { up ->
+        val pos = x(i)
+        val base = if (up) y(b.l) + 2 * d else y(b.h) - 2 * d
+        val end = base + (if (up) 7 else -7) * d
+        paint.color = if (up) rising else falling
+        c.drawPath(
+          Path().apply {
+            moveTo(pos, base)
+            lineTo(pos - 4 * d, end)
+            lineTo(pos + 4 * d, end)
+            close()
+          },
+          paint,
+        )
+      }
+    }
+    fun sx(p: Point): Float {
+      val ix = a.indexOfFirst { it.t >= p.time }
+      return when {
+        ix < 0 -> w + dx
+        p.time < a.first().t -> -dx
+        else -> x(ix)
+      }
+    }
+    fun level(v: Double, label: String) {
+      paint.color = wine
+      c.drawLine(0f, y(v), w, y(v), paint)
+      c.drawText(label + " " + fmt(v), 3 * d, y(v) - 3 * d, paint)
+    }
+    entry?.let { level(it, "Entry") }
+    state.start?.let {
+      paint.color = wine
+      c.drawCircle(sx(it), y(it.price), 4 * d, paint)
+    }
+    for (line in state.drawings) {
+      val u = line.a
+      val v = line.b
+      paint.color = wine
+      when (line.kind) {
+        "Price line" -> level(u.price, "")
+        "Trend line" ->
+          if (max(u.time, v.time) >= a.first().t && min(u.time, v.time) <= a.last().t)
+            c.drawLine(sx(u), y(u.price), sx(v), y(v.price), paint)
+        "Fibonacci" ->
+          for (f in listOf(0.0, .236, .382, .5, .618, .786, 1.0)) level(
+            v.price + f * (u.price - v.price),
+            "${(f*1000).roundToInt()/10.0}%",
+          )
+      }
+    }
+    c.restore()
     val at = y(last.c)
     paint.pathEffect = DashPathEffect(floatArrayOf(4 * d, 3 * d), 0f)
     c.drawLine(0f, at, w, at, paint)

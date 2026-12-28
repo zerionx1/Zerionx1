@@ -17,7 +17,7 @@ export async function GET(request: Request) {
   const code = url.searchParams.get("code");
   const state = url.searchParams.get("state");
 
-  if (!code || !state) {
+  if (!state || !/^[a-f0-9-]{36}$/i.test(state)) {
     return redirect(request, "error=upstox_oauth_state");
   }
 
@@ -31,11 +31,18 @@ export async function GET(request: Request) {
     return redirect(request, "error=upstox_oauth_state");
   }
 
+  const meta=connection.metadata as Row;
+  const finish=(query:string)=>meta.native_return===true
+    ? new NextResponse(null,{status:303,headers:{location:"com.zerionx1.terminal://brokers?"+query,"cache-control":"no-store","referrer-policy":"no-referrer"}})
+    : redirect(request,query);
+  const elapsed=Date.now()-Date.parse(String(meta.oauth_started_at));
+  if(!code||!(elapsed>=0&&elapsed<=600000))return finish("error=upstox_oauth_state");
+  const filter=`broker_connections?id=eq.${encodeURIComponent(String(connection.id))}&metadata->>oauth_state=eq.${encodeURIComponent(state)}`;
   const clientId = process.env.UPSTOX_CLIENT_ID;
   const clientSecret = process.env.UPSTOX_CLIENT_SECRET;
 
   if (!clientId || !clientSecret) {
-    return redirect(request, "error=upstox_not_configured");
+    return finish("error=upstox_not_configured");
   }
 
   const body = new URLSearchParams({
@@ -54,10 +61,11 @@ export async function GET(request: Request) {
         accept: "application/json",
         "content-type": "application/x-www-form-urlencoded",
       },
-      body,
+      body,signal:AbortSignal.timeout(15000),
       cache: "no-store",
     },
-  );
+  ).catch(()=>null);
+  if(!tokenResponse)return finish("error=upstox_token");
 
   const tokenPayload = (await tokenResponse.json().catch(() => null)) as Record<
     string,
@@ -65,8 +73,8 @@ export async function GET(request: Request) {
   > | null;
 
   if (!tokenResponse.ok || !tokenPayload?.access_token) {
-    await adminRest<Row[]>(
-      `broker_connections?id=eq.${encodeURIComponent(String(connection.id))}`,
+    if(connection.status!=="connected")await adminRest<Row[]>(
+      filter,
       {
         method: "PATCH",
         body: JSON.stringify({
@@ -81,17 +89,19 @@ export async function GET(request: Request) {
       },
     );
 
-    return redirect(request, "error=upstox_token");
+    return finish("error=upstox_token");
   }
 
-  await adminRest<Row[]>(
-    `broker_connections?id=eq.${encodeURIComponent(String(connection.id))}`,
+  const saved=await adminRest<Row[]>(
+    filter,
     {
       method: "PATCH",
       body: JSON.stringify({
         status: "connected",
         metadata: {
           provider: "upstox",
+          account_name:String(tokenPayload.user_name??"").slice(0,96),
+          masked_id:tokenPayload.user_id?"••••"+String(tokenPayload.user_id).slice(-3):"",
           token_envelope: sealBrokerSecret(tokenPayload),
           connected_at: new Date().toISOString(),
         },
@@ -100,7 +110,7 @@ export async function GET(request: Request) {
     },
   );
 
-  const response = redirect(request, "connected=upstox");
+  const response = finish(saved.length?"connected=upstox":"error=upstox_oauth_state");
   response.cookies.delete("zx_broker_oauth");
   return response;
 }

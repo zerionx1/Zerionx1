@@ -16,6 +16,11 @@ export async function GET(request: Request) {
     const resolved = await resolveIndianInstrument(key?.startsWith("NSE_INDEX|")?"upstox:"+key:requested);
     const today=new Date(Date.now()+19800000).toISOString().slice(0,10);
     if (!resolved?.providerKey) return fail("OPTION_UNDERLYING_NOT_FOUND", `No Upstox underlying resolved for ${requested}`, 404, { category: "MAPPING" });
+    // A fuzzy match for a different stock must never become an order ticket.
+    const clean=(s:string)=>s.toUpperCase().replace(/[^A-Z0-9]/g,"");
+    const aliases:Record<string,string[]>={FINNIFTY:["NIFTYFINSERVICE","NIFTYFINANCIALSERVICES"],MIDCPNIFTY:["NIFTYMIDSELECT","NIFTYMIDCAPSELECT"],SENSEX:["BSESENSEX"],BANKEX:["BSEBANKEX"]};
+    const expected=[clean(requested),...(aliases[clean(requested)]??[])];
+    if(!key&&![resolved.symbol,resolved.displayName,resolved.providerKey.split("|")[1]??""].some(label=>expected.includes(clean(label))))return fail("SYMBOL","Enter the exact underlying symbol.",404);
     const instrumentKey = resolved.providerKey;
     const contractsPayload = await upstoxClient.optionContracts(instrumentKey) as { data?: Contract[] };
     const contracts = (contractsPayload.data ?? [])

@@ -50,9 +50,7 @@ class MainActivity : Activity() {
   private fun LinearLayout.place(v: View, weight: Float = 0f) {
     val row = orientation == 0
     val params = LinearLayout.LayoutParams(if (weight > 0) 0 else if (row) -2 else -1, -2, weight)
-    if (
-      childCount > 0 && !(!row && childCount == 1 && getChildAt(0).visibility == View.GONE)
-    ) {
+    if (childCount > 0 && !(!row && childCount == 1 && getChildAt(0).visibility == View.GONE)) {
       if (row) params.marginStart = dp(6) else params.topMargin = dp(if (this === list) 12 else 8)
     }
     addView(v, params)
@@ -167,6 +165,19 @@ class MainActivity : Activity() {
               if (e is Failure && e.status == 401 && e.code != "BROKER_AUTH_FAILED" && signed) {
                 signed = false
                 feed.stop()
+                feed.ticks.clear()
+                image = null
+                prompt = ""
+                tickets.clear()
+                drawings.clear()
+                lastAction = ""
+                section = "Active"
+                lots.clear()
+                selected = watch.first()
+                mode = "paper"
+                stack.clear()
+                page = "Home"
+                expanded = false
                 render()
               }
               error((e as? Failure)?.reason ?: "Connection unavailable. Try again.")
@@ -203,9 +214,11 @@ class MainActivity : Activity() {
       when (i.action) {
         "com.zerionx1.charts" -> "Chart"
         "com.zerionx1.positions" -> "P&L"
+        "com.zerionx1.ideas" -> "Ideas"
         "com.zerionx1.notifications" -> "Alerts"
         else -> "Home"
       }
+    if (i.data?.scheme == "com.zerionx1.terminal" && i.data?.host == "brokers") page = "Brokers"
     val code =
       i.data
         ?.takeIf { it.scheme == "com.zerionx1.terminal" && it.host == "auth" }
@@ -258,6 +271,7 @@ class MainActivity : Activity() {
 
   private fun back() {
     if (expanded) {
+      requestedOrientation = -1
       expanded = false
       render()
       return
@@ -273,6 +287,7 @@ class MainActivity : Activity() {
   @Deprecated("Android back") override fun onBackPressed() = back()
 
   private fun go(p: String) {
+    if (expanded) requestedOrientation = -1
     if (p == "Home") stack.clear()
     else if (p != page) {
       if (p in tabs) stack.clear() else stack.add(page)
@@ -455,7 +470,7 @@ class MainActivity : Activity() {
         if (i > 0) divider()
         row {
           minimumHeight = dp(44)
-          txt(m.symbol, 15, true, 1f)
+          txt(m.symbol + " · " + currency(m), 14, true, 1f)
           price(m)
           txt("›", 21, true).setTextColor(wine)
           setOnClickListener {
@@ -469,6 +484,148 @@ class MainActivity : Activity() {
 
   private fun subscribe() {
     if (signed && !isDestroyed) feed.start(watch.map { it.id }.toSet() + selected.id + extra)
+  }
+
+  private fun LinearLayout.check(textLabel: String) =
+    CheckBox(this@MainActivity).apply {
+      text = textLabel
+      textSize = 14f
+      minHeight = dp(46)
+      setTextColor(ink)
+      buttonTintList = android.content.res.ColorStateList.valueOf(wine)
+      setPadding(dp(6), dp(3), 0, dp(3))
+      this@check.place(this)
+    }
+
+  private fun LinearLayout.legal() {
+    chips {
+      for ((title, path) in
+        listOf(
+          "Terms" to "terms",
+          "Privacy" to "privacy",
+          "Risk disclosure" to "risk-disclosure",
+        )) {
+        txt(title, 13, true).apply {
+          minHeight = dp(44)
+          gravity = Gravity.CENTER
+          setPadding(dp(7), 0, dp(7), 0)
+          setTextColor(wine)
+          paintFlags = paintFlags or Paint.UNDERLINE_TEXT_FLAG
+          setOnClickListener { open(origin + "/legal/" + path) }
+        }
+      }
+    }
+  }
+
+  private fun authenticate() {
+    list.row {
+      setPadding(dp(6), dp(20), 0, dp(12))
+      addView(ImageView(context).apply { setImageResource(applicationInfo.icon) }, dp(50), dp(50))
+      txt("Zerion X1", 25, true).setPadding(dp(6), 0, 0, 0)
+    }
+    card {
+      txt("Sign in", 26, true)
+      txt("Email address", 13, true)
+      val email =
+        field("you@example.com").apply {
+          inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS
+          setAutofillHints(View.AUTOFILL_HINT_USERNAME)
+        }
+      txt("Password", 13, true)
+      val pass =
+        field("Enter password", secret = true).apply {
+          setAutofillHints(View.AUTOFILL_HINT_PASSWORD)
+        }
+      val policies = check("I accept the Terms & Conditions and Risk Disclosure.")
+      val age = check("I am 18 or older and consent to the Privacy Policy.")
+      legal()
+      val warning = txt("").apply { visibility = View.GONE }
+      var waiting = false
+      fun ready(): Boolean {
+        if (waiting) return false
+        if (!policies.isChecked || !age.isChecked) {
+          warning.text = "Confirm both statements to sign in."
+          warning.visibility = View.VISIBLE
+          return false
+        }
+        warning.visibility = View.GONE
+        return true
+      }
+      fun failure(s: String) {
+        waiting = false
+        warning.text = s
+        warning.visibility = View.VISIBLE
+      }
+      btn("Sign in", true) {
+        if (!ready()) return@btn
+        val e = email.text.toString().trim()
+        val p = pass.text.toString()
+        if (!android.util.Patterns.EMAIL_ADDRESS.matcher(e).matches() || p.isBlank()) {
+          failure("Enter your email and password.")
+          return@btn
+        }
+        waiting = true
+        warning.visibility = View.VISIBLE
+        warning.text = "Signing in…"
+        task({ api.login(null, e, p) }, ::failure) {
+          pass.text.clear()
+          signed = true
+          render()
+        }
+      }
+      btn("Continue with Google") {
+        if (ready()) {
+          waiting = true
+          task({ api.authorize() }, ::failure) {
+            waiting = false
+            open(it)
+          }
+        }
+      }
+    }
+  }
+
+  private var screenScroll: ScrollView? = null
+  private var lastRefresh = 0L
+
+  private fun refresh() {
+    val t = SystemClock.elapsedRealtime()
+    if (busy || !signed || t - lastRefresh < 800) return
+    lastRefresh = t
+    val old = screenScroll?.scrollY ?: 0
+    render()
+    val v = rev
+    screenScroll?.post { if (v == rev) screenScroll?.scrollTo(0, old) }
+  }
+
+  private fun notices() {
+    if (
+      Build.VERSION.SDK_INT >= 33 &&
+        checkSelfPermission("android.permission.POST_NOTIFICATIONS") != 0
+    )
+      requestPermissions(arrayOf("android.permission.POST_NOTIFICATIONS"), 1)
+    else
+      startActivity(
+        Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+          .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, packageName)
+      )
+  }
+
+  private fun askAlerts() {
+    if (
+      Build.VERSION.SDK_INT < 33 ||
+        checkSelfPermission("android.permission.POST_NOTIFICATIONS") == 0
+    )
+      return
+    val pref = getSharedPreferences("ui", 0)
+    if (pref.getBoolean("asked", false)) return
+    pref.edit().putBoolean("asked", true).apply()
+    AlertDialog.Builder(this)
+      .setTitle("Trading alerts")
+      .setMessage("Get updates about orders, risk limits and trade ideas while Zerion is open.")
+      .setNegativeButton("Later", null)
+      .setPositiveButton("Continue") { _, _ -> notices() }
+      .show()
   }
 
   private fun render() {
@@ -493,16 +650,18 @@ class MainActivity : Activity() {
       }
 
     val scroll =
-      ScrollView(this).apply {
-        clipChildren = true
-        clipToPadding = true
-      }
+      PullRefresh(this) { if (signed && !expanded) refresh() }
+        .apply {
+          screenScroll = this
+          clipChildren = true
+          clipToPadding = true
+        }
     list =
       box().apply {
         gravity = Gravity.TOP
         setPadding(dp(14), dp(12), dp(14), dp(26))
       }
-    if (!expanded) root.addView(header())
+    if (signed && !expanded) root.addView(header())
     scroll.addView(list)
     root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
     notice = list.txt("", 14, true).apply { visibility = View.GONE }
@@ -516,47 +675,17 @@ class MainActivity : Activity() {
       )
     setContentView(root)
     if (!signed) {
-      card {
-        txt("Your trading desk", 24, true)
-        txt("Sign in with your Zerion account.")
-        val email = field("Email")
-        val pass = field("Password", secret = true)
-        chips {
-          for (s in listOf("terms", "privacy", "risk-disclosure")) btn(s) {
-            open(origin + "/legal/" + s)
-          }
-        }
-        val consent =
-          CheckBox(this@MainActivity).apply {
-            text = "I am 18+ and accept the terms, privacy policy and risk disclosure."
-            setTextColor(ink)
-            buttonTintList = android.content.res.ColorStateList.valueOf(wine)
-          }
-        place(consent)
-        btn("Sign in", true) {
-          if (!consent.isChecked) message("Please confirm consent first.")
-          else {
-            val e = email.text.toString().trim()
-            val p = pass.text.toString()
-            task({ api.login(null, e, p) }) {
-              signed = true
-              render()
-            }
-          }
-        }
-        btn("Continue with Google") {
-          if (consent.isChecked) task({ api.authorize() }) { open(it) }
-          else message("Please confirm consent first.")
-        }
-      }
+      authenticate()
       return
     }
+    askAlerts()
     subscribe()
     if (page != "Home" && !expanded)
       list.row {
         icon("Back") { back() }
         txt(title(page), 21, true, 1f)
-        if (page == "Chart") icon("Watchlist") { go("Watchlist") } else icon("Refresh") { render() }
+        if (page == "Chart") icon("Watchlist") { go("Watchlist") }
+        else icon("Refresh") { refresh() }
       }
     when (page) {
       "Home" -> home()
@@ -568,10 +697,18 @@ class MainActivity : Activity() {
       "Account" -> account()
       "Journal" -> journal()
       "Watchlist" -> watchlists()
+      "Drafts" -> drafts()
       "Strategies" -> strategies()
       "Backtests" -> backtests()
-      "Chart" -> terminal()
-      "P&L" -> positions(false)
+      "Chart" -> {
+        terminal()
+        if (!expanded) {
+          if (lastAction.isNotBlank() && lastScope == mode + "|" + selected.id)
+            list.txt(lastAction, 15, true)
+          positions(false)
+        }
+      }
+      "P&L" -> sections()
       "Ideas" -> ideas()
       "Alerts" -> alerts()
       "Risk" -> risk()
@@ -632,6 +769,8 @@ class MainActivity : Activity() {
           if (rows.isEmpty()) search.txt("No matching instrument")
           rows.take(10).forEach { r ->
             search.btn(r.str("symbol") + " · " + r.str("market")) {
+              if (r.str("market") in listOf("indian-futures", "indian-options"))
+                r.optInt("lotSize").takeIf { it > 0 }?.let { lots[r.str("id")] = it }
               selected = Market(r.str("id"), r.str("symbol"), r.str("market"))
               render()
             }
@@ -642,6 +781,10 @@ class MainActivity : Activity() {
     list.place(search)
     val m = selected
     plotCard(false)
+    if (m.kind == "unknown") {
+      list.txt("Search for this contract to verify its units before trading.")
+      return
+    }
     if (mode == "live" && m.id.startsWith("coindcx:")) {
       card {
         txt("Spot protection unavailable", 17, true)
@@ -663,10 +806,111 @@ class MainActivity : Activity() {
     }
     card {
       txt(label + " market order", 17, true)
-      lots[m.id]?.let { txt("One lot = $it units") }
-      val qty = field(if (mode == "live" && m.kind == "forex") "Lots" else "Quantity", true)
-      val stop = field(if (mode == "live") "Stop loss" else "Stop loss (optional)", true)
-      val target = field(if (mode == "live") "Target" else "Target (optional)", true)
+      val derivative = m.kind in listOf("indian-options", "indian-futures")
+      val index = m.kind == "indian-index"
+      val forexlive = m.kind == "forex" && mode == "live"
+      val unitLabel =
+        when {
+          derivative -> "Lots"
+          index -> "Index units"
+          forexlive -> "MT5 lots"
+          m.kind == "indian-equity" -> "Shares"
+          else -> "Units"
+        }
+      val size =
+        txt(
+          when {
+            derivative -> "Lot size · " + (lots[m.id]?.toString() ?: "Unavailable")
+            index -> "Paper index · select a contract for exchange lots"
+            else -> m.symbol + " · " + currency(m)
+          },
+          13,
+        )
+      val key = mode + "|" + m.id
+      val draft = tickets.getOrPut(key) { arrayOf("", "", "") }
+      val qty = field(unitLabel, true).apply { setText(draft[0]) }
+      if (index) {
+        var usingLots = lots.containsKey(m.id)
+        if (usingLots) qty.hint = "Lots"
+        btn("Select option contract") {
+          underlying = m.symbol
+          expiry = ""
+          go("Options")
+        }
+        if (m in watch.take(2))
+          task(
+            {
+              (api.call("/markets/options?underlying=" + Uri.encode(m.symbol)) as J)
+                .opt("contracts")
+                .rows()
+                .map { it.optInt("lotSize") }
+                .distinct()
+                .singleOrNull()
+            },
+            {},
+          ) { n ->
+            if (n != null && n > 0) {
+              if (usingLots && lots[m.id] != n) {
+                lots.remove(m.id)
+                usingLots = false
+                qty.text.clear()
+                qty.hint = "Index units"
+              }
+              val toggle =
+                btn(if (usingLots) "Use index units" else "Use lots of $n (paper index)") {}
+              toggle.setOnClickListener {
+                usingLots = !usingLots
+                if (usingLots) lots[m.id] = n else lots.remove(m.id)
+                qty.text.clear()
+                qty.hint = if (usingLots) "Lots" else "Index units"
+                toggle.text = if (usingLots) "Use index units" else "Use lots of $n (paper index)"
+              }
+            }
+          }
+      }
+      val stop =
+        field(if (mode == "live") "Stop loss" else "Stop loss (optional)", true).apply {
+          setText(draft[1])
+        }
+      val target =
+        field(if (mode == "live") "Target" else "Target (optional)", true).apply {
+          setText(draft[2])
+        }
+      val estimate = txt("", 14, true)
+      fun estimate() {
+        val price = feed.ticks[m.id]?.takeIf { it.fresh() }?.price
+        val units = (qty.text.toString().toDoubleOrNull() ?: 0.0) * (lots[m.id] ?: 1)
+        val sl = stop.text.toString().toDoubleOrNull()
+        val tp = target.text.toString().toDoubleOrNull()
+        val line =
+          when {
+            price == null -> "Waiting for a current price"
+            derivative && lots[m.id] == null -> "Choose a contract with a verified lot size"
+            units <= 0 || !units.isFinite() -> "Market  " + fmt(price) + " " + currency(m)
+            forexlive -> "Broker margin and contract value apply"
+            else ->
+              buildString {
+                append(fmt(units) + " units × " + fmt(price) + " " + currency(m))
+                append("\nNotional  " + fmt(price * units) + " " + currency(m))
+                if (sl != null) append("\nAt stop  −" + fmt(abs(price - sl) * units))
+                if (tp != null) append("    At target  +" + fmt(abs(price - tp) * units))
+                if (sl != null && tp != null && abs(price - sl) > 0) {
+                  if ((price - sl) * (tp - price) > 0)
+                    append("\nRisk / reward   1 : " + fmt(abs((tp - price) / (price - sl))))
+                  else append("\nCheck stop and target direction")
+                }
+                append("\nBefore fees and slippage")
+              }
+          }
+        if (estimate.text != line) estimate.text = line
+      }
+      listOf(qty, stop, target).forEachIndexed { i, input ->
+        input.observe {
+          draft[i] = it
+          estimate()
+        }
+      }
+      watchValue { estimate() }
       row {
         for (side in listOf("buy", "sell")) btn(
           side.replaceFirstChar { it.uppercase() },
@@ -696,11 +940,20 @@ class MainActivity : Activity() {
             }
             order.put(name, n)
           }
-          val lot = lots[m.id]
-          if (lot != null && order.optDouble("quantity") % lot != 0.0) {
-            message("Enter quantity in multiples of $lot")
+          if (m.kind == "indian-equity" && order.optDouble("quantity") % 1 != 0.0) {
+            message("Enter whole shares")
             return@btn
           }
+          val lot = lots[m.id]
+          if (derivative && lot == null) {
+            message("Select a verified contract")
+            return@btn
+          }
+          if (lot != null && order.optDouble("quantity") % 1.0 != 0.0) {
+            message("Enter a whole number of lots")
+            return@btn
+          }
+          if (lot != null) order.put("quantity", order.optDouble("quantity") * lot)
           if (mode == "live" && (!order.has("stopLoss") || !order.has("takeProfit"))) {
             message("Enter stop loss and target for a real order.")
             return@btn
@@ -761,8 +1014,20 @@ class MainActivity : Activity() {
           if (v == rev)
             result.fold(
               {
-                go("P&L")
-                message(it.optString("message", "Request submitted. Check positions."))
+                lastScope = if (page == "Chart") mode + "|" + selected.id else ""
+                tickets.remove(lastScope)
+                lastAction =
+                  label +
+                    " · " +
+                    it.optString("message", "Request submitted. Check positions.") +
+                    " " +
+                    it.str("proposalId").take(8)
+                if (page == "Chart") render()
+                else {
+                  section = "Active"
+                  go("P&L")
+                }
+                message(lastAction)
               },
               { e ->
                 if (
@@ -793,54 +1058,139 @@ class MainActivity : Activity() {
       .start()
   }
 
+  private val drawings = mutableMapOf<String, Candles.State>()
+
+  private fun chartTools(plot: Candles) {
+    val actions =
+      arrayOf(
+        "Zoom +",
+        "Zoom −",
+        "Earlier",
+        "Later",
+        "Latest",
+        "Trend line",
+        "Price line",
+        "Fibonacci",
+        "Undo",
+        "Clear",
+        "Strategies",
+        "Analyze chart",
+        if (resources.configuration.orientation == 2) "Portrait" else "Landscape",
+      )
+    AlertDialog.Builder(this)
+      .setTitle("Chart tools")
+      .setItems(actions) { _, i ->
+        when (val name = actions[i]) {
+          "Strategies" -> go("Strategies")
+          "Analyze chart" -> {
+            if (plot.width == 0 || plot.height == 0) return@setItems
+            val bitmap = Bitmap.createBitmap(plot.width, plot.height, Bitmap.Config.ARGB_8888)
+            plot.draw(Canvas(bitmap))
+            val out = java.io.ByteArrayOutputStream()
+            bitmap.compress(Bitmap.CompressFormat.JPEG, 90, out)
+            bitmap.recycle()
+            image =
+              android.util.Base64.encodeToString(out.toByteArray(), android.util.Base64.NO_WRAP)
+            prompt =
+              "Analyze " +
+                selected.symbol +
+                " " +
+                interval() +
+                " in " +
+                currency(selected) +
+                ". Direction, trigger, entry, SL and target?"
+            go("Zerion AI")
+          }
+          "Portrait",
+          "Landscape" -> {
+            expanded = true
+            requestedOrientation = if (name == "Portrait") 1 else 6
+            render()
+          }
+          else -> plot.action(name)
+        }
+      }
+      .show()
+  }
+
+  override fun onConfigurationChanged(config: android.content.res.Configuration) {
+    super.onConfigurationChanged(config)
+    if (signed && page == "Chart") render()
+  }
+
   private fun plotCard(preview: Boolean) {
     val m = selected
     card {
       row {
-        txt(m.symbol, 16, true, 1f)
+        txt(m.symbol + " · " + currency(m), 16, true, 1f)
         price(m)
         icon(if (expanded) "Close" else "Full") {
           if (preview) {
             go("Chart")
           } else {
             expanded = !expanded
+            if (!expanded) requestedOrientation = -1
             render()
           }
         }
       }
-      row {
-        for (i in listOf(1, 3, 5, 15, 30, 60, 1440)) btn(
-            when (i) {
-              60 -> "1h"
-              1440 -> "1d"
-              else -> i.toString() + "m"
-            },
-            i == tf,
-            1f,
-          ) {
-            if (tf != i) {
-              tf = i
-              render()
+      val wide =
+        expanded &&
+          resources.configuration.orientation ==
+            android.content.res.Configuration.ORIENTATION_LANDSCAPE
+      if (!wide)
+        row {
+          for (i in listOf(1, 3, 5, 15, 30, 60, 1440)) btn(
+              when (i) {
+                60 -> "1h"
+                1440 -> "1d"
+                else -> i.toString() + "m"
+              },
+              i == tf,
+              1f,
+            ) {
+              if (tf != i) {
+                tf = i
+                render()
+              }
             }
-          }
-          .apply {
-            setPadding(0, 0, 0, 0)
-            maxLines = 1
-            setAutoSizeTextTypeUniformWithConfiguration(
-              9,
-              13,
-              1,
-              android.util.TypedValue.COMPLEX_UNIT_SP,
-            )
-          }
-      }
+            .apply {
+              setPadding(0, 0, 0, 0)
+              maxLines = 1
+              setAutoSizeTextTypeUniformWithConfiguration(
+                9,
+                13,
+                1,
+                android.util.TypedValue.COMPLEX_UNIT_SP,
+              )
+            }
+        }
       clipChildren = true
-      val plot = Candles(this@MainActivity, tf)
+      val plot =
+        Candles(this@MainActivity, tf, drawings.getOrPut(m.id + "|" + tf) { Candles.State() })
+      if (!preview)
+        row {
+          if (wide)
+            btn(interval(), w = 1f) {
+              val values = listOf(1, 3, 5, 15, 30, 60, 1440)
+              AlertDialog.Builder(this@MainActivity)
+                .setTitle("Time frame")
+                .setItems(arrayOf("1m", "3m", "5m", "15m", "30m", "1h", "1d")) { _, i ->
+                  tf = values[i]
+                  render()
+                }
+                .show()
+            }
+          btn("−", w = 1f) { plot.action("Zoom −") }
+          btn("+", w = 1f) { plot.action("Zoom +") }
+          btn("Latest", w = 1.6f) { plot.action("Latest") }
+          btn("Tools", true, 1.6f) { chartTools(plot) }
+        }
       chart = plot
       feed.ticks[m.id]?.takeIf { it.fresh() }?.let { plot.tick(it) }
       val height =
         if (preview) 210
-        else if (expanded) max(300, resources.configuration.screenHeightDp - 194)
+        else if (expanded) max(146, resources.configuration.screenHeightDp - if (wide) 190 else 240)
         else (resources.configuration.screenHeightDp - 432).coerceIn(230, 345)
       addView(plot, LinearLayout.LayoutParams(-1, dp(height)).apply { topMargin = dp(12) })
       val interval =
@@ -850,19 +1200,160 @@ class MainActivity : Activity() {
           else -> tf.toString() + "m"
         }
       task(
-        {
-          (api.call("/markets/" + Uri.encode(m.id) + "/candles?timeframe=" + interval) as J)
-            .opt("candles")
-            .rows()
-        },
+        { api.call("/studies?instrument=" + Uri.encode(m.id) + "&tf=" + interval) as J },
         {
           plot.unavailable()
           txt(it)
         },
       ) { rows ->
-        if (rows.isEmpty()) plot.unavailable() else plot.history(rows)
+        val candles = rows.opt("candles").rows()
+        if (candles.isEmpty()) plot.unavailable()
+        else {
+          plot.history(candles)
+          plot.studies(rows)
+        }
+        val plots = rows.opt("plots").rows()
+        if (plots.isNotEmpty()) {
+          txt(plots.joinToString("  ·  ") { it.str("name") } + "  ·  Closed signals", 12)
+          val v = rev
+          val period = tf * 60000L
+          val anchor =
+            runCatching { java.time.Instant.parse(candles.last().str("time")).toEpochMilli() }
+              .getOrDefault(0)
+          fun repeatAtClose() {
+            val delay = period - Math.floorMod(System.currentTimeMillis() - anchor, period) + 1800
+            ui.postDelayed(
+              {
+                if (v == rev && !isDestroyed) {
+                  if (hasWindowFocus())
+                    task(
+                      {
+                        api.call("/studies?instrument=" + Uri.encode(m.id) + "&tf=" + interval) as J
+                      },
+                      { repeatAtClose() },
+                    ) { next ->
+                      if (
+                        next.optBoolean("studiesReady") && next.opt("candles").rows().isNotEmpty()
+                      )
+                        plot.studies(next)
+                      repeatAtClose()
+                    }
+                  else repeatAtClose()
+                }
+              },
+              delay,
+            )
+          }
+          repeatAtClose()
+        }
+        if (!rows.optBoolean("studiesReady", true)) txt("Rules unavailable. Pull to refresh.")
       }
       if (preview) btn("Open chart & order", true) { go("Chart") }
+    }
+  }
+
+  private val tickets = mutableMapOf<String, Array<String>>()
+  private var section = "Active"
+  private var lastAction = ""
+  private var lastScope = ""
+
+  private fun EditText.observe(change: (String) -> Unit) {
+    addTextChangedListener(
+      object : android.text.TextWatcher {
+        override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+
+        override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+          change(s?.toString().orEmpty())
+        }
+
+        override fun afterTextChanged(s: android.text.Editable?) {}
+      }
+    )
+  }
+
+  private fun sections() {
+    list.chips {
+      for (p in listOf("Active", "P&L", "Holdings", "Orders")) btn(p, section == p) {
+        section = p
+        render()
+      }
+    }
+    if (section == "Orders") history() else positions(false)
+  }
+
+  private fun paperBook() {
+    val byChart = page == "Chart"
+    val tab = if (byChart) "Active" else section
+    val info = card {
+      txt(if (byChart) "Paper positions · " + selected.symbol else "Paper · " + tab, 17, true)
+    }
+    val summary = info.txt("Loading positions…")
+    task({ api.call("/paper/positions").rows() }, { summary.text = it }) { all ->
+      val rows =
+        all.filter { r ->
+          r.optDouble("quantity", 0.0) != 0.0 &&
+            (!byChart || r.str("instrumentId") == selected.id) &&
+            (tab != "Holdings" || r.str("market") == "indian-equity" && r.optDouble("quantity") > 0)
+        }
+      extra = rows.map { it.str("instrumentId") }.filter { it.isNotBlank() }.toSet()
+      subscribe()
+      fun rate(r: J) = r.optDouble("paperRate", 1.0)
+      fun mark(r: J) =
+        feed.ticks[r.str("instrumentId")]?.takeIf { it.fresh() }?.price?.times(rate(r))
+          ?: r.optDouble("markPrice")
+      fun pnl(r: J) = (mark(r) - r.optDouble("averagePrice")) * r.optDouble("quantity")
+      watchValue {
+        val stale = rows.any { feed.ticks[it.str("instrumentId")]?.fresh() != true }
+        summary.text =
+          if (rows.isEmpty())
+            if (tab == "Holdings") "No simulated long equity holdings" else "No open positions"
+          else
+            "${rows.size} open   ·   P&L ₹" +
+              fmt(rows.sumOf { pnl(it) }) +
+              if (stale) "   ·   Last marks" else ""
+      }
+      if (tab == "P&L")
+        task({ api.call("/paper/account") as J }) { a ->
+          info.txt(
+            "Realized today  ₹" +
+              fmt(a.optDouble("dailyPnl")) +
+              "\nRealized total  ₹" +
+              fmt(a.optDouble("totalPnl")),
+            16,
+            true,
+          )
+        }
+      for (r in rows) card {
+        val entry = r.optDouble("averagePrice") / rate(r)
+        if (byChart) chart?.entry = entry
+        val m = Market(r.str("instrumentId"), r.str("symbol"), r.str("market"))
+        txt(m.symbol + "  ×  " + r.str("quantity"), 17, true)
+        val result = txt("", 21, true)
+        val quote = txt("")
+        watchValue {
+          result.text = "₹" + fmt(pnl(r))
+          quote.text =
+            "Entry " + fmt(entry) + "   Mark " + fmt(mark(r) / rate(r)) + " " + currency(m)
+        }
+        txt(
+          "SL " +
+            fmt(r.optDouble("stopLoss") / rate(r)) +
+            "   Target " +
+            fmt(r.optDouble("targetPrice") / rate(r))
+        )
+        row {
+          if (!byChart)
+            btn("Chart", w = 1f) {
+              selected = m
+              go("Chart")
+            }
+          btn("Exit paper", true, 1f) {
+            confirm("Close " + m.symbol + "?", r.str("quantity") + " units at market") {
+              submit("/paper/positions/close", obj("positionId" to r.str("id")))
+            }
+          }
+        }
+      }
     }
   }
 
@@ -946,43 +1437,31 @@ class MainActivity : Activity() {
           if (stats[0].text != profitText) stats[0].text = profitText
         }
       }
-      if (!compact)
-        for (r in rows) card {
-          val rate = r.optDouble("paperRate", 1.0)
-          txt(r.str("symbol") + "   × " + r.str("quantity"), 17, true)
-          val p = txt("", 22, true)
-          val quotes = txt("")
-          watchValue {
-            p.text = "₹" + fmt(profit(r))
-            quotes.text =
-              "Entry " + fmt(r.optDouble("averagePrice") / rate) + "    Mark " + fmt(mark(r) / rate)
-          }
-          txt(
-            "SL " +
-              fmt(r.optDouble("stopLoss") / rate) +
-              "   Target " +
-              fmt(r.optDouble("targetPrice") / rate)
-          )
-          btn("Exit paper position", true) {
-            confirm("Close " + r.str("symbol") + "?", r.str("quantity") + " units at market") {
-              submit("/paper/positions/close", obj("positionId" to r.str("id")))
-            }
-          }
-        }
     }
   }
 
   private fun positions(compact: Boolean) {
-    if (compact)
+    if (compact && page == "Home")
       list.row {
         txt("Overview", 23, true, 1f)
-        icon("Refresh") { render() }
+        icon("Refresh") { refresh() }
         icon("Account") { go("Account") }
       }
     if (mode == "paper") {
-      portfolio(compact)
+      if (compact) portfolio(true) else paperBook()
     } else
       for (broker in listOf("upstox", "coindcx", "exness-mt5")) {
+        val inChart = page == "Chart"
+        if (
+          inChart &&
+            broker !=
+              when {
+                selected.id.startsWith("upstox:") -> "upstox"
+                selected.kind == "forex" -> "exness-mt5"
+                else -> "coindcx"
+              }
+        )
+          continue
         val status = card {
           row {
             txt(broker.uppercase(), 16, true, 1f)
@@ -997,7 +1476,33 @@ class MainActivity : Activity() {
             return@task
           }
           val rows = data.opt(if (coin) "futuresPositions" else "positions").rows()
-          if (mt)
+          if (!compact && !inChart && section == "Holdings") {
+            val held =
+              when {
+                coin -> data.opt("balances").rows().filter { it.optDouble("balance", 0.0) > 0 }
+                mt -> emptyList()
+                else -> data.opt("holdings").rows()
+              }
+            if (held.isEmpty()) status.txt("No holdings")
+            held.forEach { r ->
+              status.txt(
+                if (coin) r.str("currency") + "   " + r.str("balance")
+                else
+                  r.str("tradingsymbol") +
+                    " × " +
+                    r.str("quantity") +
+                    "    P&L ₹" +
+                    fmt(r.optDouble("pnl"))
+              )
+            }
+            return@task
+          }
+          if (compact && broker == "upstox") {
+            val prof = data.optJSONObject("profile")?.optJSONObject("data")
+            val display = prof?.str("user_name").orEmpty()
+            if (display.isNotBlank()) status.txt(display, 15, true)
+          }
+          if (compact && mt)
             data.optJSONObject("account")?.let { a ->
               status.txt(
                 "Equity  " + fmt(a.optDouble("equity")) + " " + a.str("currency"),
@@ -1005,15 +1510,15 @@ class MainActivity : Activity() {
                 true,
               )
             }
-          data.optJSONObject("funds")?.optJSONObject("data")?.optJSONObject("equity")?.let { funds
-            ->
-            status.txt("Available  ₹" + fmt(funds.optDouble("available_margin")), 18, true)
-          }
+          if (compact)
+            data.optJSONObject("funds")?.optJSONObject("data")?.optJSONObject("equity")?.let { funds
+              ->
+              status.txt("Available  ₹" + fmt(funds.optDouble("available_margin")), 18, true)
+            }
           var count = 0
           for (r in rows) {
             val qty = r.optDouble(if (mt) "volume" else if (coin) "active_pos" else "quantity", 0.0)
             if (qty == 0.0 || !qty.isFinite()) continue
-            count++
             val name =
               listOf("trading_symbol", "tradingsymbol", "pair", "symbol")
                 .map { r.str(it) }
@@ -1021,10 +1526,13 @@ class MainActivity : Activity() {
             val key = r.str("instrument_token")
             val wire =
               if (mt) "forex:" + name else if (coin) "coindcx-futures:" + name else "upstox:" + key
+            if (inChart && wire != selected.id) continue
+            count++
             extra = extra + wire
             val entry =
               r.optDouble(if (mt) "price_open" else if (coin) "avg_price" else "average_price")
             val result = r.optDouble(if (mt) "profit" else if (coin) "unrealized_pnl" else "pnl")
+            if (inChart && entry.isFinite()) chart?.entry = entry
             val exit = obj("broker" to broker)
             if (mt) exit.put("ticket", r.optLong("ticket")).put("volume", abs(qty))
             else if (coin) exit.put("positionId", r.str("id"))
@@ -1051,8 +1559,24 @@ class MainActivity : Activity() {
           }
           subscribe()
           status.txt(count.toString() + " open positions")
+          if (!compact && !inChart && section == "P&L") {
+            val profits =
+              rows.map { it.optDouble(if (mt) "profit" else if (coin) "unrealized_pnl" else "pnl") }
+            status.txt(
+              "Broker P&L  " +
+                fmt(profits.sum()) +
+                " " +
+                when {
+                  mt -> data.optJSONObject("account")?.str("currency").orEmpty()
+                  coin -> "USDT"
+                  else -> "INR"
+                },
+              18,
+              true,
+            )
+          }
           if (compact) status.btn("View positions") { go("P&L") }
-          if (coin)
+          if (compact && coin)
             data
               .opt("balances")
               .rows()
@@ -1060,7 +1584,7 @@ class MainActivity : Activity() {
               .forEach { status.txt(it.str("currency") + "  " + it.str("balance")) }
         }
       }
-    if (!compact)
+    if (!compact && page != "Chart")
       list.row {
         btn("New order", true, 1f) { go("Chart") }
         btn("Order history", w = 1f) { go("History") }
@@ -1088,10 +1612,15 @@ class MainActivity : Activity() {
     task({ api.call("/risk/controls?mode=" + mode) as J }) { r ->
       card {
         txt(label + " limits", 19, true)
+        txt(
+          "Limits apply to new entries. A stop price cannot guarantee the final loss. Keep exits available."
+        )
         val inputs = linkedMapOf<String, EditText>()
         for ((k, t) in
           listOf(
             "dailyMaxLoss" to "Daily loss limit",
+            "maxTotalExposure" to "Maximum exposure",
+            "dailyProfitTarget" to "Daily profit target",
             "maxLossPerTrade" to "Max loss per trade",
             "riskPerTradePct" to "Risk per trade (%)",
             "maxOpenPositions" to "Open positions",
@@ -1109,11 +1638,16 @@ class MainActivity : Activity() {
             buttonTintList = android.content.res.ColorStateList.valueOf(wine)
           }
         place(enabled)
+        val stopProfit =
+          check("Stop at daily profit target").apply {
+            isChecked = r.optBoolean("stopAfterDailyTarget")
+          }
         btn("Save limits", true) {
           val body =
             J(r.toString())
               .put("mode", mode)
               .put("stopAfterDailyLoss", enabled.isChecked)
+              .put("stopAfterDailyTarget", stopProfit.isChecked)
               .put("autoPaperExecution", false)
           for ((key, v) in inputs) {
             val num = v.text.toString().toDoubleOrNull()
@@ -1147,9 +1681,19 @@ class MainActivity : Activity() {
           txt(existing?.str("status") ?: "Disconnected", 13, true).setTextColor(wine)
         }
         divider()
+        val identity =
+          listOf(existing?.str("accountName"), existing?.str("maskedId"))
+            .filterNot { it.isNullOrBlank() }
+            .joinToString("  ·  ")
+        if (identity.isNotBlank()) txt(identity, 15, true)
         if (b == "upstox")
-          btn("Authorize Upstox", true) {
-            task({ api.call("/brokers", obj("brokerKey" to "upstox")) as J }) { resp ->
+          btn(
+            if (existing?.str("status") == "connected") "Reconnect Upstox" else "Authorize Upstox",
+            true,
+          ) {
+            task({
+              api.call("/brokers", obj("brokerKey" to "upstox", "nativeReturn" to true)) as J
+            }) { resp ->
               val url = Uri.parse(resp.str("authorizationUrl"))
               if (url.scheme == "https" && url.host == "api.upstox.com") open(url.toString())
               else message("Authorization unavailable")
@@ -1158,6 +1702,16 @@ class MainActivity : Activity() {
         else {
           val mt = b == "exness-mt5"
           if (!mt) {
+            btn("Official API key guide") {
+              open(
+                "https://coindcx.com/api/help/API%20Dashboard/Generation%20of%20Key%20and%20Secret"
+              )
+            }
+            btn("Sign in to CoinDCX") { open("https://coindcx.com/login") }
+            txt(
+              "1   Profile → API Dashboard → Create API Key. Name it Zerion X1.\n2   Bind only the verified address below. Keep withdrawals off.\n3   Return here with your key and secret. Enter OTP only on CoinDCX.",
+              13,
+            )
             val ip = txt("Checking fixed IP…")
             task(
               { api.call("/brokers/config-status") as J },
@@ -1179,7 +1733,7 @@ class MainActivity : Activity() {
                 render()
               }
             }
-          val id = field(if (mt) "Login" else "API key")
+          val id = field(if (mt) "Login" else "API key", secret = !mt)
           val secret = field(if (mt) "Trading password" else "API secret", secret = true)
           val server = if (mt) field("Exact MT5 server") else null
           val real =
@@ -1226,19 +1780,36 @@ class MainActivity : Activity() {
                 checkSelfPermission("android.permission.POST_NOTIFICATIONS") == 0)
           ) {
             val nm = getSystemService(NotificationManager::class.java)
+            val kind = r.str("kind").lowercase()
+            val channel =
+              when {
+                "opportunity" in kind || "idea" in kind -> "ideas" to "Trade ideas"
+                "risk" in kind || "limit" in kind -> "risk" to "Risk alerts"
+                "order" in kind || "fill" in kind || "position" in kind ->
+                  "fills" to "Orders and fills"
+                else -> return@forEach
+              }
             nm.createNotificationChannel(
-              NotificationChannel("trades", "Trading alerts", NotificationManager.IMPORTANCE_HIGH)
+              NotificationChannel(
+                channel.first,
+                channel.second,
+                NotificationManager.IMPORTANCE_HIGH,
+              )
             )
             val tap =
               PendingIntent.getActivity(
                 this,
                 0,
-                Intent(this, MainActivity::class.java).setAction("com.zerionx1.notifications"),
+                Intent(this, MainActivity::class.java)
+                  .setAction(
+                    if (channel.first == "ideas") "com.zerionx1.ideas"
+                    else "com.zerionx1.notifications"
+                  ),
                 PendingIntent.FLAG_IMMUTABLE,
               )
             nm.notify(
               id.hashCode(),
-              Notification.Builder(this, "trades")
+              Notification.Builder(this, channel.first)
                 .setSmallIcon(applicationInfo.icon)
                 .setContentTitle(r.str("title"))
                 .setContentText("Open Zerion to review")
@@ -1260,7 +1831,9 @@ class MainActivity : Activity() {
       list.btn("Enable device alerts") {
         requestPermissions(arrayOf("android.permission.POST_NOTIFICATIONS"), 1)
       }
-    list.txt("Alerts refresh while Zerion is open.")
+    list.txt(
+      "Alerts report fills and risk events. Trade ideas are proposals for review. Notifications update while Zerion is open."
+    )
     list.row {
       btn("Trade ideas", true, 1f) { go("Ideas") }
       btn("Mark all read", w = 1f) {
@@ -1339,10 +1912,33 @@ class MainActivity : Activity() {
               "   R:R 1:" +
               fmt(p.optDouble("riskReward"))
           )
+          txt(
+            "Historical estimate " +
+              fmt(p.optDouble("probability")) +
+              "%  ·  " +
+              p.optInt("probabilitySample") +
+              " outcomes",
+            13,
+          )
           val q = field("Quantity", true)
           r.optJSONObject("sizing")?.let { s ->
             q.setText(s.str("quantity"))
-            txt("Estimated loss ₹" + fmt(s.optDouble("riskInr")) + " before fees")
+            val risk = txt("")
+            fun updateRisk() {
+              val loss =
+                s.optDouble("riskInr") * (q.text.toString().toDoubleOrNull() ?: Double.NaN) /
+                  s.optDouble("quantity")
+              risk.text =
+                if (loss.isFinite() && loss > 0)
+                  "Risk ₹" +
+                    fmt(loss) +
+                    "   Potential ₹" +
+                    fmt(loss * abs((target - entry) / (sl - entry))) +
+                    " before costs"
+                else "Check quantity"
+            }
+            q.observe { updateRisk() }
+            updateRisk()
           }
           if (
             mode == "live" &&
@@ -1382,36 +1978,135 @@ class MainActivity : Activity() {
             .getOrDefault(0L)
         ui.postDelayed({ c.visibility = View.GONE }, max(0L, duration))
       }
-      if (n == 0) list.txt("No active setup meets the entry rules.")
+      if (n == 0)
+        list.txt(
+          "No qualifying setup. Ideas require 1:3 or better and a 90% historical estimate from at least 40 outcomes. Results can differ."
+        )
     }
   }
 
   private fun ai() {
+    var thread: String? = null
+    var sending = false
     card {
-      val input = field("Ask about a chart or market").apply { setText(prompt) }
-      btn(if (image == null) "Attach chart" else "Replace attached chart") {
-        prompt = input.text.toString()
-        startActivityForResult(Intent(Intent.ACTION_GET_CONTENT).setType("image/*"), 17)
+      val quota = txt("Zerion AI  ·  30 requests per day", 16, true)
+      val log = box()
+      val panel =
+        ScrollView(context).apply {
+          addView(log)
+          setOnTouchListener { v, e ->
+            v.parent.requestDisallowInterceptTouchEvent(
+              e.actionMasked != MotionEvent.ACTION_UP && e.actionMasked != MotionEvent.ACTION_CANCEL
+            )
+            false
+          }
+        }
+      addView(panel, LinearLayout.LayoutParams(-1, dp(238)))
+      fun append(who: String, body: String) {
+        log.txt(if (who == "user") "You" else "Zerion AI", 13, true).setTextColor(wine)
+        log.txt(body.replace("**", "").trim(), 15).setTextIsSelectable(true)
+        log.divider()
       }
-      val answer = txt("")
-      btn("Analyze", true) {
-        prompt =
-          input.text.toString().ifBlank { "Analyze this chart. Give entry, stop and target." }
-        if (
-          image == null &&
-            Regex("execute|place.*trade|trade karo|trade lo", RegexOption.IGNORE_CASE)
-              .containsMatchIn(prompt)
+      fun update(r: J) {
+        thread = r.str("threadId").ifBlank { null }
+        quota.text = "Zerion AI   ·   " + r.optInt("remaining", 0) + " of 30 left"
+        panel.post { panel.fullScroll(View.FOCUS_DOWN) }
+      }
+      val input =
+        field("Ask about the market").apply {
+          setText(prompt)
+          observe { prompt = it }
+        }
+      chips {
+        for (q in
+          listOf("NIFTY outlook", "Explain this candle", "Find a setup", "How to size risk?")) btn(
+          q
         ) {
-          scan()
-          return@btn
-        }
-        val data = obj("message" to prompt, "image" to image)
-        answer.text = "Analyzing…"
-        task({ api.call("/ai/chat", data) as J }, { answer.text = it }) {
-          answer.text = it.optJSONObject("result")?.str("message")?.replace("**", "")
+          input.setText(q)
+          input.setSelection(q.length)
         }
       }
-      btn("Review qualified trades") { go("Ideas") }
+      row {
+        btn(if (image == null) "Attach chart" else "Change chart", w = 1f) {
+          if (!sending)
+            startActivityForResult(Intent(Intent.ACTION_GET_CONTENT).setType("image/*"), 17)
+        }
+        if (image != null)
+          btn("Remove", w = 1f) {
+            if (!sending) {
+              image = null
+              render()
+            }
+          }
+      }
+      val info = txt("Loading chat…", 13)
+      val send =
+        btn("Send", true) {
+          if (sending) return@btn
+          if (prompt.isBlank() && image == null) {
+            info.text = "Enter a question or attach a chart."
+            return@btn
+          }
+          val question =
+            prompt.trim().ifBlank { "Analyze this chart. Give entry, stop and target." }
+          if (
+            image == null &&
+              Regex(
+                  "execute|place.*trade|trade karo|trade lo|find a setup",
+                  RegexOption.IGNORE_CASE,
+                )
+                .containsMatchIn(question)
+          ) {
+            input.text.clear()
+            scan()
+            return@btn
+          }
+          val data = obj("threadId" to thread, "message" to question, "image" to image)
+          sending = true
+          input.isEnabled = false
+          info.text = "Analyzing…"
+          task(
+            { api.call("/ai/chat", data) as J },
+            {
+              info.text = it
+              sending = false
+              input.isEnabled = true
+            },
+          ) { r ->
+            sending = false
+            input.isEnabled = true
+            if (thread == null) log.removeAllViews()
+            append("user", question)
+            append("assistant", r.optJSONObject("result")?.str("message").orEmpty())
+            image = null
+            input.text.clear()
+            if (r.optBoolean("saved")) render()
+            else {
+              update(r)
+              info.text = "Could not save this reply."
+            }
+          }
+        }
+      send.isEnabled = false
+      task(
+        { api.call("/ai/chat") as J },
+        {
+          info.text = "History unavailable. " + it
+          send.isEnabled = true
+        },
+      ) { r ->
+        val history = r.opt("messages").rows()
+        if (history.isEmpty())
+          log.txt(
+            "Ask about price action, a strategy or an entry. Attach a chart to review its levels.",
+            16,
+          )
+        history.forEach { append(it.str("role"), it.str("content")) }
+        update(r)
+        info.text = "Resets at midnight IST. Hide private details in screenshots."
+        send.isEnabled = r.optInt("remaining") > 0
+      }
+      btn("Review trade ideas") { go("Ideas") }
     }
   }
 
@@ -1439,13 +2134,60 @@ class MainActivity : Activity() {
   }
 
   private fun account() {
+    if (mode == "paper")
+      card {
+        val funds = txt("Paper account", 17, true)
+        task({ api.call("/paper/account") as J }) { a ->
+          funds.text = "Paper equity   " + if (masked) "••••" else "₹" + fmt(a.optDouble("equity"))
+        }
+      }
+    else positions(true)
     task({ api.call("/profile") as J }) { r ->
       card {
-        txt("Profile", 18, true)
+        val full = r.str("full_name").ifBlank { "Zerion member" }
+        row {
+          txt(
+              full
+                .split(" ")
+                .filter { it.isNotBlank() }
+                .take(2)
+                .joinToString("") { it.take(1).uppercase() },
+              20,
+              true,
+            )
+            .apply {
+              minWidth = dp(60)
+              minHeight = dp(60)
+              gravity = Gravity.CENTER
+              finishAs(Finish.ACTIVE)
+              setTextColor(ivory)
+            }
+          place(
+            box().apply {
+              txt(full, 20, true)
+              txt("Zerion X1   ·   " + label, 13)
+            },
+            1f,
+          )
+        }
+        divider()
+        txt("Display name", 13, true)
         val name = field("Full name").apply { setText(r.str("full_name")) }
+        txt("Time zone", 13, true)
         val zone =
           field("Time zone").apply { setText(r.str("timezone").ifBlank { "Asia/Kolkata" }) }
-        txt("Base currency  ·  " + r.str("base_currency").ifBlank { "INR" })
+        var currency = r.str("base_currency").ifBlank { "INR" }
+        val money = btn("Display preference  ·  " + currency) {}
+        money.setOnClickListener {
+          val opts = arrayOf("INR", "USD", "USDT")
+          AlertDialog.Builder(this@MainActivity)
+            .setTitle("Preferred currency")
+            .setItems(opts) { _, i ->
+              currency = opts[i]
+              money.text = "Display preference  ·  " + currency
+            }
+            .show()
+        }
         var profile = r.str("risk_profile").ifBlank { "balanced" }
         val pick = btn("Risk profile  ·  " + profile) {}
         pick.setOnClickListener {
@@ -1469,6 +2211,7 @@ class MainActivity : Activity() {
               .put("full_name", name.text.toString().trim())
               .put("timezone", z)
               .put("risk_profile", profile)
+              .put("base_currency", currency)
           task({ api.call("/profile", payload, "PUT") }) { message("Profile saved") }
         }
       }
@@ -1500,6 +2243,11 @@ class MainActivity : Activity() {
         }
       }
     }
+    card {
+      txt("Privacy & notifications", 17, true)
+      btn("Notification settings") { notices() }
+      legal()
+    }
     list.btn("Sign out") {
       confirm("Sign out?", "Your positions will remain open.") {
         signed = false
@@ -1509,6 +2257,11 @@ class MainActivity : Activity() {
         api.clear()
         image = null
         prompt = ""
+        tickets.clear()
+        drawings.clear()
+        lastAction = ""
+        section = "Active"
+        lots.clear()
         selected = watch.first()
         masked = false
         go("Home")
@@ -1521,16 +2274,41 @@ class MainActivity : Activity() {
   private val lots = mutableMapOf<String, Int>()
 
   private fun options() {
-    list.row {
-      for (key in listOf("NIFTY 50", "BANKNIFTY")) btn(key, key == underlying, 1f) {
-        underlying = key
-        expiry = ""
-        render()
-      }
+    fun selectKey(key: String) {
+      if (key.isBlank()) return
+      underlying = key.trim().uppercase()
+      expiry = ""
+      render()
     }
-    val url =
-      "/markets/options?underlying=" + Uri.encode(underlying) + "&expiry=" + Uri.encode(expiry)
-    task({ api.call(url) as J }) { data ->
+    list.chips {
+      for (key in
+        listOf(
+          "NIFTY 50",
+          "BANKNIFTY",
+          "BTC",
+          "ETH",
+          "FINNIFTY",
+          "MIDCPNIFTY",
+          "SENSEX",
+          "BANKEX",
+        )) btn(key, key == underlying) { selectKey(key) }
+    }
+    list.row {
+      val search = field("Stock or index", w = 1f)
+      btn("Find") { selectKey(search.text.toString()) }
+    }
+    val symbol = underlying
+    val date = expiry
+    val crypto = symbol == "BTC" || symbol == "ETH"
+    list.txt(
+      symbol +
+        if (crypto) "  ·  Deribit marks in " + symbol + "  ·  USD strikes  ·  View only"
+        else "  ·  Upstox  ·  INR",
+      14,
+      true,
+    )
+    val url = "/markets/options?underlying=" + Uri.encode(symbol) + "&expiry=" + Uri.encode(date)
+    task({ if (crypto) api.cryptoChain(symbol, date) else api.call(url) as J }) { data ->
       val dates = data.optJSONArray("expiries") ?: JSONArray()
       list.chips {
         for (i in 0 until dates.length()) {
@@ -1648,6 +2426,9 @@ class MainActivity : Activity() {
   }
 
   private fun journal() {
+    list.txt(
+      "Record a trade and what you learned. Add entry and exit prices to see the result before fees. Journal entries never place orders."
+    )
     card {
       txt("New entry", 17, true)
       val symbol = field("Instrument").apply { setText(selected.symbol) }
@@ -1699,7 +2480,308 @@ class MainActivity : Activity() {
     }
   }
 
+  private var strategyAll = true
+
   private fun strategies() {
+    list.row {
+      btn("Trade ideas", w = 1f) { go("Ideas") }
+      btn("Results", w = 1f) { go("Backtests") }
+    }
+    list.txt("Chart strategies", 19, true)
+    list.txt(
+      "Install a rule, then deploy it to see signals on closed candles. Orders need your approval."
+    )
+    list.chips {
+      btn("All charts", strategyAll) {
+        strategyAll = true
+        render()
+      }
+      btn(selected.symbol, !strategyAll) {
+        strategyAll = false
+        render()
+      }
+    }
+    task({
+      val pref = api.call("/account/preferences?kind=chart-rules-v1") as? J
+      val catalog = (api.call("/studies") as J).opt("rules").rows()
+      (pref?.optJSONObject("payload") ?: J()) to catalog
+    }) { (payload, catalog) ->
+      val items = payload.opt("items").rows()
+      var saving = false
+      fun save(next: List<J>, open: Boolean = false) {
+        if (saving) return
+        saving = true
+        val data = J(payload.toString()).put("items", JSONArray(next))
+        task(
+          {
+            api.call(
+              "/account/preferences",
+              obj("kind" to "chart-rules-v1", "payload" to data),
+              "PUT",
+            )
+          },
+          {
+            saving = false
+            message(it)
+          },
+        ) {
+          if (open) go("Chart") else render()
+        }
+      }
+      fun setup(rule: J, custom: Boolean) {
+        val (a, b) =
+          when (selected.kind) {
+            "crypto" -> 14 to 34
+            "forex" -> 12 to 26
+            else -> 9 to 21
+          }
+        fun install(name: String, fast: Int, slow: Int) {
+          if (name.isBlank() || name.length > 60 || fast < 2 || slow <= fast || slow > 200) {
+            message("Use a name and two increasing periods from 2 to 200.")
+            return
+          }
+          val item =
+            obj(
+              "id" to UUID.randomUUID().toString(),
+              "name" to name,
+              "rule" to rule.optInt("rule"),
+              "fast" to fast,
+              "slow" to slow,
+              "hidden" to true,
+            )
+          if (!strategyAll) item.put("chart", selected.id).put("symbol", selected.symbol)
+          save(items + item)
+        }
+        if (!custom) {
+          install(rule.str("name"), a, b)
+          return
+        }
+        val form = box().apply { setPadding(dp(20), dp(12), dp(20), dp(12)) }
+        val name = form.field("Name").apply { setText(rule.str("name")) }
+        form.txt("Fast period")
+        val fast = form.field("Fast", true).apply { setText(a.toString()) }
+        form.txt("Slow period")
+        val slow = form.field("Slow", true).apply { setText(b.toString()) }
+        AlertDialog.Builder(this)
+          .setTitle("Custom rule")
+          .setView(form)
+          .setNegativeButton("Cancel", null)
+          .setPositiveButton("Install") { _, _ ->
+            install(
+              name.text.toString().trim(),
+              fast.text.toString().toIntOrNull() ?: 0,
+              slow.text.toString().toIntOrNull() ?: 0,
+            )
+          }
+          .show()
+      }
+      if (items.isNotEmpty()) list.txt("Installed  ·  " + items.size, 17, true)
+      for (s in items) card {
+        val active = !s.optBoolean("hidden")
+        val applies = s.str("chart").isEmpty() || s.str("chart") == selected.id
+        txt(s.str("name"), 17, true)
+        txt(
+          s.str("fast") +
+            " / " +
+            s.str("slow") +
+            "   ·   " +
+            s.str("symbol").ifBlank { "All charts" } +
+            if (active) "   ·   Deployed" else "   ·   Paused"
+        )
+        row {
+          btn(if (active) "Pause" else "Deploy", !active, 1f) {
+            save(
+              items.map {
+                if (it.str("id") == s.str("id")) J(it.toString()).put("hidden", active) else it
+              },
+              !active && applies,
+            )
+          }
+          if (applies) btn("Backtest", w = 1f) { studyTest(s) }
+          else
+            btn("Open chart", w = 1f) {
+              val id = s.str("chart")
+              selected = watch.find { it.id == id } ?: Market(id, s.str("symbol"), "unknown")
+              go("Chart")
+            }
+          btn("Remove", w = 1f) {
+            confirm("Remove rule?", s.str("name")) {
+              save(items.filter { it.str("id") != s.str("id") })
+            }
+          }
+        }
+      }
+      list.txt("Library  ·  " + catalog.size, 18, true)
+      for (rule in catalog) card {
+        txt(rule.str("name"), 17, true)
+        txt(rule.str("detail"))
+        row {
+          btn("Customize", w = 1f) { setup(rule, true) }
+          btn("Install", true, 1f) { setup(rule, false) }
+        }
+      }
+    }
+    list.btn("Saved drafts") { go("Drafts") }
+  }
+
+  private fun step(m: Market): Double =
+    when (m.kind) {
+      "indian-futures",
+      "indian-options" -> lots[m.id]?.toDouble() ?: Double.NaN
+      "crypto",
+      "forex" -> .000001
+      "indian-equity",
+      "indian-index" -> 1.0
+      else -> Double.NaN
+    }
+
+  private fun currency(m: Market) =
+    when {
+      m.id.startsWith("upstox:") -> "INR"
+      m.kind == "forex" -> m.symbol.take(6).takeLast(3).uppercase()
+      m.id.startsWith("coindcx") -> m.id.substringAfterLast('_').substringBefore('-').uppercase()
+      else -> ""
+    }
+
+  private fun interval() =
+    when (tf) {
+      60 -> "1h"
+      1440 -> "1d"
+      else -> tf.toString() + "m"
+    }
+
+  private fun studyTest(s: J) {
+    val m = selected
+    if (!step(m).isFinite()) {
+      message("Select a provider contract in Charts first.")
+      return
+    }
+    val f = box().apply { setPadding(dp(18), dp(8), dp(18), dp(18)) }
+    val today = java.time.LocalDate.now(java.time.ZoneId.of("Asia/Kolkata"))
+    f.txt(m.symbol + " · " + currency(m) + " · " + interval(), 16, true)
+    f.txt(
+      "Up to 1,200 closed candles. Enter at next open, exit after the chosen bars. Uses one backtest credit. Dates in IST."
+    )
+    f.txt("From / through")
+    val from = f.field("YYYY-MM-DD").apply { setText(today.minusDays(7).toString()) }
+    val to = f.field("YYYY-MM-DD").apply { setText(today.toString()) }
+    val inputs = mutableMapOf<String, EditText>()
+    for ((key, title, value) in
+      listOf(
+        Triple("capital", "Capital · " + currency(m), "100000"),
+        Triple("allocation", "Position allocation (%)", "10"),
+        Triple("horizon", "Bars per trade", "5"),
+        Triple("fee", "Commission (bps)", "5"),
+        Triple("slip", "Slippage (bps)", "3"),
+      )) {
+      f.txt(title)
+      inputs[key] = f.field(title, true).apply { setText(value) }
+    }
+    val short = f.check("Allow short trades")
+    val dlg =
+      AlertDialog.Builder(this)
+        .setTitle(s.str("name"))
+        .setView(ScrollView(this).apply { addView(f) })
+        .setNegativeButton("Cancel", null)
+        .create()
+    val run = f.btn("Run backtest", true) {}
+    val error = f.txt("")
+    run.setOnClickListener {
+      val body =
+        obj(
+          "id" to s.str("id"),
+          "instrument" to m.id,
+          "symbol" to m.symbol,
+          "currency" to currency(m),
+          "tf" to interval(),
+          "step" to step(m),
+          "short" to short.isChecked,
+          "from" to from.text.toString(),
+          "to" to to.text.toString(),
+        )
+      for ((key, input) in inputs) {
+        val n = input.text.toString().toDoubleOrNull()
+        if (n == null || !n.isFinite()) {
+          error.text = "Check " + input.hint
+          return@setOnClickListener
+        }
+        body.put(key, n)
+      }
+      run.isEnabled = false
+      run.text = "Testing…"
+      task(
+        { api.call("/studies", body) },
+        {
+          error.text = it
+          run.isEnabled = true
+          run.text = "Run backtest"
+        },
+      ) {
+        dlg.dismiss()
+        go("Backtests")
+      }
+    }
+    dlg.show()
+  }
+
+  private fun reports() {
+    task({ (api.call("/studies?history=1") as J).opt("reports").rows() }) { rows ->
+      if (rows.isEmpty()) list.txt("Install a rule in Strategies to test it on historical candles.")
+      for (r in rows) card {
+        txt(r.str("name") + "  ·  " + r.str("symbol"), 17, true)
+        txt(
+          r.str("tf") +
+            "   ·   " +
+            r.str("candles") +
+            " candles   ·   " +
+            r.str("first").take(10) +
+            " – " +
+            r.str("last").take(10) +
+            " UTC"
+        )
+        txt("Net " + fmt(r.optDouble("net")) + " " + r.str("currency"), 20, true)
+        txt(
+          r.str("total") +
+            " trades   ·   " +
+            r.str("wins") +
+            " wins   ·   " +
+            r.str("losses") +
+            " losses"
+        )
+        txt("Drawdown " + fmt(r.optDouble("drawdown")) + "%   ·   Skipped " + r.str("skipped"))
+        val detail = box()
+        btn("Trade log") {
+          if (detail.childCount > 0) {
+            detail.removeAllViews()
+            return@btn
+          }
+          detail.txt("Last 40 fills · UTC")
+          for (t in r.opt("trades").rows().reversed()) {
+            detail.divider()
+            detail.txt(
+              t.str("entryTime").take(16) +
+                "  " +
+                t.str("side") +
+                " × " +
+                fmt(t.optDouble("quantity")),
+              14,
+              true,
+            )
+            detail.txt(
+              fmt(t.optDouble("entry")) +
+                " → " +
+                fmt(t.optDouble("exit")) +
+                "    P&L " +
+                fmt(t.optDouble("pnl"))
+            )
+          }
+        }
+        place(detail)
+      }
+    }
+  }
+
+  private fun drafts() {
     list.row {
       btn("Trade ideas", true, 1f) { go("Ideas") }
       btn("Backtests", w = 1f) { go("Backtests") }
@@ -1838,6 +2920,7 @@ class MainActivity : Activity() {
   }
 
   private fun backtests() {
+    reports()
     list.btn("Choose strategy", true) { go("Strategies") }
     task({ (api.call("/backtests") as J).opt("backtests").rows() }) { rows ->
       if (rows.isEmpty()) list.txt("No completed simulations")

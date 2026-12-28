@@ -1,3 +1,4 @@
+import {passesHistoryFilter} from "@/lib/agents/high-probability";
 import "server-only";
 import { getPlan } from "@/config/plans";
 import { adminInsert, adminSelect } from "@/lib/supabase/admin-rest";
@@ -60,6 +61,7 @@ export async function dispatchOpportunityNotifications(
   for (const [ownerId, sub] of latest) {
     const planId = String(sub.plan_id ?? "free");
     for (const o of opportunities) {
+      if(!passesHistoryFilter(o.analysis))continue;
       const market = String(o.market ?? "");
       if (!planAllowsMarket(planId, market)) continue;
       const opportunityId = String(o.id ?? "");

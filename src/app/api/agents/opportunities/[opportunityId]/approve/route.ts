@@ -1,3 +1,4 @@
+import {passesHistoryFilter} from "@/lib/agents/high-probability";
 import {freshReview} from "@/lib/risk/manual-review";
 import {createHash} from "node:crypto";
 import {reviewLevels} from "@/lib/risk/review-levels";
@@ -33,6 +34,7 @@ export async function POST(request: Request, context: { params: Promise<{ opport
     const expiresAt = Date.parse(String(opportunity.expires_at ?? ""));
     if (!Number.isFinite(expiresAt) || expiresAt <= Date.now()) return fail("OPPORTUNITY_EXPIRED", "This setup is no longer current.", 410);
 
+    if(!passesHistoryFilter(opportunity.analysis))return fail("HISTORY","This setup does not meet the historical probability filter.",409);
     const analysis = record(opportunity.analysis), plan = record(analysis.tradePlan), targets = Array.isArray(plan.targets) ? plan.targets : [];
     const side = String(plan.side ?? "").toLowerCase();
     const entry=Number(plan.entry),scannerStop=Number(plan.stopLoss),scannerTarget=Number(targets[0]);

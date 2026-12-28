@@ -6,6 +6,17 @@ import { quoteStore } from "@/lib/market/quote-store";
 import { ZERION_CORE_SCAN_SYMBOLS as coreSymbols } from "@/lib/agents/scan-universe";
 
 export const maxDuration = 55;
+export async function GET(){
+ const user=await currentUser().catch(()=>null);
+ if(!user)return fail("AUTH","Sign in again.",401);
+ const day=new Date(Date.now()+19800000).toISOString().slice(0,10);
+ const [rows,usage]=await Promise.all([
+ select("ai_messages","owner_id=eq."+user.id+"&select=role,content,thread_id,created_at&role=in.(user,assistant)&order=created_at.desc&limit=40"),
+ adminRest<{used:number}[]>("trading_ai_daily?owner_id=eq."+user.id+"&day=eq."+day+"&select=used")
+ ]);
+ const threadId=rows[0]?.thread_id;
+ return ok({threadId,messages:rows.filter(m=>m.thread_id===threadId).reverse(),remaining:Math.max(0,30-(usage[0]?.used??0))});
+}
 export async function POST(request: Request) {
   const user = await currentUser().catch(() => null);
   if (!user) return fail("AUTH", "Sign in again.", 401);
@@ -67,7 +78,7 @@ export async function POST(request: Request) {
           "content-type": "application/json",
         },
         body: JSON.stringify({
-          message:message+"\nTrading only. Answer the exact question in under 100 words, plain text. For uploaded charts read symbol, interval and axis yourself, use the native quote currency and distinguish screenshot from current price. No generic checklists or requests for user-supplied analysis. Give direction, conditional entry, SL, target and invalidation on separate lines only if supported by visible levels and reward/risk at least 3. Otherwise say WAIT and the one missing trigger. Never invent a level or claim execution. Orders require explicit review in Ideas."+(setup&&image?" Use this exact 5 line format with bare decimal numbers in chart units. Line 1 BUY or SELL. Line 2 Trigger: condition. Line 3 Entry: number. Line 4 SL: number. Line 5 Target: number. Otherwise one line WAIT with reason. Do not stretch a target to force a setup.":""),
+          message:message+"\nFor greetings reply briefly. For education, answer the specific question with one short example. For direction, lead with bullish, bearish or range-bound and one price condition, using only available evidence. Never present an uncalibrated percentage. Use the prior messages for follow-ups. "+(setup?"":"For ordinary questions do not force an order setup. ")+"\nTrading only. Answer the exact question in under 100 words, plain text. For uploaded charts read symbol, interval and axis yourself, use the native quote currency and distinguish screenshot from current price. No generic checklists or requests for user-supplied analysis. Give direction, conditional entry, SL, target and invalidation on separate lines only if supported by visible levels and reward/risk at least 3. Otherwise say WAIT and the one missing trigger. Never invent a level or claim execution. Orders require explicit review in Ideas."+(setup&&image?" Use this exact 5 line format with bare decimal numbers in chart units. Line 1 BUY or SELL. Line 2 Trigger: condition. Line 3 Entry: number. Line 4 SL: number. Line 5 Target: number. Otherwise one line WAIT with reason. Do not stretch a target to force a setup.":""),
           image,
           history: [...history].reverse(),
           snapshot,
@@ -106,7 +117,7 @@ export async function POST(request: Request) {
       data.answer =
         "Shape estimate only · Image labels and prices could not be read.\n" +
         data.answer;
-    await insert(
+    const stored=await insert(
       "ai_messages",
       [
         { role: "user", content: message },
@@ -122,7 +133,7 @@ export async function POST(request: Request) {
     return ok({
       threadId,
       result: { message: data.answer },
-      remaining: 30 - used,
+      saved: Boolean(stored),remaining: 30 - used,
     });
   } catch {
     return fail("OFFLINE", "Unable to reach trading AI. Try again later.", 503);
