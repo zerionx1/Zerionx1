@@ -1,3 +1,5 @@
+import {measured} from "@/lib/observability/route-metrics";
+import {publicSymbols} from "@/lib/market-data/public-catalog";
 import { NextRequest } from "next/server";
 import { getCoinDcxFuturesActiveInstruments, getCoinDcxMarketDetails } from "@/lib/brokers/coindcx-core";
 import { getConnectedMt5Credentials } from "@/lib/brokers/connection-store";
@@ -32,7 +34,8 @@ async function india(query: string, market?: MarketKind) {
   }
 }
 
-async function crypto(query: string) {
+async function crypto(query:string){return publicSymbols(query,()=>loadCrypto(query))}
+async function loadCrypto(query: string) {
   const normalized = query.toUpperCase().replace(/[^A-Z0-9]/g, "");
   const out: MarketInstrument[] = [];
   try {
@@ -66,8 +69,9 @@ async function forex(query: string) {
   } catch { return []; }
 }
 
-export async function GET(request: NextRequest) {
+async function handleGET(request: NextRequest) {
   const query = request.nextUrl.searchParams.get("q") ?? "";
+  if(query.length>100)return fail("QUERY","Shorten the symbol search.",400);
   const market = request.nextUrl.searchParams.get("market") as MarketKind | null;
   const workspace = request.nextUrl.searchParams.get("workspace");
   if (workspace === "forex") {
@@ -103,3 +107,5 @@ export async function GET(request: NextRequest) {
 
   return ok(uniq([...indian.rows, ...cryptoRows, ...forexRows, ...staticRows]).slice(0, 120));
 }
+
+export const GET=measured("markets/search.get",handleGET);

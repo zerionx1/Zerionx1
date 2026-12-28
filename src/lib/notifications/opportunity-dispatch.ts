@@ -1,8 +1,8 @@
-import {passesHistoryFilter} from "@/lib/agents/high-probability";
+import { eligible } from "@/lib/agents/eligible";
 import "server-only";
 import { getPlan } from "@/config/plans";
-import { adminInsert, adminSelect } from "@/lib/supabase/admin-rest";
-import { sendPushToUser } from "@/lib/notifications/web-push";
+import { adminRest, adminSelect } from "@/lib/supabase/admin-rest";
+import { loadAudience, sendPushToUser } from "@/lib/notifications/web-push";
 import type { Plan } from "@/types/entitlements";
 type Opportunity = Record<string, unknown>;
 const rec = (v: unknown) =>
@@ -58,34 +58,34 @@ export async function dispatchOpportunityNotifications(
   }
   let notifications = 0,
     pushes = 0;
+  const batch: {
+    notice: Record<string, unknown>;
+    payload: Parameters<typeof sendPushToUser>[1];
+  }[] = [];
   for (const [ownerId, sub] of latest) {
     const planId = String(sub.plan_id ?? "free");
     for (const o of opportunities) {
-      if(!passesHistoryFilter(o.analysis))continue;
+      if (!eligible(o)) continue;
       const market = String(o.market ?? "");
       if (!planAllowsMarket(planId, market)) continue;
       const opportunityId = String(o.id ?? "");
       if (!opportunityId) continue;
-      const existing = await adminSelect(
-        "user_notifications",
-        `owner_id=eq.${ownerId}&opportunity_id=eq.${opportunityId}&limit=1`,
-      );
-      if (existing.length) continue;
       const symbol = String(o.symbol ?? "Market"),
-        direction = String(o.direction ?? "watch"),
-        side = direction.includes("short") ? "SHORT" : "LONG",
+        side =
+          rec(rec(o.analysis).tradePlan).side === "sell" ? "SHORT" : "LONG",
         p = planOf(o),
         prob =
-          p.probabilityState==="calibrated" && p.probabilitySample>=40 && p.probability != null
+          p.probabilityState === "calibrated" &&
+          p.probabilitySample >= 40 &&
+          p.probability != null
             ? `Calibrated probability ${p.probability}% · n=${p.probabilitySample}`
             : `Sample size ${p.probabilitySample}`,
         planText =
           p.entry && p.stopLoss && p.targets.length
             ? `${side} · Entry ${p.entry} · SL ${p.stopLoss} · Suggested target ${p.targets[0]} · 1:${p.riskReward}`
             : `${side} setup`;
-      await adminInsert(
-        "user_notifications",
-        {
+      batch.push({
+        notice: {
           owner_id: ownerId,
           opportunity_id: opportunityId,
           kind: "agent-opportunity",
@@ -99,16 +99,47 @@ export async function dispatchOpportunityNotifications(
             probabilityState: p.probabilityState,
           },
         },
-        "return=minimal",
-      );
-      notifications++;
-      const result = await sendPushToUser(ownerId, {
-        title: `Trade idea · ${symbol} · ${side}`,
-        body: `${planText} · ${prob} · Review required`,
-        url: "/dashboard/notifications",
-        tag: `zx-${opportunityId}`.slice(0, 32),
+        payload: {
+          title: `Trade idea · ${symbol} · ${side}`,
+          body: `${planText} · ${prob} · Review required`,
+          url: "/dashboard/notifications",
+          tag: `zx-${opportunityId}`.slice(0, 32),
+        },
       });
-      pushes += result.sent;
+    }
+  }
+  // One insert, preferences query and device query per batch. Never send another
+  // owner's payload to a device, even when recipients share a batch.
+  for (let i = 0; i < batch.length; i += 48) {
+    const part = batch.slice(i, i + 48);
+    const audience = await loadAudience([
+      ...new Set(part.map((b) => String(b.notice.owner_id))),
+    ]);
+    const saved = await adminRest<
+      { owner_id: string; opportunity_id: string }[]
+    >("rpc/zerion_idea_notices", {
+      method: "POST",
+      body: JSON.stringify({ items: part.map((b) => b.notice) }),
+    });
+    notifications += saved.length;
+    for (let j = 0; j < saved.length; j += 8) {
+      await Promise.all(
+        saved.slice(j, j + 8).map(async (r) => {
+          const item = part.find(
+            (b) =>
+              b.notice.owner_id === r.owner_id &&
+              b.notice.opportunity_id === r.opportunity_id,
+          );
+          if (item) {
+            const delivery = await sendPushToUser(
+              r.owner_id,
+              item.payload,
+              audience,
+            );
+            pushes += delivery.sent;
+          }
+        }),
+      );
     }
   }
   return { users: latest.size, notifications, pushes };

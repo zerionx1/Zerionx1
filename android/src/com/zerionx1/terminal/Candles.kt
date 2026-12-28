@@ -41,11 +41,19 @@ class Candles(ctx: Context, val minutes: Int, val state: State = State()) : View
   private var pick: ((Float, Float) -> Point)? = null
   private val marks = mutableMapOf<Long, MutableList<Boolean>>()
   private val overlays = mutableListOf<Map<Long, Double>>()
-  var entry: Double? = null
-    set(value) {
-      field = value
+
+  private data class Position(val entry: Double, val caption: () -> String, val close: () -> Unit)
+
+  private val positions = mutableListOf<Position>()
+  private val hits = mutableListOf<Pair<RectF, Position>>()
+  private var pressed: Pair<RectF, Position>? = null
+
+  fun position(entry: Double, caption: () -> String, close: () -> Unit) {
+    if (entry.isFinite() && entry > 0) {
+      positions.add(Position(entry, caption, close))
       invalidate()
     }
+  }
 
   private var lowX = 0f
   private var lowY = 0f
@@ -132,6 +140,22 @@ class Candles(ctx: Context, val minutes: Int, val state: State = State()) : View
     )
 
   override fun onTouchEvent(e: MotionEvent): Boolean {
+    if (e.actionMasked == MotionEvent.ACTION_DOWN)
+      pressed = hits.firstOrNull { it.first.contains(e.x, e.y) }
+    pressed?.let { target ->
+      parent.requestDisallowInterceptTouchEvent(true)
+      if (
+        e.pointerCount > 1 ||
+          !target.first.contains(e.x, e.y) ||
+          e.actionMasked == MotionEvent.ACTION_CANCEL
+      )
+        pressed = null
+      if (e.actionMasked == MotionEvent.ACTION_UP && pressed == target) {
+        pressed = null
+        target.second.close()
+      }
+      return true
+    }
     if (e.actionMasked == MotionEvent.ACTION_DOWN) {
       lowX = e.x
       lowY = e.y
@@ -233,6 +257,7 @@ class Candles(ctx: Context, val minutes: Int, val state: State = State()) : View
   }
 
   override fun onDraw(c: Canvas) {
+    hits.clear()
     if (bars.size > 1) offset = offset.coerceIn(0, max(0, bars.size - count))
     val a = bars.descendingMap().values.asSequence().drop(offset).take(count).toList().asReversed()
     val d = resources.displayMetrics.density
@@ -330,7 +355,10 @@ class Candles(ctx: Context, val minutes: Int, val state: State = State()) : View
       c.drawLine(0f, y(v), w, y(v), paint)
       c.drawText(label + " " + fmt(v), 3 * d, y(v) - 3 * d, paint)
     }
-    entry?.let { level(it, "Entry") }
+    positions.forEach { pos ->
+      paint.color = wine
+      c.drawLine(0f, y(pos.entry), w, y(pos.entry), paint)
+    }
     state.start?.let {
       paint.color = wine
       c.drawCircle(sx(it), y(it.price), 4 * d, paint)
@@ -361,5 +389,53 @@ class Candles(ctx: Context, val minutes: Int, val state: State = State()) : View
     c.drawText(fmt(last.c), w + 7 * d, at + 4 * d, paint)
     paint.color = ink
     c.drawText(if (offset > 0) "Past" else "IST", w + 7 * d, height - 6 * d, paint)
+    // Price and P&L use the same mark as Positions. Pin remote entries at an edge.
+    val taken = mutableListOf<Float>()
+    for (pos in positions.sortedBy { it.entry }) {
+      val center = y(pos.entry)
+      val limit = height - 41 * d
+      if (limit < 22 * d) continue
+      val cy =
+        (listOf(center.coerceIn(22 * d, limit)) +
+            (0..(limit / (44 * d)).toInt()).map { 22 * d + it * 44 * d })
+          .filter { v -> v <= limit && taken.none { abs(it - v) < 43 * d } }
+          .minByOrNull { abs(it - center) } ?: continue
+      taken.add(cy)
+      val right = minOf(w - 2 * d, 200 * d)
+      if (right < 95 * d) continue
+      val arrow =
+        when {
+          center < 0 -> "↑ "
+          center > height - 30 * d -> "↓ "
+          else -> ""
+        }
+      val label = arrow + "Entry " + fmt(pos.entry)
+      paint.color = ink
+      c.drawRoundRect(1 * d, cy - 19 * d, right, cy + 19 * d, 8 * d, 8 * d, paint)
+      paint.color = ivory
+      fun fit(text: String, py: Float, size: Float) {
+        paint.textSize = size * d
+        if (paint.measureText(text) > right - 52 * d)
+          paint.textSize *= ((right - 52 * d) / paint.measureText(text))
+        c.drawText(text, 9 * d, py, paint)
+      }
+      fit(label, cy - 4 * d, 10f)
+      paint.typeface = Typeface.DEFAULT_BOLD
+      fit(pos.caption(), cy + 12 * d, 12f)
+      paint.typeface = Typeface.DEFAULT
+      paint.color = gold
+      c.drawLine(right - 40 * d, cy - 12 * d, right - 40 * d, cy + 12 * d, paint)
+      paint.color = ivory
+      paint.strokeWidth = 1.7f * d
+      for (sign in listOf(-1, 1)) c.drawLine(
+        right - 26 * d,
+        cy - sign * 6 * d,
+        right - 14 * d,
+        cy + sign * 6 * d,
+        paint,
+      )
+      paint.strokeWidth = 1f
+      hits.add(RectF(right - 42 * d, cy - 22 * d, right + 2 * d, cy + 22 * d) to pos)
+    }
   }
 }

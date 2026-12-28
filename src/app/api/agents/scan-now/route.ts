@@ -1,23 +1,29 @@
+import {measured} from "@/lib/observability/route-metrics";
+import {rateLimit} from "@/lib/security/rate-limit";
 import {adminSelect} from "@/lib/supabase/admin-rest";
 import {reversals} from "@/lib/agents/reversal";
 import { runZerionScan } from "@/lib/agents/orchestrator";
 import { persistDevelopingSetups } from "@/lib/agents/developing-store";
 import { persistScanOpportunities } from "@/lib/agents/opportunity-store";
 import { resolveScanUniverse } from "@/lib/agents/scan-universe";
-import { dispatchOpportunityNotifications } from "@/lib/notifications/opportunity-dispatch";
+import {recordScan,drainAlerts} from "@/lib/agents/scan-health";
+import {after} from "next/server";
 import { fail, ok } from "@/lib/security/api-response";
 import { currentUser } from "@/lib/supabase/rest";
 
-export async function POST() {
+async function handlePOST() {
   try {
-    await currentUser();
+    const user=await currentUser();
+    if(!rateLimit("scan:"+user.id,3).allowed)return fail("LIMIT","Please wait before scanning again.",429);
     const symbols = await resolveScanUniverse();
     const scan = await runZerionScan(symbols);
     const [persisted, developing] = await Promise.all([
       persistScanOpportunities(scan),
       persistDevelopingSetups(scan),
     ]);
-    const delivery = await dispatchOpportunityNotifications(persisted);
+    await recordScan("manual",scan,symbols.length,persisted.length).catch(()=>console.warn('{"event":"scan_health_unavailable"}'));
+    after(async()=>{try{await drainAlerts()}catch{console.warn('{"event":"alert_delivery_deferred"}')}})
+    const delivery={queued:persisted.length};
 
     const open=await adminSelect("agent_opportunities","status=eq.active&select=id,symbol,direction,analysis&limit=100");
     return ok({
@@ -46,3 +52,5 @@ export async function POST() {
     );
   }
 }
+
+export const POST=measured("agents/scan-now.post",handlePOST);

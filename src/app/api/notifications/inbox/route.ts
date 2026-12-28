@@ -1,4 +1,4 @@
-import {passesHistoryFilter} from "@/lib/agents/high-probability";
+import {eligible} from "@/lib/agents/eligible";
 import {sizes} from "@/lib/agents/sizing";
 import { currentUser, select, update } from "@/lib/supabase/rest";
 import { fail, ok } from "@/lib/security/api-response";
@@ -47,7 +47,7 @@ function eventData(row: Row, analysis: Row, plan: Row, quality: number) {
     trailing: record(plan.trailing).rule ?? (record(plan.trailing).enabled ? "Dynamic" : "Off"), expiresAt: row.expires_at ?? null,
     opportunityId: row.id, strategy: `Zerion deterministic calibrated ${String(plan.setupKey ?? "structure-momentum")}`,
     basis: [row.reason, `Quality ${quality}/100`, plan.probability != null ? `Calibrated probability ${plan.probability}% (n=${plan.probabilitySample ?? 0})` : `Probability collecting (n=${plan.probabilitySample ?? 0})`, `Suggested risk to reward 1:3`].filter(Boolean),
-    invalidation: plan.invalidation ?? null, continuouslyRevalidated: true, scanCadenceSeconds: 30,
+    invalidation: plan.invalidation ?? null, continuouslyRevalidated: true, scanCadenceSeconds: 60,
   };
 }
 function opportunityNotification(row: Row) {
@@ -75,7 +75,7 @@ export async function GET() {
     try { opportunities = await select("agent_opportunities", `status=eq.active&expires_at=gt.${encodeURIComponent(now)}&order=confidence.desc&limit=20`); }
     catch (error) { warnings.push(error instanceof Error ? error.message : "opportunity read failed"); }
 
-    const strongest = opportunities.filter(o=>passesHistoryFilter(o.analysis)).map((row) => {
+    const strongest = opportunities.filter(o=>eligible(o)).map((row) => {
       const analysis = record(row.analysis), plan = record(analysis.tradePlan);
       return { row, quality: Number(plan.qualityScore ?? row.confidence ?? 0), riskReward: Number(plan.riskReward ?? 0) };
     }).filter(({ row, quality, riskReward }) => Number(row.confidence) >= 70 && quality >= 74 && riskReward >= 3)

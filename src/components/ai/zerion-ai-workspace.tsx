@@ -14,6 +14,7 @@ export function ZerionAIWorkspace() {
     [error, warn] = useState(""),
     [busy, wait] = useState(false),
     [left, count] = useState<number>(),
+    [preview, setPreview] = useState<string>(),
     [image, attach] = useState<string>();
   const threadBox = useRef<HTMLDivElement>(null);
   const upload = useRef<HTMLInputElement>(null);
@@ -133,7 +134,7 @@ export function ZerionAIWorkspace() {
       >
         {image && (
           <div className="chat-preview">
-            <img alt="Attached chart" src={"data:image/jpeg;base64," + image} />
+            <img loading="lazy" decoding="async" alt="Attached chart" src={preview ?? "data:image/jpeg;base64," + image} />
             <button
               type="button"
               disabled={busy}
@@ -222,6 +223,7 @@ export function ZerionAIWorkspace() {
                 384,
                 224,
               );
+              setPreview(canvas.toDataURL("image/webp", 0.8));
               attach(canvas.toDataURL("image/jpeg", 0.86).split(",")[1]);
             } catch {
               warn("Couldn't read that image.");

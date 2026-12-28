@@ -26,7 +26,7 @@ export function PaymentReviewCenter(){
         <div><small>Upgrade</small><strong>{String(row.submitted_from_plan??"free")} → {String(row.requested_plan_name??row.plan_id)}</strong><span>₹{Number(row.amount_inr).toLocaleString("en-IN")}</span></div>
         <div><small>UTR</small><strong>{String(row.utr)}</strong><small>{String(row.payer_name??"")}</small><small>{String(row.payer_upi??"")}</small></div>
         <div><small>Status</small><strong>{String(row.status)}</strong></div>
-        <div className="zx-admin-proof"><small>Payment proof</small>{typeof row.payment_proof_data==="string"&&row.payment_proof_data.startsWith("data:image/")?<a href={row.payment_proof_data} target="_blank" rel="noreferrer"><img src={row.payment_proof_data} alt="Payment proof"/></a>:<span>No proof</span>}</div>
+        <div className="zx-admin-proof"><small>Payment proof</small>{typeof row.payment_proof_data==="string"&&row.payment_proof_data.startsWith("data:image/")?<a href={row.payment_proof_data} target="_blank" rel="noreferrer"><img loading="lazy" decoding="async" src={row.payment_proof_data} alt="Payment proof"/></a>:<span>No proof</span>}</div>
         <div className="zx-admin-review-actions"><button disabled={busy===row.id||row.status!=="pending"} onClick={()=>void review(String(row.id),"approve")}><CheckCircle2/>Approve & Unlock</button><button disabled={busy===row.id||row.status!=="pending"} onClick={()=>void review(String(row.id),"reject")}><XCircle/>Reject</button></div>
       </article>)}
       {!rows.length?<div className="panel">No payment requests yet.</div>:null}

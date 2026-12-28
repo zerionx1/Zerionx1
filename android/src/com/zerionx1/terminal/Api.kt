@@ -30,7 +30,15 @@ fun J.str(k: String) = if (isNull(k)) "" else optString(k)
 
 class Failure(val reason: String, val status: Int = 0, val code: String = "") : Exception(reason)
 
-class Api(context: Context) {
+class Api private constructor(context: Context) {
+  companion object {
+    @Volatile private var instance: Api? = null
+
+    fun shared(context: Context): Api =
+      instance
+        ?: synchronized(this) { instance ?: Api(context.applicationContext).also { instance = it } }
+  }
+
   val client =
     OkHttpClient.Builder()
       .followRedirects(false)
@@ -87,6 +95,22 @@ class Api(context: Context) {
     expiry = 0
   }
 
+  @Synchronized
+  fun restore() {
+    if (token.isNotBlank() && expiry > System.currentTimeMillis()) return
+    val until = prefs.getLong("until", 0)
+    if (until > System.currentTimeMillis() && prefs.contains("access")) {
+      val cached = runCatching { read("access") }.getOrNull()
+      if (!cached.isNullOrBlank()) {
+        config
+        token = cached
+        expiry = until
+        return
+      }
+    }
+    login()
+  }
+
   fun authorize(): String {
     val v = java.util.UUID.randomUUID().toString() + java.util.UUID.randomUUID().toString()
     save("pkce", v)
@@ -113,17 +137,40 @@ class Api(context: Context) {
         "password" -> obj("email" to email, "password" to password)
         else -> obj("refresh_token" to read("refresh"))
       }
-    val result = request("/token?grant_type=$grant", payload, auth = true) as J
+    val result =
+      try {
+        request("/token?grant_type=$grant", payload, auth = true) as J
+      } catch (f: Failure) {
+        if (
+          grant == "refresh_token" &&
+            f.status in listOf(400, 401, 403) &&
+            (f.code in
+              listOf(
+                "refresh_token_not_found",
+                "refresh_token_already_used",
+                "session_not_found",
+                "session_expired",
+                "user_banned",
+              ) || f.reason.contains("invalid refresh token", true))
+        ) {
+          clear()
+          throw Failure("Your session expired. Sign in again.", 401, "SESSION_REVOKED")
+        }
+        throw f
+      }
     val access = result.getString("access_token")
+    prefs.edit().remove("access").remove("until").commit()
     save("refresh", result.getString("refresh_token"))
     prefs.edit().remove("pkce").apply()
     val consent =
       if (grant == "refresh_token") null
       else obj("adult" to true, "policies" to true, "version" to config.getString("version"))
     request("/auth/sync", obj("accessToken" to access, "consent" to consent))
+    save("access", access)
     token = access
     expiry =
       System.currentTimeMillis() + minOf(result.optLong("expires_in", 3600), 3600) * 1000 - 90000
+    prefs.edit().putLong("until", expiry).apply()
   }
 
   fun india(query: String) =
@@ -141,12 +188,53 @@ class Api(context: Context) {
     body: J? = null,
     method: String = if (body == null) "GET" else "POST",
   ): Any {
-    if (System.currentTimeMillis() > expiry)
-      synchronized(this) { if (System.currentTimeMillis() > expiry) login() }
-    return request(path, body, method)
+    if (System.currentTimeMillis() > expiry) restore()
+    val used = token
+    try {
+      return request(path, body, method)
+    } catch (f: Failure) {
+      // Only a first-party auth failure may trigger a rotation. Never replay a write.
+      if (
+        f.status != 401 ||
+          f.code !in listOf("AUTH", "UNAUTHENTICATED", "AUTH_REQUIRED", "UNAUTHORIZED")
+      )
+        throw f
+      synchronized(this) { if (token == used && hasSession()) login() }
+      if (method != "GET")
+        throw Failure("Session refreshed. Check order history before submitting again.")
+      return request(path)
+    }
   }
 
   private fun request(
+    path: String,
+    body: J? = null,
+    method: String = if (body == null) "GET" else "POST",
+    auth: Boolean = false,
+  ): Any {
+    val safe = method == "GET" && !auth
+    for (attempt in 0..1) {
+      try {
+        return exchange(path, body, method, auth)
+      } catch (e: java.io.IOException) {
+        if (!safe || attempt > 0)
+          throw Failure(
+            if (safe) "Could not reach the server. Pull down to retry."
+            else if (
+              path.contains("trade") || path.contains("positions") || path.endsWith("/approve")
+            )
+              "Order status unknown. Check your broker and order history before retrying."
+            else "No server response. Please retry."
+          )
+      } catch (f: Failure) {
+        if (!safe || attempt > 0 || f.status !in listOf(502, 503, 504)) throw f
+      }
+      Thread.sleep(320)
+    }
+    throw Failure("Temporary service interruption.")
+  }
+
+  private fun exchange(
     path: String,
     body: J? = null,
     method: String = if (body == null) "GET" else "POST",
@@ -160,10 +248,18 @@ class Api(context: Context) {
     req
       .header("Origin", origin)
       .method(method, body?.toString()?.toRequestBody("application/json".toMediaType()))
-    client.newCall(req.build()).execute().use {
+    val call = client.newCall(req.build())
+    call
+      .timeout()
+      .timeout(
+        if (path.startsWith("/ai/chat") || path.contains("scan-now")) 60L
+        else if (method == "GET") 20L else 45L,
+        TimeUnit.SECONDS,
+      )
+    call.execute().use {
       val j =
         runCatching { J(it.body!!.string()) }.getOrNull()
-          ?: throw Failure("Server unavailable. Check your connection.")
+          ?: throw Failure("Service unavailable (HTTP ${it.code}). Try again shortly.", it.code)
       val e = j.optJSONObject("error")
       if (!it.isSuccessful || !j.optBoolean("ok", true))
         throw Failure(
@@ -174,7 +270,7 @@ class Api(context: Context) {
               ))
             .take(200),
           it.code,
-          e?.str("code") ?: "",
+          e?.str("code") ?: j.str("error_code"),
         )
       return j.opt("data") ?: j
     }

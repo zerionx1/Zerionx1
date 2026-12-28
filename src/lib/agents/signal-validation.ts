@@ -58,6 +58,7 @@ export async function resolveOpenSignalOutcomes() {
   ).catch(() => [])) as Row[];
   let resolved = 0,
     ambiguous = 0;
+  const byInstrument=new Map<string,ReturnType<typeof loadMarketCandles>>();
   for (const row of open) {
     const id = String(row.id ?? ""),
       instrument = String(row.instrument_id ?? row.symbol ?? ""),
@@ -67,23 +68,22 @@ export async function resolveOpenSignalOutcomes() {
       generated = Date.parse(String(row.generated_at ?? ""));
     if (!id || !instrument || !stop || !target) continue;
     const expires=Date.parse(String(row.expires_at??""));
-    if(Number.isFinite(expires)&&expires<=Date.now()){
-      await adminRest(`signal_outcomes?outcome=eq.open&id=eq.${encodeURIComponent(id)}`,{method:"PATCH",body:JSON.stringify({outcome:"expired",resolved_at:new Date().toISOString()})}).catch(()=>{});
-      continue;
-    }
+    const ended=Number.isFinite(expires)&&expires<=Date.now();
     let candles = [] as Awaited<
       ReturnType<typeof loadMarketCandles>
     >["candles"];
     try {
-      const loaded = await loadMarketCandles(instrument, "1m", 900, "scanner");
+      const job=byInstrument.get(instrument)??loadMarketCandles(instrument,"1m",900,"scanner");
+      byInstrument.set(instrument,job);
+      const loaded=await job;
       candles = loaded.candles.filter((c) => {
         const t = Date.parse(c.time);
-        return t >= generated && t <= Date.now();
+        return t >= generated && t <= Date.now() && (!Number.isFinite(expires)||t+60000<=expires);
       });
     } catch {}
     let touch = firstTouch(candles, side, stop, target),
       lastPrice: number | null = candles.at(-1)?.close ?? null;
-    if (!touch.touch) {
+    if (!touch.touch&&!ended) {
       const [q] = await quoteStore.list([instrument],"scanner").catch(() => []);
       if (executableQuote(q,instrument)&&Date.parse(q.timestamp)>=generated) {
         lastPrice = q.price;
@@ -100,7 +100,8 @@ export async function resolveOpenSignalOutcomes() {
       resolvedPrice: number | null = null;
     if (touch.touch === "target") {
       outcome = "win";
-      r = 3;
+      const risk=Math.abs(num(row.entry_price)-stop);
+      r = risk>0?Math.abs(target-num(row.entry_price))/risk:null;
       first = "target";
       resolvedPrice = target;
     } else if (touch.touch === "stop") {
@@ -114,6 +115,7 @@ export async function resolveOpenSignalOutcomes() {
       ambiguous++;
 
     }
+    if(!outcome&&ended)outcome="expired";
     if (!outcome) {
       if (lastPrice != null)
         await adminRest(`signal_outcomes?outcome=eq.open&id=eq.${encodeURIComponent(id)}`, {

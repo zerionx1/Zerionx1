@@ -26,7 +26,7 @@ it("rejects expired sessions before accessing private data", async () => {
   for (const res of await Promise.all([
     studies(req()),
     simulate(req()),
-    chat(),
+    chat(req()),
   ]))
     expect(res.status).toBe(401);
   expect(db.select).not.toHaveBeenCalled();
@@ -42,7 +42,7 @@ it("restores the latest thread in chronological order with the owner's quota", a
     { thread_id: "today", content: "question" },
   ]);
   db.adminRest.mockResolvedValue([{ used: 29 }]);
-  const data = (await (await chat()).json()).data;
+  const data = (await (await chat(req())).json()).data;
   expect(data.messages.map((m: { content: string }) => m.content)).toEqual([
     "question",
     "reply",
@@ -58,7 +58,7 @@ it("restores the latest thread in chronological order with the owner's quota", a
 });
 it("never exposes database errors", async () => {
   db.select.mockRejectedValue(new Error("internal failure"));
-  const response = await chat();
+  const response = await chat(req());
   expect(response.status).toBe(503);
   expect(await response.text()).not.toContain("internal failure");
 });

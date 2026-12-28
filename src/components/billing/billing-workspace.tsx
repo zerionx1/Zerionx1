@@ -87,7 +87,7 @@ export function BillingWorkspace({initialPlan}:{initialPlan?:string}){
             <input type="file" accept="image/*" onChange={async e=>{const f=e.target.files?.[0];if(!f)return;try{setProof(await compressProof(f));setMessage("")}catch(err){setMessage(err instanceof Error?err.message:"Could not process proof")}}}/>
             <small>Screenshot is compressed before submission and shown to admin for verification.</small>
           </label>
-          {proof?<img src={proof} alt="Payment proof preview" className="zx-proof-preview"/>:null}
+          {proof?<img loading="lazy" decoding="async" src={proof} alt="Payment proof preview" className="zx-proof-preview"/>:null}
           <button className="zx-primary-action" disabled={busy}><Upload className="mr-2 h-4 w-4"/>{busy?"Submitting…":"Submit payment for verification"}</button>
         </form>
         {message?<div className="zx-billing-message"><CheckCircle2/>{message}</div>:null}

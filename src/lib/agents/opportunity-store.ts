@@ -66,7 +66,7 @@ export async function persistScanOpportunities(result: ZerionScanResult) {
         antiOvertrading: {
           entryLockedUntilResolution: true,
           multipleQualifiedSymbols: true,
-          scanCadenceSeconds: 30,
+          scanCadenceSeconds: 60,
           minimumConfidence: 70,
           minimumQualityScore: 74,
           suggestedMinimumRiskReward: 3,

@@ -1,3 +1,4 @@
+import {measured} from "@/lib/observability/route-metrics";
 import { z } from "zod";
 import { currentUser, select, insert } from "@/lib/supabase/rest";
 import { fail, ok } from "@/lib/security/api-response";
@@ -44,7 +45,7 @@ async function library(uid: string) {
   const payload = (pref[0]?.payload ?? {}) as { items?: unknown[] };
   return (payload.items ?? []).filter(validSetting);
 }
-export async function GET(request: Request) {
+async function handleGET(request: Request) {
   const u = await currentUser().catch(() => null);
   if (!u) return fail("AUTH", "Sign in again.", 401);
   const q = new URL(request.url).searchParams;
@@ -86,7 +87,7 @@ export async function GET(request: Request) {
     return fail("CHART", "Chart data unavailable", 503);
   }
 }
-export async function POST(request: Request) {
+async function handlePOST(request: Request) {
   const u = await currentUser().catch(() => null);
   if (!u) return fail("AUTH", "Sign in again.", 401);
   const input = run.safeParse(await request.json().catch(() => null));
@@ -152,3 +153,7 @@ export async function POST(request: Request) {
     );
   return ok(report, 201);
 }
+
+export const GET=measured("studies.get",handleGET);
+
+export const POST=measured("studies.post",handlePOST);
