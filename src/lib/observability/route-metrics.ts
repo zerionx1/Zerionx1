@@ -1,3 +1,4 @@
+import { routeSpan } from "./otlp";
 import { after } from "next/server";
 import { getTracer } from "next/dist/server/lib/trace/tracer";
 import { log } from "./logger";
@@ -47,13 +48,21 @@ export function measured<A extends unknown[], R extends Response>(
         status !== 403
       ) {
         try {
+          const record = routeSpan(
+            name,
+            status,
+            durationMs,
+            traceId,
+            span?.spanContext().spanId,
+          );
           after(async () => {
             try {
               const { adminRest } = await import("@/lib/supabase/admin-rest");
-              await adminRest("rpc/zerion_timing", {
+              await adminRest("rpc/zx_record_span", {
                 method: "POST",
                 signal: AbortSignal.timeout(2000),
                 body: JSON.stringify({
+                  span_data: record,
                   path_key: name,
                   elapsed_ms: durationMs,
                   failed: status >= 500,

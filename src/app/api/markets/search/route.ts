@@ -1,3 +1,4 @@
+import {unstable_cache} from "next/cache";
 import {measured} from "@/lib/observability/route-metrics";
 import {publicSymbols} from "@/lib/market-data/public-catalog";
 import { NextRequest } from "next/server";
@@ -35,18 +36,31 @@ async function india(query: string, market?: MarketKind) {
 }
 
 async function crypto(query:string){return publicSymbols(query,()=>loadCrypto(query))}
+// Shared across server instances. Only public instrument metadata goes into the Data Cache.
+// Never use this cache for quotes, credentials, fills or order eligibility.
+const spotCatalog = unstable_cache(async () => {
+ const rows=(await getCoinDcxMarketDetails()).map(({pair,coindcx_name,base_currency_short_name,target_currency_short_name})=>({pair,coindcx_name,base_currency_short_name,target_currency_short_name}));
+ if(!rows.length)throw Error("Empty spot catalog");
+ return rows;
+},["spot-instruments-v1"],{revalidate:60});
+const futuresCatalog = unstable_cache(async () => {
+ const rows=await getCoinDcxFuturesActiveInstruments();
+ if(!Array.isArray(rows)||!rows.length)throw Error("Empty futures catalog");
+ return rows;
+},["futures-instruments-v1"],{revalidate:60});
 async function loadCrypto(query: string) {
+  const [spot,futures]=await Promise.all([spotCatalog().catch(()=>[]),futuresCatalog().catch(()=>[])]);
   const normalized = query.toUpperCase().replace(/[^A-Z0-9]/g, "");
   const out: MarketInstrument[] = [];
   try {
-    for (const row of await getCoinDcxMarketDetails()) {
+    for (const row of spot) {
       const pair = String(row.pair ?? ""), code = String(row.coindcx_name ?? ""), base = String(row.base_currency_short_name ?? ""), quote = String(row.target_currency_short_name ?? ""), symbol = /^B-[A-Z0-9]+_[A-Z0-9]+$/i.test(pair)?pair.slice(2).replace("_","/"):base && quote ? `${quote}/${base}` : code.replace("_", "/");
       if (!`${pair}${code}${base}${quote}${symbol}`.toUpperCase().replace(/[^A-Z0-9]/g, "").includes(normalized)) continue;
       out.push({ id: `coindcx:${pair || code}`, symbol, displayName: `${symbol} · Spot`, market: "crypto", exchange: "COINDCX", currency: symbol.split("/")[1] || base || "USDT", tickSize: 1e-8, lotSize: 1e-8, enabled: true, providerRequired: true });
     }
   } catch {}
   try {
-    for (const pair of await getCoinDcxFuturesActiveInstruments()) {
+    for (const pair of futures) {
       if (!pair.toUpperCase().replace(/[^A-Z0-9]/g, "").includes(normalized)) continue;
       const symbol = pair.replace(/^B-/i, "").replace("_", "/");
       out.push({ id: `coindcx-futures:${pair}`, symbol, displayName: `${symbol} · Perpetual`, market: "crypto", exchange: "COINDCX-FUTURES", currency: "USDT", tickSize: 1e-8, lotSize: 1e-6, enabled: true, providerRequired: true });

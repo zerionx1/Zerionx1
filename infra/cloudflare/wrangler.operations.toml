@@ -1,0 +1,12 @@
+name = "zerion-x1-operations"
+main = "operations.mjs"
+compatibility_date = "2026-06-01"
+compatibility_flags = ["fetch_redirect_error"]
+workers_dev = false
+[[kv_namespaces]]
+binding = "STORE"
+id = "6176918051084c1db8b373a6d40fa068"
+[triggers]
+crons = ["*/5 * * * *"]
+[observability]
+enabled = true

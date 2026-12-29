@@ -90,6 +90,7 @@ export async function getCoinDcxTicker() {
 
 export async function getCoinDcxMarketDetails() {
   const response = await fetch(`${API}/exchange/v1/markets_details`, {
+    signal: AbortSignal.timeout(5500),
     cache: "no-store",
   });
   return (await jsonOrThrow(response)) as CoinDcxMarketDetail[];
@@ -140,7 +141,7 @@ export async function getCoinDcxCandles(
 }
 
 export async function getCoinDcxFuturesActiveInstruments() {
-  const response=await fetch(`${API}/exchange/v1/derivatives/futures/data/active_instruments?margin_currency_short_name[]=USDT`,{cache:"no-store"});
+  const response=await fetch(`${API}/exchange/v1/derivatives/futures/data/active_instruments?margin_currency_short_name[]=USDT`,{signal:AbortSignal.timeout(5500),cache:"no-store"});
   return (await jsonOrThrow(response)) as string[];
 }
 export async function getCoinDcxFuturesTrades(pair:string) {

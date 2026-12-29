@@ -1,8 +1,22 @@
+import { adminRest } from "@/lib/supabase/admin-rest";
 export type DependencyState = "healthy" | "degraded" | "unavailable";
-export interface DependencyHealth { name: string; state: DependencyState; latencyMs?: number; detail?: string }
-export interface PlatformHealth { status: DependencyState; checkedAt: string; dependencies: DependencyHealth[] }
+export interface DependencyHealth {
+  name: string;
+  state: DependencyState;
+  latencyMs?: number;
+  detail?: string;
+}
+export interface PlatformHealth {
+  status: DependencyState;
+  checkedAt: string;
+  dependencies: DependencyHealth[];
+}
 export function aggregateHealth(items: DependencyHealth[]): PlatformHealth {
-  const status = items.some((x) => x.state === "unavailable") ? "unavailable" : items.some((x) => x.state === "degraded") ? "degraded" : "healthy";
+  const status = items.some((x) => x.state === "unavailable")
+    ? "unavailable"
+    : items.some((x) => x.state === "degraded")
+      ? "degraded"
+      : "healthy";
   return { status, checkedAt: new Date().toISOString(), dependencies: items };
 }
 
@@ -13,30 +27,50 @@ export interface FoundationHealthCheck {
   detail?: string;
 }
 
+let cached: { until: number; result: DependencyHealth[] } | undefined;
+let pending: Promise<DependencyHealth[]> | undefined;
+async function probe(): Promise<DependencyHealth[]> {
+  const start = Date.now();
+  try {
+    const [row] = await adminRest<{ scanned_at: string; quotes: number }[]>(
+      "zerion_scan_health?source=eq.scheduled&select=scanned_at,quotes&limit=1",
+      { signal: AbortSignal.timeout(2500) },
+    );
+    const age = Date.now() - Date.parse(row?.scanned_at ?? "");
+    return [
+      { name: "database", state: "healthy", latencyMs: Date.now() - start },
+      {
+        name: "market-scan",
+        state:
+          age >= -5000 && age <= 180000 && Number(row?.quotes) > 0
+            ? "healthy"
+            : "degraded",
+      },
+    ];
+  } catch {
+    return [
+      { name: "database", state: "unavailable", latencyMs: Date.now() - start },
+    ];
+  }
+}
+export async function dependencies() {
+  if (!cached || cached.until < Date.now()) {
+    pending ??= probe().finally(() => {
+      pending = undefined;
+    });
+    const result = await pending;
+    cached = { result, until: Date.now() + 10000 };
+  }
+  return [{ name: "web", state: "healthy" as const }, ...cached.result];
+}
 export async function getFoundationHealth(): Promise<FoundationHealthCheck[]> {
-  const startedAt = performance.now();
-  return [
-    {
-      name: "web",
-      status: "healthy",
-      latencyMs: Math.max(0, Math.round(performance.now() - startedAt)),
-      detail: "Next.js application process is responding.",
-    },
-    {
-      name: "database",
-      status: process.env.DATABASE_URL ? "degraded" : "unavailable",
-      latencyMs: 0,
-      detail: process.env.DATABASE_URL
-        ? "Configured but requires runtime connectivity verification."
-        : "DATABASE_URL is not configured.",
-    },
-    {
-      name: "execution",
-      status: process.env.EXECUTION_LIVE_ENABLED === "true" ? "degraded" : "healthy",
-      latencyMs: 0,
-      detail: process.env.EXECUTION_LIVE_ENABLED === "true"
-        ? "Live execution requested; worker and broker checks are still required."
-        : "Live execution is safely disabled.",
-    },
-  ];
+  return (await dependencies()).map((item) => ({
+    name: item.name,
+    status: item.state,
+    latencyMs: item.latencyMs ?? 0,
+    detail:
+      item.name === "market-scan"
+        ? "Scheduled quote acquisition"
+        : "API readiness",
+  }));
 }

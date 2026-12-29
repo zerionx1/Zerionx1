@@ -1,6 +1,15 @@
-import { NextResponse } from "next/server";
-import { aggregateHealth } from "@/lib/observability/health";
-export function GET() {
-  const health = aggregateHealth([{ name: "web", state: "healthy" }, { name: "live-execution", state: "degraded", detail: "disabled by default until verified providers are configured" }]);
-  return NextResponse.json(health, { status: health.status === "unavailable" ? 503 : 200 });
+import { dependencies, aggregateHealth } from "@/lib/observability/health";
+export async function GET() {
+  const health = aggregateHealth(await dependencies());
+  return Response.json(
+    {
+      ...health,
+      scope: "api-and-scanner",
+      release: process.env.VERCEL_GIT_COMMIT_SHA?.slice(0, 12),
+    },
+    {
+      status: health.status === "unavailable" ? 503 : 200,
+      headers: { "cache-control": "no-store" },
+    },
+  );
 }
