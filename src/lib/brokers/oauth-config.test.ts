@@ -78,3 +78,36 @@ test("one exchange, matching callback, native return, duplicate cannot overwrite
     expect(fields.get(k)).toBe(start.searchParams.get(k));
   expect(rest.mock.calls[1]![0]).toContain("oauth_claimed_at=is.null");
 });
+
+test("inactive segments return actionable native status without provider details", async () => {
+  vi.stubEnv("UPSTOX_CLIENT_ID", "client4");
+  vi.stubEnv("UPSTOX_CLIENT_SECRET", "secret");
+  const row = {
+    id: "test",
+    status: "authorizing",
+    metadata: {
+      oauth_started_at: new Date().toISOString(),
+      native_return: true,
+    },
+  };
+  rest
+    .mockResolvedValueOnce([row])
+    .mockResolvedValueOnce([row])
+    .mockResolvedValueOnce([row]);
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () =>
+      Response.json(
+        { errors: [{ errorCode: "UDAPI100058", message: "private" }] },
+        { status: 403 },
+      ),
+    ),
+  );
+  expect((await GET(req)).headers.get("location")).toBe(
+    "com.zerionx1.terminal://brokers?error=upstox_segments",
+  );
+  const patch = JSON.parse(rest.mock.calls[2]![1].body);
+  expect(patch.status).toBe("degraded");
+  expect(patch.metadata.oauth_error).toBe("UDAPI100058");
+  expect(JSON.stringify(patch)).not.toContain("private");
+});

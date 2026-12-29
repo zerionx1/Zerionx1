@@ -128,7 +128,11 @@ export async function GET(request: Request) {
         }),
       });
 
-    return finish("error=upstox_token");
+    return finish(
+      upstoxCode(tokenPayload) === "UDAPI100058"
+        ? "error=upstox_segments"
+        : "error=upstox_token",
+    );
   }
 
   const saved = await adminRest<Row[]>(filter, {

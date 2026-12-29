@@ -3,8 +3,8 @@ import { securityHeaders } from "./src/config/security-headers";
 const nextConfig: NextConfig = {
   outputFileTracingIncludes: {
     "/api/releases/android": [
-      "./public/downloads/Zerion-X1-9.apk",
       "./public/downloads/Zerion-X1-10.apk",
+      "./public/downloads/Zerion-X1-11.apk",
     ],
     "/api/markets/stream": [
       "./src/lib/market-data/providers/upstox/proto/*.proto",
@@ -32,7 +32,7 @@ const nextConfig: NextConfig = {
   async headers() {
     return [
       {
-        source: "/downloads/Zerion-X1-10.apk",
+        source: "/downloads/Zerion-X1-11.apk",
         headers: [
           {
             key: "Content-Type",
@@ -40,7 +40,7 @@ const nextConfig: NextConfig = {
           },
           {
             key: "Content-Disposition",
-            value: "attachment; filename=Zerion-X1-10.apk",
+            value: "attachment; filename=Zerion-X1-11.apk",
           },
         ],
       },

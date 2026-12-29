@@ -255,7 +255,11 @@ class MainActivity : Activity() {
     if (signed) {
       render()
       if (i.data?.host == "brokers" && i.data?.getQueryParameter("error") != null)
-        message("Upstox sign-in did not finish. Your Zerion session is still active.")
+        message(
+          if (i.data?.getQueryParameter("error") == "upstox_segments")
+            "Upstox reports no active trading segments. Check Trading segments in Upstox."
+          else "Upstox sign-in did not finish. Your Zerion session is still active."
+        )
       return
     }
     if (code == null && !api.hasSession()) {
@@ -2345,6 +2349,7 @@ class MainActivity : Activity() {
       list.removeView(placeholder)
       for (b in listOf("upstox", "coindcx", "exness-mt5")) card {
         val existing = rows.find { it.str("broker_key") == b }
+        val inactive = b == "upstox" && existing?.str("connectionIssue") == "segments_inactive"
         val expired = b == "upstox" && (upstoxExpired || existing?.str("status") == "expired")
         row {
           txt(
@@ -2358,7 +2363,8 @@ class MainActivity : Activity() {
             1f,
           )
           txt(
-              if (expired) "Session ended"
+              if (inactive) "Segments inactive"
+              else if (expired) "Session ended"
               else
                 when (existing?.str("status")) {
                   "connected" -> "Connected"
@@ -2373,6 +2379,17 @@ class MainActivity : Activity() {
             .setTextColor(wine)
         }
         divider()
+        if (inactive) {
+          txt("Upstox reported no active trading segments (UDAPI100058).", 15, true)
+          txt(
+            "Open Upstox → profile icon → Trading segments. Check the segment you need. If it already shows Active, contact Upstox support with this code.",
+            14,
+          )
+          btn("Upstox segment help") {
+            open("https://upstox.com/help-center/my-account/fando-and-commodity-segment/")
+          }
+          txt("Once active, reconnect below.", 13)
+        }
         val identity =
           listOf(existing?.str("accountName"), existing?.str("maskedId"))
             .filterNot { it.isNullOrBlank() }
@@ -2390,7 +2407,7 @@ class MainActivity : Activity() {
         }
         if (b == "upstox")
           btn(
-            if (expired) "Reconnect Upstox"
+            if (inactive || expired) "Reconnect Upstox"
             else if (connected) "Change Upstox account" else "Connect Upstox account",
             true,
           ) {

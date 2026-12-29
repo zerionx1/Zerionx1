@@ -56,6 +56,7 @@ export async function GET() {
       }catch{ /* Leave identity empty if the saved envelope is unreadable. */ }
     }
     return {
+      connectionIssue:row.broker_key==="upstox"&&row.status==="degraded"&&metadata?.oauth_error==="UDAPI100058"?"segments_inactive":null,
       accountName,maskedId,id:row.id,broker_key:row.broker_key,status:row.broker_key==="upstox"?linkStatus(row.status,metadata):row.status,display_name:row.display_name,updated_at:row.updated_at,
       metadata: metadata
         ? {
