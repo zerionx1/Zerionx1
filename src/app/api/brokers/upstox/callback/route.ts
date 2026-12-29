@@ -1,7 +1,7 @@
-import {accessExpiry} from "@/lib/brokers/native-link";
+import { accessExpiry } from "@/lib/brokers/native-link";
 import { NextResponse } from "next/server";
 
-import { callbackUrl } from "@/lib/brokers/oauth-config";
+import { callbackUrl, upstoxCode } from "@/lib/brokers/oauth-config";
 import { sealBrokerSecret } from "@/lib/brokers/token-vault";
 import { adminRest } from "@/lib/supabase/admin-rest";
 
@@ -32,27 +32,58 @@ export async function GET(request: Request) {
     return redirect(request, "error=upstox_oauth_state");
   }
 
-  const meta=connection.metadata as Row;
-  const finish=(query:string)=>meta.native_return===true
-    ? new NextResponse(null,{status:303,headers:{location:"com.zerionx1.terminal://brokers?"+query,"cache-control":"no-store","referrer-policy":"no-referrer"}})
-    : redirect(request,query);
-  const elapsed=Date.now()-Date.parse(String(meta.oauth_started_at));
+  const meta = connection.metadata as Row;
+  const finish = (query: string) =>
+    meta.native_return === true
+      ? new NextResponse(null, {
+          status: 303,
+          headers: {
+            location: "com.zerionx1.terminal://brokers?" + query,
+            "cache-control": "no-store",
+            "referrer-policy": "no-referrer",
+          },
+        })
+      : redirect(request, query);
+  const elapsed = Date.now() - Date.parse(String(meta.oauth_started_at));
 
-  const filter=`broker_connections?id=eq.${encodeURIComponent(String(connection.id))}&metadata->>oauth_state=eq.${encodeURIComponent(state)}`;
-  const abortLink=async(error:string)=>{
-    if(connection.status!=="connected")await adminRest(filter,{
-      method:"PATCH",body:JSON.stringify({status:"degraded",metadata:{provider:"upstox",oauth_error:error},updated_at:new Date().toISOString()})
-    }).catch(()=>undefined)
-    return finish("error="+error)
-  }
-  if(!code||!(elapsed>=0&&elapsed<=600000))return abortLink("upstox_oauth_state");
-  const clientId = process.env.UPSTOX_CLIENT_ID;
-  const clientSecret = process.env.UPSTOX_CLIENT_SECRET;
+  const filter = `broker_connections?id=eq.${encodeURIComponent(String(connection.id))}&metadata->>oauth_state=eq.${encodeURIComponent(state)}`;
+  const abortLink = async (error: string) => {
+    if (connection.status !== "connected")
+      await adminRest(
+        error === "upstox_oauth_state"
+          ? filter + "&metadata->>oauth_claimed_at=is.null"
+          : filter,
+        {
+          method: "PATCH",
+          body: JSON.stringify({
+            status: "degraded",
+            metadata: { provider: "upstox", oauth_error: error },
+            updated_at: new Date().toISOString(),
+          }),
+        },
+      ).catch(() => undefined);
+    return finish("error=" + error);
+  };
+  if (!code || !(elapsed >= 0 && elapsed <= 600000))
+    return abortLink("upstox_oauth_state");
+  const clientId = process.env.UPSTOX_CLIENT_ID?.trim();
+  const clientSecret = process.env.UPSTOX_CLIENT_SECRET?.trim();
 
   if (!clientId || !clientSecret) {
     return finish("error=upstox_not_configured");
   }
 
+  // Claim a single-use code before exchange so a duplicate redirect cannot overwrite success.
+  const claim = await adminRest<Row[]>(
+    filter + "&metadata->>oauth_claimed_at=is.null",
+    {
+      method: "PATCH",
+      body: JSON.stringify({
+        metadata: { ...meta, oauth_claimed_at: new Date().toISOString() },
+      }),
+    },
+  );
+  if (!claim?.length) return finish("error=upstox_oauth_state");
   const body = new URLSearchParams({
     code,
     client_id: clientId,
@@ -69,11 +100,13 @@ export async function GET(request: Request) {
         accept: "application/json",
         "content-type": "application/x-www-form-urlencoded",
       },
-      body,signal:AbortSignal.timeout(15000),
+      redirect: "error",
+      body,
+      signal: AbortSignal.timeout(15000),
       cache: "no-store",
     },
-  ).catch(()=>null);
-  if(!tokenResponse)return abortLink("upstox_token");
+  ).catch(() => null);
+  if (!tokenResponse) return abortLink("upstox_token");
 
   const tokenPayload = (await tokenResponse.json().catch(() => null)) as Record<
     string,
@@ -81,45 +114,44 @@ export async function GET(request: Request) {
   > | null;
 
   if (!tokenResponse.ok || !tokenPayload?.access_token) {
-    if(connection.status!=="connected")await adminRest<Row[]>(
-      filter,
-      {
+    if (connection.status !== "connected")
+      await adminRest<Row[]>(filter, {
         method: "PATCH",
         body: JSON.stringify({
           status: "degraded",
           metadata: {
             provider: "upstox",
-            oauth_error: "token_exchange_failed",
+            oauth_error: upstoxCode(tokenPayload) ?? "token_exchange_failed",
             updated_at: new Date().toISOString(),
           },
           updated_at: new Date().toISOString(),
         }),
-      },
-    );
+      });
 
     return finish("error=upstox_token");
   }
 
-  const saved=await adminRest<Row[]>(
-    filter,
-    {
-      method: "PATCH",
-      body: JSON.stringify({
-        status: "connected",
-        metadata: {
-          provider: "upstox",
-          account_name:String(tokenPayload.user_name??"").slice(0,96),
-          masked_id:tokenPayload.user_id?"••••"+String(tokenPayload.user_id).slice(-3):"",
-          token_envelope: sealBrokerSecret(tokenPayload),
-          token_expires_at:accessExpiry(tokenPayload.access_token),
-          connected_at: new Date().toISOString(),
-        },
-        updated_at: new Date().toISOString(),
-      }),
-    },
-  );
+  const saved = await adminRest<Row[]>(filter, {
+    method: "PATCH",
+    body: JSON.stringify({
+      status: "connected",
+      metadata: {
+        provider: "upstox",
+        account_name: String(tokenPayload.user_name ?? "").slice(0, 96),
+        masked_id: tokenPayload.user_id
+          ? "••••" + String(tokenPayload.user_id).slice(-3)
+          : "",
+        token_envelope: sealBrokerSecret(tokenPayload),
+        token_expires_at: accessExpiry(tokenPayload.access_token),
+        connected_at: new Date().toISOString(),
+      },
+      updated_at: new Date().toISOString(),
+    }),
+  });
 
-  const response = finish(saved.length?"connected=upstox":"error=upstox_oauth_state");
+  const response = finish(
+    saved.length ? "connected=upstox" : "error=upstox_oauth_state",
+  );
   response.cookies.delete("zx_broker_oauth");
   return response;
 }

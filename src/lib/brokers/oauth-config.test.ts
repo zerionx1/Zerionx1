@@ -1,0 +1,80 @@
+// @vitest-environment node
+import { afterEach, expect, test, vi } from "vitest";
+vi.mock("server-only", () => ({}));
+import { authorizationUrl, checkDialog } from "./oauth-config";
+import { GET } from "@/app/api/brokers/upstox/callback/route";
+const rest = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/supabase/admin-rest", () => ({ adminRest: rest }));
+vi.mock("@/lib/brokers/token-vault", () => ({
+  sealBrokerSecret: () => "sealed",
+}));
+const callback = "https://example.com/api/brokers/upstox/callback";
+const state = "12345678-1234-4567-8123-123456789abc";
+const req = new Request(callback + "?code=example&state=" + state);
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
+  rest.mockReset();
+});
+test("check registration once, discard provider error detail and do not use the user's state", async () => {
+  vi.stubEnv("UPSTOX_CLIENT_ID", " client1\n");
+  vi.stubEnv("UPSTOX_REDIRECT_URI", callback + "\n");
+  const f = vi.fn(async (_url: URL) =>
+    Response.json(
+      { errors: [{ error_code: "UDAPI100016", message: "sensitive" }] },
+      { status: 401 },
+    ),
+  );
+  vi.stubGlobal("fetch", f);
+  expect(await checkDialog(req)).toEqual({
+    status: "rejected",
+    code: "UDAPI100016",
+  });
+  await checkDialog(req);
+  expect(f).toHaveBeenCalledTimes(1);
+  const u = f.mock.calls[0]![0];
+  expect(u.searchParams.get("state")).not.toBe(state);
+  expect(u.searchParams.get("client_id")).toBe("client1");
+  expect(u.searchParams.get("redirect_uri")).toBe(callback);
+});
+test("do not follow redirects to untrusted hosts", async () => {
+  vi.stubEnv("UPSTOX_CLIENT_ID", "client2");
+  const f = vi.fn(async () => Response.redirect("https://example.org/"));
+  vi.stubGlobal("fetch", f);
+  expect(await checkDialog(req)).toEqual({ status: "unknown" });
+  expect(f).toHaveBeenCalledTimes(1);
+});
+test("one exchange, matching callback, native return, duplicate cannot overwrite", async () => {
+  vi.stubEnv("UPSTOX_CLIENT_ID", " client3 ");
+  vi.stubEnv("UPSTOX_CLIENT_SECRET", " secret\n");
+  vi.stubEnv("UPSTOX_REDIRECT_URI", callback + " ");
+  const row = {
+    id: "test",
+    status: "authorizing",
+    metadata: {
+      oauth_started_at: new Date().toISOString(),
+      native_return: true,
+    },
+  };
+  rest
+    .mockResolvedValueOnce([row])
+    .mockResolvedValueOnce([row])
+    .mockResolvedValueOnce([row])
+    .mockResolvedValueOnce([row])
+    .mockResolvedValueOnce([]);
+  const f = vi.fn(async (_url: string, _init: RequestInit) =>
+    Response.json({ access_token: "test" }),
+  );
+  vi.stubGlobal("fetch", f);
+  expect((await GET(req)).headers.get("location")).toBe(
+    "com.zerionx1.terminal://brokers?connected=upstox",
+  );
+  await GET(req);
+  expect(f).toHaveBeenCalledTimes(1);
+  const fields = f.mock.calls[0]![1].body as URLSearchParams;
+  expect(fields.get("client_secret")).toBe("secret");
+  const start = new URL(authorizationUrl(req, "upstox", state));
+  for (const k of ["redirect_uri", "client_id"])
+    expect(fields.get(k)).toBe(start.searchParams.get(k));
+  expect(rest.mock.calls[1]![0]).toContain("oauth_claimed_at=is.null");
+});
