@@ -268,6 +268,7 @@ class Candles(ctx: Context, val minutes: Int, val state: State = State()) : View
     paint.color = ink
     if (a.isEmpty()) {
       c.drawText(hint, (width - paint.measureText(hint)) / 2, height / 2f, paint)
+      positionLabels(c, width.toFloat(), d) { 30 * d }
       return
     }
     val high = a.maxOf { it.h }
@@ -389,6 +390,13 @@ class Candles(ctx: Context, val minutes: Int, val state: State = State()) : View
     c.drawText(fmt(last.c), w + 7 * d, at + 4 * d, paint)
     paint.color = ink
     c.drawText(if (offset > 0) "Past" else "IST", w + 7 * d, height - 6 * d, paint)
+    positionLabels(c, w, d, ::y)
+  }
+
+  private fun positionLabels(c: Canvas, w: Float, d: Float, y: (Double) -> Float) {
+    paint.textAlign = Paint.Align.LEFT
+    paint.style = Paint.Style.FILL
+    paint.typeface = Typeface.DEFAULT
     // Price and P&L use the same mark as Positions. Pin remote entries at an edge.
     val taken = mutableListOf<Float>()
     for (pos in positions.sortedBy { it.entry }) {
@@ -401,7 +409,7 @@ class Candles(ctx: Context, val minutes: Int, val state: State = State()) : View
           .filter { v -> v <= limit && taken.none { abs(it - v) < 43 * d } }
           .minByOrNull { abs(it - center) } ?: continue
       taken.add(cy)
-      val right = minOf(w - 2 * d, 200 * d)
+      val right = minOf(maxOf(w, minOf(width.toFloat(), 170 * d)) - 2 * d, 204 * d)
       if (right < 95 * d) continue
       val arrow =
         when {
@@ -410,6 +418,18 @@ class Candles(ctx: Context, val minutes: Int, val state: State = State()) : View
           else -> ""
         }
       val label = arrow + "Entry " + fmt(pos.entry)
+      val pnl = pos.caption()
+      val tint =
+        when {
+          "—" in pnl -> ink
+          "-" in pnl || "−" in pnl -> falling
+          else -> rising
+        }
+      if (center in 0f..height.toFloat() && abs(center - cy) > 3 * d) {
+        paint.color = wine
+        paint.strokeWidth = d
+        c.drawLine(right, cy, right + 5 * d, center, paint)
+      }
       paint.color = ink
       c.drawRoundRect(1 * d, cy - 19 * d, right, cy + 19 * d, 8 * d, 8 * d, paint)
       paint.color = ivory
@@ -421,7 +441,10 @@ class Candles(ctx: Context, val minutes: Int, val state: State = State()) : View
       }
       fit(label, cy - 4 * d, 10f)
       paint.typeface = Typeface.DEFAULT_BOLD
-      fit(pos.caption(), cy + 12 * d, 12f)
+      paint.color = tint
+      c.drawRoundRect(6 * d, cy, right - 44 * d, cy + 17 * d, 4 * d, 4 * d, paint)
+      paint.color = Color.WHITE
+      fit(pnl, cy + 12.5f * d, 12f)
       paint.typeface = Typeface.DEFAULT
       paint.color = gold
       c.drawLine(right - 40 * d, cy - 12 * d, right - 40 * d, cy + 12 * d, paint)

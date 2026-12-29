@@ -1,3 +1,4 @@
+import { after } from "next/server";
 import { getTracer } from "next/dist/server/lib/trace/tracer";
 import { log } from "./logger";
 
@@ -40,6 +41,32 @@ export function measured<A extends unknown[], R extends Response>(
         "zerion.duration_ms": durationMs,
         "zerion.p95_ms": summary.p95ms ?? 0,
       });
+      if (
+        process.env.NODE_ENV === "production" &&
+        status !== 401 &&
+        status !== 403
+      ) {
+        try {
+          after(async () => {
+            try {
+              const { adminRest } = await import("@/lib/supabase/admin-rest");
+              await adminRest("rpc/zerion_timing", {
+                method: "POST",
+                signal: AbortSignal.timeout(2000),
+                body: JSON.stringify({
+                  path_key: name,
+                  elapsed_ms: durationMs,
+                  failed: status >= 500,
+                }),
+              });
+            } catch {
+              log("warn", "timing.deferred", { name });
+            }
+          });
+        } catch {
+          // Outside a Next request, local timings remain available.
+        }
+      }
       log(status >= 500 ? "error" : "info", "route.complete", {
         name,
         traceId,

@@ -18,7 +18,7 @@ class MainActivity : Activity() {
   private val updates = mutableListOf<() -> Unit>()
   private val feed by lazy {
     Feed(api) { id, q ->
-      if (id == selected.id) chart?.tick(q)
+      if (id.equals(selected.id, true)) chart?.tick(q)
       if (!pending) {
         pending = true
         window.decorView.postOnAnimation {
@@ -28,6 +28,25 @@ class MainActivity : Activity() {
       }
     }
   }
+  private var foreground = false
+  private val inboxSignal = Runnable { if (signed && foreground) pollAlerts(rev) }
+  private val events by lazy {
+    AccountEvents(api) { topic ->
+      if (signed && foreground) {
+        if (topic == "broker" && page == "Brokers" && awaitingBroker) render()
+        if (topic == "idea" && page == "Ideas" && !busy) {
+          // Never discard a quantity being edited or invalidate an open confirmation.
+          notice.text = "New setup available  ·  Tap to refresh"
+          notice.visibility = View.VISIBLE
+          notice.setOnClickListener { refresh() }
+        }
+        ui.removeCallbacks(inboxSignal)
+        ui.postDelayed(inboxSignal, 450)
+      }
+    }
+  }
+  private var awaitingBroker = false
+  private var retryCount = 0
   private var pending = false
   private var chart: Candles? = null
   private var selected = watch.first()
@@ -229,8 +248,14 @@ class MainActivity : Activity() {
       i.data
         ?.takeIf { it.scheme == "com.zerionx1.terminal" && it.host == "auth" }
         ?.getQueryParameter("code")
+    if (i.data?.host == "brokers" && i.data?.getQueryParameter("connected") == "upstox") {
+      upstoxExpired = false
+      awaitingBroker = false
+    }
     if (signed) {
       render()
+      if (i.data?.host == "brokers" && i.data?.getQueryParameter("error") != null)
+        message("Upstox sign-in did not finish. Your Zerion session is still active.")
       return
     }
     if (code == null && !api.hasSession()) {
@@ -243,10 +268,25 @@ class MainActivity : Activity() {
       { if (code != null) api.login(code) else api.restore() },
       { reason ->
         restoring = false
-        render()
-        message(reason)
+        if (!api.hasSession()) {
+          render()
+          message(reason)
+        } else {
+          retryCount++
+          render()
+          val v = rev
+          if (retryCount <= 4)
+            ui.postDelayed(
+              {
+                if (rev == v && foreground && !signed && !restoring && api.hasSession())
+                  begin(Intent())
+              },
+              1500L shl (retryCount - 1),
+            )
+        }
       },
     ) {
+      retryCount = 0
       restoring = false
       signed = true
       render()
@@ -256,16 +296,24 @@ class MainActivity : Activity() {
   private var restoring = false
 
   override fun onStop() {
+    foreground = false
+    events.stop()
     super.onStop()
     feed.stop()
   }
 
   override fun onStart() {
     super.onStart()
-    if (signed) subscribe()
+    foreground = true
+    if (signed) {
+      if (awaitingBroker && page == "Brokers") render()
+      subscribe()
+      events.start()
+    } else if (!restoring && api.hasSession() && retryCount > 0) begin(Intent())
   }
 
   override fun onDestroy() {
+    events.stop()
     rev++
     ui.removeCallbacksAndMessages(null)
     feed.stop()
@@ -523,7 +571,8 @@ class MainActivity : Activity() {
   }
 
   private fun subscribe() {
-    if (signed && !isDestroyed) feed.start(watch.map { it.id }.toSet() + selected.id + extra)
+    if (signed && foreground && !isDestroyed)
+      feed.start(watch.map { it.id }.toSet() + selected.id + extra)
   }
 
   private fun LinearLayout.check(textLabel: String) =
@@ -558,7 +607,13 @@ class MainActivity : Activity() {
   }
 
   private fun authenticate() {
-    list.addView(WelcomeArt(this), LinearLayout.LayoutParams(-1, dp(120)))
+    list.addView(
+      WelcomeArt(this),
+      LinearLayout.LayoutParams(
+        -1,
+        dp(if (resources.configuration.screenHeightDp < 690) 126 else 158),
+      ),
+    )
     if (restoring) {
       card {
         txt("Opening your account…", 16, true)
@@ -570,9 +625,25 @@ class MainActivity : Activity() {
       }
       return
     }
-    if (api.hasSession()) list.btn("Retry saved session", true) { begin(Intent()) }
+    if (api.hasSession()) {
+      card {
+        txt("Your session is saved", 19, true)
+        txt(
+          if (retryCount <= 4) "Reconnecting securely…"
+          else "The server hasn’t responded. Your account is still saved on this device."
+        )
+        btn("Retry now", true) {
+          retryCount = 0
+          begin(Intent())
+        }
+        btn("Use a different account") {
+          confirm("Sign out on this device?", "Your positions will remain open.") { signOut() }
+        }
+      }
+      return
+    }
     card {
-      txt("Sign in", 22, true)
+      txt("Sign in to Zerion", 21, true)
       txt("Email address", 13, true)
       val email =
         field("you@example.com").apply {
@@ -584,6 +655,19 @@ class MainActivity : Activity() {
         field("Enter password", secret = true).apply {
           setAutofillHints(View.AUTOFILL_HINT_PASSWORD)
         }
+      pass.imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_DONE
+      txt("Show password", 13, true).apply {
+        gravity = Gravity.END or Gravity.CENTER_VERTICAL
+        minHeight = dp(36)
+        setTextColor(wine)
+        setOnClickListener {
+          val hidden = pass.transformationMethod is android.text.method.PasswordTransformationMethod
+          pass.transformationMethod =
+            if (hidden) null else android.text.method.PasswordTransformationMethod.getInstance()
+          pass.setSelection(pass.length())
+          text = if (hidden) "Hide password" else "Show password"
+        }
+      }
       val policies = check("I accept the Terms & Conditions and Risk Disclosure.")
       val age = check("I am 18 or older and consent to the Privacy Policy.")
       legal()
@@ -699,6 +783,7 @@ class MainActivity : Activity() {
         }
       }
 
+    if (signed && foreground) events.start() else events.stop()
     if (signed && page == "Zerion AI") {
       screenScroll = null
       list = root
@@ -786,6 +871,7 @@ class MainActivity : Activity() {
     fun clock() {
       if (v != rev) return
       updates.toList().forEach { it() }
+      if (foreground) chart?.postInvalidateOnAnimation()
       ui.postDelayed({ clock() }, 1000)
     }
     clock()
@@ -797,7 +883,7 @@ class MainActivity : Activity() {
     fun inbox() {
       if (v != rev) return
       pollAlerts(v)
-      ui.postDelayed({ inbox() }, 20000)
+      ui.postDelayed({ inbox() }, if (events.joined) 60000 else 15000)
     }
     ui.postDelayed({ inbox() }, 2000)
   }
@@ -1379,7 +1465,7 @@ class MainActivity : Activity() {
       val rows =
         all.filter { r ->
           r.optDouble("quantity", 0.0) != 0.0 &&
-            (!byChart || r.str("instrumentId") == selected.id) &&
+            (!byChart || r.str("instrumentId").equals(selected.id, true)) &&
             (tab != "Holdings" || r.str("market") == "indian-equity" && r.optDouble("quantity") > 0)
         }
       extra = rows.map { it.str("instrumentId") }.filter { it.isNotBlank() }.toSet()
@@ -1419,7 +1505,9 @@ class MainActivity : Activity() {
             r.str("quantity") +
               " " +
               (if (r.optDouble("quantity") == 1.0) "unit" else "units") +
-              " at market",
+              " at market\nEstimated P&L ₹" +
+              fmt(pnl(r)) +
+              " before costs",
           ) {
             submit("/paper/positions/close", obj("positionId" to r.str("id")))
           }
@@ -1572,7 +1660,25 @@ class MainActivity : Activity() {
           }
         }
         if (expanded) status.visibility = View.GONE
-        task({ api.call("/live/account?broker=" + broker) as J }, { status.txt(it) }) { data ->
+        task(
+          {
+            api.call("/live/account?broker=" + broker + if (inChart) "&view=positions" else "") as J
+          },
+          {
+            if (expanded) {
+              notice.text = it
+              notice.visibility = View.VISIBLE
+            }
+            status.txt(it)
+            if (it.contains("Reconnect Upstox")) upstoxExpired = true
+            status.btn(
+              if (it.contains("Connect") || it.contains("Reconnect")) "Connect account" else "Retry"
+            ) {
+              if (it.contains("Connect") || it.contains("Reconnect")) go("Brokers") else refresh()
+            }
+          },
+        ) { data ->
+          if (broker == "upstox") upstoxExpired = false
           val mt = broker == "exness-mt5"
           val coin = broker == "coindcx"
           if (mt && data.str("environment") != "real") {
@@ -1630,7 +1736,7 @@ class MainActivity : Activity() {
             val key = r.str("instrument_token")
             val wire =
               if (mt) "forex:" + name else if (coin) "coindcx-futures:" + name else "upstox:" + key
-            if (inChart && wire != selected.id) continue
+            if (inChart && !wire.equals(selected.id, true)) continue
             count++
             extra = extra + wire
             val entry =
@@ -1655,7 +1761,17 @@ class MainActivity : Activity() {
               else "Broker P&L " + fmt(result) + " " + ccy
             }
             fun closeLive() {
-              confirm("Real exit · " + broker, name + " × " + qty + " · " + r.str("product")) {
+              confirm(
+                "Real exit · " + broker,
+                name +
+                  " × " +
+                  qty +
+                  " · " +
+                  r.str("product") +
+                  "\n" +
+                  profit() +
+                  "\nExit with real money?",
+              ) {
                 submit("/live/positions/exit", exit)
               }
             }
@@ -1778,7 +1894,9 @@ class MainActivity : Activity() {
     }
   }
 
+  @Volatile private var brokerOpening = false
   private var managing = ""
+  private var upstoxExpired = false
 
   private fun brokers() {
     val placeholder = loading(list)
@@ -1793,6 +1911,7 @@ class MainActivity : Activity() {
       list.removeView(placeholder)
       for (b in listOf("upstox", "coindcx", "exness-mt5")) card {
         val existing = rows.find { it.str("broker_key") == b }
+        val expired = b == "upstox" && (upstoxExpired || existing?.str("status") == "expired")
         row {
           txt(
             when (b) {
@@ -1805,13 +1924,15 @@ class MainActivity : Activity() {
             1f,
           )
           txt(
-              when (existing?.str("status")) {
-                "connected" -> "Connected"
-                "authorizing" -> "Sign-in pending"
-                null,
-                "" -> "Not linked"
-                else -> "Needs attention"
-              },
+              if (expired) "Session ended"
+              else
+                when (existing?.str("status")) {
+                  "connected" -> "Connected"
+                  "authorizing" -> "Finish sign-in"
+                  null,
+                  "" -> "Not linked"
+                  else -> "Needs attention"
+                },
               13,
               true,
             )
@@ -1823,7 +1944,8 @@ class MainActivity : Activity() {
             .filterNot { it.isNullOrBlank() }
             .joinToString("  ·  ")
         if (identity.isNotBlank()) txt(identity, 15, true)
-        val connected = existing?.str("status") == "connected"
+        val connected = !expired && existing?.str("status") == "connected"
+        if (b == "upstox" && existing?.str("status") != "authorizing") awaitingBroker = false
         if (connected) {
           btn("View account", true) { go("Account") }
           btn("Manage connection") {
@@ -1834,16 +1956,24 @@ class MainActivity : Activity() {
         }
         if (b == "upstox")
           btn(
-            if (existing?.str("status") == "connected") "Change Upstox account"
-            else "Connect Upstox account",
+            if (expired) "Reconnect Upstox"
+            else if (connected) "Change Upstox account" else "Connect Upstox account",
             true,
           ) {
+            if (brokerOpening) return@btn
+            brokerOpening = true
             task({
-              api.call("/brokers", obj("brokerKey" to "upstox", "nativeReturn" to true)) as J
+              try {
+                api.call("/brokers", obj("brokerKey" to "upstox", "nativeReturn" to true)) as J
+              } finally {
+                brokerOpening = false
+              }
             }) { resp ->
               val url = Uri.parse(resp.str("authorizationUrl"))
-              if (url.scheme == "https" && url.host == "api.upstox.com") open(url.toString())
-              else message("Authorization unavailable")
+              if (url.scheme == "https" && url.host == "api.upstox.com") {
+                awaitingBroker = true
+                open(url.toString())
+              } else message("Authorization unavailable")
             }
           }
         else {
@@ -1912,9 +2042,9 @@ class MainActivity : Activity() {
   }
 
   private fun pollAlerts(v: Int) {
-    if (v != rev || !signed || !hasWindowFocus()) return
+    if (v != rev || !signed || !foreground) return
     task({ (api.call("/notifications/inbox") as J).opt("notifications").rows() }, {}) { rows ->
-      postInbox(this, rows, 120000L)
+      if (foreground) postInbox(this, rows, 1200000L)
     }
   }
 
@@ -1927,7 +2057,7 @@ class MainActivity : Activity() {
         requestPermissions(arrayOf("android.permission.POST_NOTIFICATIONS"), 1)
       }
     list.txt(
-      "Alerts report fills and risk events. Trade ideas are proposals for review. Alerts update immediately on inbox refresh. Android also checks periodically in the background when permitted."
+      "Alerts report fills and risk events. Trade ideas are proposals for review. Open a trade idea to review it. Background checks depend on Android."
     )
     list.row {
       btn("Trade ideas", true, 1f) { go("Ideas") }
@@ -2223,6 +2353,7 @@ class MainActivity : Activity() {
         .contentDescription = "New conversation"
     }
     val quota = root.txt("Trading assistant  ·  30 questions per day", 13)
+    quota.setTextColor(wine)
     val log = box().apply { setPadding(dp(2), dp(8), dp(2), dp(8)) }
     val panel = ScrollView(this).apply { addView(log) }
     root.addView(panel, LinearLayout.LayoutParams(-1, 0, 1f))
@@ -2251,6 +2382,29 @@ class MainActivity : Activity() {
     fun hint(s: String) {
       info.text = s
       info.visibility = if (s.isBlank()) View.GONE else View.VISIBLE
+    }
+    if (image != null) {
+      val thumb =
+        ImageView(this).apply {
+          contentDescription = "Chart preview"
+          scaleType = ImageView.ScaleType.FIT_CENTER
+        }
+      root.addView(thumb, LinearLayout.LayoutParams(-1, dp(82)))
+      val file = image!!
+      task(
+        {
+          val data = android.util.Base64.decode(file, android.util.Base64.DEFAULT)
+          BitmapFactory.decodeByteArray(
+            data,
+            0,
+            data.size,
+            BitmapFactory.Options().apply { inSampleSize = 4 },
+          )
+        },
+        {},
+      ) {
+        thumb.setImageBitmap(it)
+      }
     }
     if (image != null || note != null)
       root.row {
@@ -2308,8 +2462,11 @@ class MainActivity : Activity() {
         if (
           image == null &&
             note == null &&
-            Regex("execute|place.*trade|trade karo|trade lo|find a setup", RegexOption.IGNORE_CASE)
-              .containsMatchIn(q)
+            Regex(
+                "^(?:please )?(?:execute (?:a |this |my )?(?:trade|order)|place (?:a |this |my )?(?:trade|order)|trade karo|trade lo|find a setup)[.! ]*$",
+                RegexOption.IGNORE_CASE,
+              )
+              .matches(q)
         ) {
           input.text.clear()
           scan()
@@ -2404,6 +2561,35 @@ class MainActivity : Activity() {
       note = a.note
       image = a.jpeg
       attachLabel = a.label
+      render()
+    }
+  }
+
+  private fun signOut() {
+    signed = false
+    retryCount = 0
+    awaitingBroker = false
+    upstoxExpired = false
+    feed.stop()
+    events.stop()
+    cancelInbox(this)
+    feed.ticks.clear()
+    managing = ""
+    resetChat()
+    tickets.clear()
+    drawings.clear()
+    lastAction = ""
+    lots.clear()
+    selected = watch.first()
+    masked = false
+    section = "Active"
+    mode = "paper"
+    page = "Home"
+    stack.clear()
+    restoring = true
+    render()
+    task({ api.clear() }) {
+      restoring = false
       render()
     }
   }
@@ -2527,28 +2713,7 @@ class MainActivity : Activity() {
       btn("Notification settings") { notices() }
       legal()
     }
-    list.btn("Sign out") {
-      confirm("Sign out?", "Your positions will remain open.") {
-        signed = false
-        mode = "paper"
-        feed.stop()
-        feed.ticks.clear()
-        managing = ""
-        api.clear()
-        cancelInbox(this)
-        resetChat()
-        image = null
-        prompt = ""
-        tickets.clear()
-        drawings.clear()
-        lastAction = ""
-        section = "Active"
-        lots.clear()
-        selected = watch.first()
-        masked = false
-        go("Home")
-      }
-    }
+    list.btn("Sign out") { confirm("Sign out?", "Your positions will remain open.") { signOut() } }
   }
 
   private var underlying = "NIFTY 50"

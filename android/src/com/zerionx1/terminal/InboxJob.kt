@@ -60,7 +60,7 @@ fun postInbox(ctx: Context, rows: List<J>, window: Long) =
   with(ctx) {
     val seen = getSharedPreferences("seen", 0)
     rows.take(10).forEach { r ->
-      val id = r.str("id")
+      val id = r.str("opportunity_id").let { if (it.isNotBlank()) "idea:" + it else r.str("id") }
       if (id.isNotBlank() && r.str("read_at").isBlank() && !seen.getBoolean(id, false)) {
 
         val age =

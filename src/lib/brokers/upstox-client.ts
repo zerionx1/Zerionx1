@@ -64,6 +64,7 @@ async function upstoxFetch(
   try {
     response = await fetch(`${base}${path}`, {
       ...init,
+      signal:init?.signal??AbortSignal.timeout(init?.method==="POST"?25000:12000),
       headers: {
         Accept: "application/json",
         Authorization: `Bearer ${accessToken}`,

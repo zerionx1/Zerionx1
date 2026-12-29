@@ -1,3 +1,4 @@
+import {accessExpiry} from "@/lib/brokers/native-link";
 import { NextResponse } from "next/server";
 
 import { callbackUrl } from "@/lib/brokers/oauth-config";
@@ -36,8 +37,15 @@ export async function GET(request: Request) {
     ? new NextResponse(null,{status:303,headers:{location:"com.zerionx1.terminal://brokers?"+query,"cache-control":"no-store","referrer-policy":"no-referrer"}})
     : redirect(request,query);
   const elapsed=Date.now()-Date.parse(String(meta.oauth_started_at));
-  if(!code||!(elapsed>=0&&elapsed<=600000))return finish("error=upstox_oauth_state");
+
   const filter=`broker_connections?id=eq.${encodeURIComponent(String(connection.id))}&metadata->>oauth_state=eq.${encodeURIComponent(state)}`;
+  const abortLink=async(error:string)=>{
+    if(connection.status!=="connected")await adminRest(filter,{
+      method:"PATCH",body:JSON.stringify({status:"degraded",metadata:{provider:"upstox",oauth_error:error},updated_at:new Date().toISOString()})
+    }).catch(()=>undefined)
+    return finish("error="+error)
+  }
+  if(!code||!(elapsed>=0&&elapsed<=600000))return abortLink("upstox_oauth_state");
   const clientId = process.env.UPSTOX_CLIENT_ID;
   const clientSecret = process.env.UPSTOX_CLIENT_SECRET;
 
@@ -65,7 +73,7 @@ export async function GET(request: Request) {
       cache: "no-store",
     },
   ).catch(()=>null);
-  if(!tokenResponse)return finish("error=upstox_token");
+  if(!tokenResponse)return abortLink("upstox_token");
 
   const tokenPayload = (await tokenResponse.json().catch(() => null)) as Record<
     string,
@@ -103,6 +111,7 @@ export async function GET(request: Request) {
           account_name:String(tokenPayload.user_name??"").slice(0,96),
           masked_id:tokenPayload.user_id?"••••"+String(tokenPayload.user_id).slice(-3):"",
           token_envelope: sealBrokerSecret(tokenPayload),
+          token_expires_at:accessExpiry(tokenPayload.access_token),
           connected_at: new Date().toISOString(),
         },
         updated_at: new Date().toISOString(),

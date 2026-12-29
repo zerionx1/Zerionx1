@@ -85,8 +85,7 @@ class Feed(val api: Api, val change: (String, Tick) -> Unit) {
     fun connect(dcx: Boolean) {
       if (g != generation) return
       val url =
-        if (dcx) "wss://stream.coindcx.com/socket.io/?EIO=3&transport=websocket"
-        else api.config.getString("stream")
+        if (dcx) "wss://stream.coindcx.com/socket.io/?EIO=3&transport=websocket" else api.streamUrl
       if (!url.startsWith("wss://")) return
       val listener =
         object : WebSocketListener() {
@@ -185,7 +184,7 @@ class Feed(val api: Api, val change: (String, Tick) -> Unit) {
         .start()
     }
     startIndia()
-    if (api.config.optString("stream").startsWith("wss://")) connect(false)
+    if (api.streamUrl.startsWith("wss://")) connect(false)
     if (keys.any { it.startsWith("coindcx") }) connect(true)
   }
 }

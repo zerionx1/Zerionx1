@@ -1,3 +1,4 @@
+import {linkStatus} from "@/lib/brokers/native-link";
 import { brokerCatalog } from "@/config/brokers";
 import {
   authorizationUrl,
@@ -55,7 +56,7 @@ export async function GET() {
       }catch{ /* Leave identity empty if the saved envelope is unreadable. */ }
     }
     return {
-      accountName,maskedId,id:row.id,broker_key:row.broker_key,status:row.status,display_name:row.display_name,updated_at:row.updated_at,
+      accountName,maskedId,id:row.id,broker_key:row.broker_key,status:row.broker_key==="upstox"?linkStatus(row.status,metadata):row.status,display_name:row.display_name,updated_at:row.updated_at,
       metadata: metadata
         ? {
             provider: metadata.provider,

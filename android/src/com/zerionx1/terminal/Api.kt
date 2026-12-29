@@ -65,13 +65,15 @@ class Api private constructor(context: Context) {
         }
         .generateKey()
 
-  private fun save(k: String, value: String) {
+  private fun encrypted(value: String): String {
     val c = Cipher.getInstance("AES/GCM/NoPadding")
     c.init(Cipher.ENCRYPT_MODE, key())
-    prefs
-      .edit()
-      .putString(k, Base64.encodeToString(c.iv + c.doFinal(value.toByteArray()), Base64.NO_WRAP))
-      .commit()
+    return Base64.encodeToString(c.iv + c.doFinal(value.toByteArray()), Base64.NO_WRAP)
+  }
+
+  private fun save(k: String, value: String) {
+    if (!prefs.edit().putString(k, encrypted(value)).commit())
+      throw Failure("Could not save a secure session on this device.")
   }
 
   private fun read(k: String): String {
@@ -84,7 +86,27 @@ class Api private constructor(context: Context) {
 
   @Volatile private var token = ""
   @Volatile private var expiry = 0L
-  val config by lazy { request("/auth/mobile") as J }
+  private val config by lazy {
+    (request("/auth/mobile") as J).also {
+      prefs.edit().putString("stream", it.str("stream")).apply()
+    }
+  }
+  val streamUrl
+    get() = prefs.getString("stream", "").orEmpty()
+
+  fun currentAccess() = token
+
+  fun eventsRequest(): Request {
+    restore()
+    val uri = android.net.Uri.parse(config.getString("url"))
+    require(uri.scheme == "https" && uri.host?.endsWith(".supabase.co") == true)
+    val endpoint =
+      "wss://" +
+        uri.host +
+        "/realtime/v1/websocket?vsn=1.0.0&apikey=" +
+        android.net.Uri.encode(config.getString("key"))
+    return Request.Builder().url(endpoint).build()
+  }
 
   fun hasSession() = prefs.contains("refresh")
 
@@ -102,12 +124,12 @@ class Api private constructor(context: Context) {
     if (until > System.currentTimeMillis() && prefs.contains("access")) {
       val cached = runCatching { read("access") }.getOrNull()
       if (!cached.isNullOrBlank()) {
-        config
         token = cached
         expiry = until
         return
       }
     }
+    if (!hasSession()) throw Failure("Sign in again.", 401, "SESSION_REVOKED")
     login()
   }
 
@@ -159,18 +181,31 @@ class Api private constructor(context: Context) {
         throw f
       }
     val access = result.getString("access_token")
-    prefs.edit().remove("access").remove("until").commit()
-    save("refresh", result.getString("refresh_token"))
-    prefs.edit().remove("pkce").apply()
+    val rotated = encrypted(result.getString("refresh_token"))
+    // Persist a rotated refresh credential before a potentially flaky sync.
+    if (
+      grant == "refresh_token" &&
+        !prefs.edit().putString("refresh", rotated).remove("access").remove("until").commit()
+    )
+      throw Failure("Could not save the refreshed session.")
     val consent =
       if (grant == "refresh_token") null
       else obj("adult" to true, "policies" to true, "version" to config.getString("version"))
     request("/auth/sync", obj("accessToken" to access, "consent" to consent))
-    save("access", access)
-    token = access
-    expiry =
+    val until =
       System.currentTimeMillis() + minOf(result.optLong("expires_in", 3600), 3600) * 1000 - 90000
-    prefs.edit().putLong("until", expiry).apply()
+    if (
+      !prefs
+        .edit()
+        .putString("access", encrypted(access))
+        .putString("refresh", rotated)
+        .remove("pkce")
+        .putLong("until", until)
+        .commit()
+    )
+      throw Failure("Could not save the session.")
+    token = access
+    expiry = until
   }
 
   fun india(query: String) =
@@ -253,7 +288,7 @@ class Api private constructor(context: Context) {
       .timeout()
       .timeout(
         if (path.startsWith("/ai/chat") || path.contains("scan-now")) 60L
-        else if (method == "GET") 20L else 45L,
+        else if (path == "/auth/mobile") 7L else if (method == "GET") 20L else 45L,
         TimeUnit.SECONDS,
       )
     call.execute().use {

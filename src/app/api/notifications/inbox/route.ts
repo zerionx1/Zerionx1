@@ -1,6 +1,6 @@
 import {eligible} from "@/lib/agents/eligible";
 import {sizes} from "@/lib/agents/sizing";
-import { currentUser, select, update } from "@/lib/supabase/rest";
+import { currentUser, select, update, supabaseRest } from "@/lib/supabase/rest";
 import { fail, ok } from "@/lib/security/api-response";
 
 type Row = Record<string, unknown>;
@@ -66,14 +66,11 @@ function opportunityNotification(row: Row) {
 
 export async function GET() {
   try {
-    const user = await currentUser(), warnings: string[] = [], now = new Date().toISOString();
-    let persisted: Row[] = [];
-    try { persisted = await select("user_notifications", `owner_id=eq.${user.id}&order=created_at.desc&limit=100`); }
-    catch (error) { warnings.push(error instanceof Error ? error.message : "notification read failed"); }
-
-    let opportunities: Row[] = [];
-    try { opportunities = await select("agent_opportunities", `status=eq.active&expires_at=gt.${encodeURIComponent(now)}&order=confidence.desc&limit=20`); }
-    catch (error) { warnings.push(error instanceof Error ? error.message : "opportunity read failed"); }
+    const user = await currentUser(), now = new Date().toISOString();
+    const [persisted, opportunities] = await Promise.all([
+      select("user_notifications", `owner_id=eq.${user.id}&order=created_at.desc&limit=100`),
+      select("agent_opportunities", `status=eq.active&expires_at=gt.${encodeURIComponent(now)}&order=confidence.desc&limit=20`)
+    ]);
 
     const strongest = opportunities.filter(o=>eligible(o)).map((row) => {
       const analysis = record(row.analysis), plan = record(analysis.tradePlan);
@@ -83,19 +80,25 @@ export async function GET() {
 
     // Reads never create alerts. Reconcile the latest active plan with the saved read state.
     const existing=new Map(persisted.filter(r=>r.opportunity_id).map(r=>[String(r.opportunity_id),r]));
-    const estimates=await sizes(strongest.map(x=>x.row)).catch(()=>new Map());
+    const [estimates,receipts]=await Promise.all([
+      sizes(strongest.map(x=>x.row)).catch(()=>new Map()),
+      strongest.length ? select("zerion_idea_receipts", `owner_id=eq.${user.id}&opportunity_id=in.(${strongest.map(x=>x.row.id).join(",")})&select=opportunity_id,read_at`) : Promise.resolve([])
+    ]);
     const ideas=strongest.map(({row})=>{
       const saved=existing.get(String(row.id)),next=opportunityNotification(row);
       const size=estimates.get(String(row.id));if(size)next.event_data={...record(next.event_data),quantity:size.quantity};
-      return saved?{...next,id:saved.id,read_at:saved.read_at}:next;
+      return {...next,id:saved?.id??next.id,read_at:saved?.read_at??receipts.find(x=>x.opportunity_id===row.id)?.read_at??null};
     });
     const notifications=dedupe([...ideas,...persisted.filter(r=>!r.opportunity_id)])
       .sort((a,b)=>Date.parse(String(b.created_at))-Date.parse(String(a.created_at))).slice(0,100);
-    return warnings.length?fail("INBOX_UNAVAILABLE","Please refresh your inbox.",503):ok({notifications});
-  } catch (error) {
-    return fail("NOTIFICATION_INBOX_FAILED", error instanceof Error ? error.message : "Unable to load notifications", 400);
+    return ok({notifications});
+  } catch {
+    return fail("INBOX_UNAVAILABLE","Please refresh your inbox.",503);
   }
 }
+
+const uuid=/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
+const markIdeas=(idea:string|null)=>supabaseRest("rpc/zerion_mark_ideas",{method:"POST",body:JSON.stringify({idea})});
 
 export async function PATCH(request: Request) {
   try {
@@ -104,18 +107,21 @@ export async function PATCH(request: Request) {
     const now = new Date().toISOString();
     if (body?.all === true) {
       await update("user_notifications", `owner_id=eq.${user.id}&read_at=is.null`, { read_at: now });
+      await markIdeas(null);
       return ok({ updated: true, all: true });
     }
-    if (!body?.id) return fail("VALIDATION_ERROR", "Notification id is required", 400);
+    if (typeof body?.id !== "string") return fail("VALIDATION_ERROR", "Notification id is required", 400);
     if (body.id.startsWith("opportunity:")) {
       const opportunityId = body.id.slice("opportunity:".length);
-      if (!opportunityId) return fail("VALIDATION_ERROR", "Opportunity id is required", 400);
+      if (!uuid.test(opportunityId)) return fail("VALIDATION_ERROR", "Opportunity id is required", 400);
       await update("user_notifications", `owner_id=eq.${user.id}&opportunity_id=eq.${encodeURIComponent(opportunityId)}`, { read_at: now });
+      await markIdeas(opportunityId);
       return ok({ updated: true, opportunityId });
     }
+    if (!uuid.test(body.id)) return fail("VALIDATION_ERROR", "Invalid notification id", 400);
     await update("user_notifications", `id=eq.${encodeURIComponent(body.id)}&owner_id=eq.${user.id}`, { read_at: now });
     return ok({ updated: true });
-  } catch (error) {
-    return fail("NOTIFICATION_UPDATE_FAILED", error instanceof Error ? error.message : "Unable to update notification", 400);
+  } catch {
+    return fail("NOTIFICATION_UPDATE_FAILED", "Unable to update notification", 503);
   }
 }
