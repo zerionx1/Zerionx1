@@ -308,6 +308,7 @@ class MainActivity : Activity() {
     foreground = true
     AlertSession.visible = true
     if (signed) {
+      offerSession()
       if (awaitingBroker && page == "Brokers") render()
       subscribe()
       events.start()
@@ -333,7 +334,8 @@ class MainActivity : Activity() {
       "Options" to "Option chain",
       "Ideas" to "Trade ideas",
       "Risk" to "Risk limits",
-      "History" to "Order history",
+      "History" to "Trade history",
+      "Zerion AI" to "Alex",
       "Account" to "My account",
     )
 
@@ -534,7 +536,7 @@ class MainActivity : Activity() {
     list.txt("Quick actions", 18, true)
     list.row {
       tile("Options", "Options")
-      tile("Zerion AI", "AI chat")
+      tile("Zerion AI", "Alex")
       tile("History", "History")
     }
     list.row {
@@ -843,26 +845,14 @@ class MainActivity : Activity() {
 
   private fun offerSession() {
     if (
-      !foreground ||
-        !signed ||
-        AlertSession.active ||
+      !signed ||
+        !foreground ||
         !getSystemService(NotificationManager::class.java).areNotificationsEnabled()
     )
       return
-    val pref = getSharedPreferences("ui", 0)
-    if (pref.getBoolean("sessionAsked9", false)) return
-    pref.edit().putBoolean("sessionAsked9", true).apply()
-    AlertDialog.Builder(this)
-      .setTitle("Alerts outside Zerion")
-      .setMessage(
-        "Keep trade ideas, fills and risk alerts connected for up to five hours? This uses mobile data and battery. Stop anytime from the notification."
-      )
-      .setNegativeButton("Later", null)
-      .setPositiveButton("Start alerts") { _, _ ->
-        runCatching { startForegroundService(Intent(this, AlertSession::class.java)) }
-          .onFailure { message("Start live alerts from Alerts.") }
-      }
-      .show()
+    scheduleInbox(this)
+    if (!AlertSession.active && getSharedPreferences("ui", 0).getBoolean("background", true))
+      runCatching { startForegroundService(Intent(this, AlertSession::class.java)) }
   }
 
   private fun askAlerts() {
@@ -1320,8 +1310,10 @@ class MainActivity : Activity() {
                     it.optString("message", "Request submitted. Check positions.") +
                     " " +
                     it.str("proposalId").take(8)
-                if (it.has("watch")) go("History")
-                else if (page == "Chart") render()
+                if (it.has("watch")) {
+                  ledgerTab = "Pending"
+                  go("History")
+                } else if (page == "Chart") render()
                 else {
                   section = "Active"
                   go("P&L")
@@ -1510,6 +1502,7 @@ class MainActivity : Activity() {
         if (candles.isEmpty()) plot.unavailable()
         else {
           plot.history(candles)
+          feed.ticks[m.id]?.takeIf { it.fresh() }?.let { plot.tick(it) }
           plot.studies(rows)
         }
         val plots = rows.opt("plots").rows()
@@ -1963,7 +1956,88 @@ class MainActivity : Activity() {
       }
       .getOrDefault("—")
 
+  private var ledgerTab = "Trades"
+
   private fun history() {
+    list.chips {
+      listOf("Trades", "Orders", "Pending").forEach { t ->
+        btn(t, ledgerTab == t) {
+          ledgerTab = t
+          render()
+        }
+      }
+    }
+    if (mode == "live" && ledgerTab != "Pending") {
+      list.txt("Upstox  ·  Today  ·  IST", 14, true)
+      task({ api.call("/live/account?broker=upstox&view=ledger") as J }) { data ->
+        if (ledgerTab == "Trades") {
+          val positions = data.opt("positions").rows()
+          for (r in positions) card {
+            txt(
+              r.str("trading_symbol").ifEmpty { r.str("tradingsymbol") } +
+                " · " +
+                r.str("exchange"),
+              16,
+              true,
+            )
+            txt(
+              "Bought " +
+                r.str("buy_quantity") +
+                " × ₹" +
+                fmt(r.optDouble("buy_price")) +
+                "  ·  Sold " +
+                r.str("sell_quantity") +
+                " × ₹" +
+                fmt(r.optDouble("sell_price"))
+            )
+            txt(
+              "Realized ₹" +
+                fmt(r.optDouble("realised")) +
+                "  ·  Open ₹" +
+                fmt(r.optDouble("unrealised")),
+              15,
+              true,
+            )
+          }
+        }
+        val rows = data.opt(if (ledgerTab == "Trades") "trades" else "orders").rows()
+        if (rows.isEmpty()) list.txt("No broker records for today.")
+        for (r in
+          rows
+            .sortedByDescending {
+              it.str("exchange_timestamp").ifEmpty { it.str("order_timestamp") }
+            }
+            .take(100)) card {
+          val id = "upstox:" + r.str("instrument_token")
+          val qty = r.optInt("quantity")
+          val lot = lots[id] ?: r.optInt("lot_size")
+          txt(
+            r.str("trading_symbol").ifEmpty { r.str("tradingsymbol") } +
+              " · " +
+              r.str("transaction_type"),
+            16,
+            true,
+          )
+          txt(
+            r.str("exchange_timestamp").ifEmpty { r.str("order_timestamp") } +
+              " IST  ·  " +
+              r.str("exchange"),
+            13,
+          )
+          txt(
+            "Qty " +
+              qty +
+              (if (lot > 0 && qty % lot == 0) "  ·  " + (qty / lot) + " lots" else "") +
+              "  ·  ₹" +
+              fmt(r.optDouble("average_price", r.optDouble("price"))),
+            16,
+            true,
+          )
+          txt(r.str("status").ifEmpty { "Filled" } + "  ·  Order " + r.str("order_id"), 13)
+        }
+      }
+      return
+    }
     val paper = mode == "paper"
     val spinner = loading(list)
     task(
@@ -1988,9 +2062,19 @@ class MainActivity : Activity() {
       list.removeView(spinner)
       fun date(r: J) =
         r.str("closed_at").ifEmpty { r.str("createdAt") }.ifEmpty { r.str("created_at") }
-      if (rows.isEmpty()) list.txt("No orders yet")
+      val filtered =
+        rows.filter { r ->
+          when (ledgerTab) {
+            "Trades" -> r.has("closed_at")
+            "Pending" ->
+              if (paper) r.str("state") == "waiting"
+              else r.str("status") in listOf("submitted", "executing", "reconciliation-required")
+            else -> !r.has("closed_at") && r.str("state") != "waiting"
+          }
+        }
+      if (filtered.isEmpty()) list.txt("No matching records")
       for (r in
-        rows
+        filtered
           .sortedByDescending {
             runCatching { java.time.Instant.parse(date(it)).toEpochMilli() }.getOrDefault(0L)
           }
@@ -2059,7 +2143,9 @@ class MainActivity : Activity() {
   }
 
   private fun windowPanel() {
-    task({ api.call("/paper/watch") as J }) { result ->
+    val live = mode == "live"
+    val path = if (live) "/live/review" else "/paper/watch"
+    task({ api.call(path) as J }) { result ->
       val plan = result.optJSONObject("window")
       val active =
         plan?.optBoolean("active") == true &&
@@ -2068,7 +2154,7 @@ class MainActivity : Activity() {
             }
             .getOrDefault(false)
       card {
-        txt("Scheduled Paper trading", 19, true)
+        txt(if (live) "Schedule a Real review" else "Scheduled Paper trading", 19, true)
         if (active && plan != null) {
           txt(
             plan.str("instrument").substringAfterLast('|').substringAfter(':') +
@@ -2087,17 +2173,18 @@ class MainActivity : Activity() {
               " · Goal ₹" +
               plan.str("profit_cap")
           )
-          btn("Stop and cancel pending entries", true) {
-            task({ api.call("/paper/watch", obj("mode" to "paper", "action" to "stop")) }) {
-              render()
-            }
+          btn(if (live) "Cancel review" else "Stop and cancel pending entries", true) {
+            task({ api.call(path, obj("mode" to mode, "action" to "stop")) }) { render() }
           }
         } else {
           txt(
-            "Choose an IST window for one market. Only verified 1:3 ideas can queue. A trade is never guaranteed.",
+            if (live)
+              "Get a reminder for an Indian index. Choose the expiry, strike and lots before placing a real order. This plan does not place trades."
+            else
+              "Choose an IST window for one market. Only verified 1:3 ideas can queue. A trade is never guaranteed.",
             14,
           )
-          val markets = watch.filter { it.kind != "forex" }
+          val markets = watch.filter { if (live) it.kind == "indian-index" else it.kind != "forex" }
           val pick =
             Spinner(context).apply {
               adapter =
@@ -2125,7 +2212,10 @@ class MainActivity : Activity() {
           val goal = field("Daily profit goal in INR", true)
           val count = field("Daily trades (1–100)", true)
           txt(
-            "At 1R the stop moves to entry. At 2R it protects 1R. Limits pause entries. Open positions keep their stops.",
+            if (live)
+              "These are planning values. Enforced account limits are saved separately below."
+            else
+              "At 1R the stop moves to entry. At 2R it protects 1R. Limits pause entries. Open positions keep their stops.",
             13,
           )
           btn("Review schedule", true) {
@@ -2138,9 +2228,10 @@ class MainActivity : Activity() {
             val body =
               runCatching {
                   obj(
-                    "mode" to "paper",
+                    "mode" to mode,
                     "action" to "start",
                     "confirmed" to true,
+                    "reviewOnly" to live,
                     "instrument" to market.id,
                     "capital" to capital.text.toString().toDouble(),
                     "loss" to loss.text.toString().toDouble(),
@@ -2156,7 +2247,7 @@ class MainActivity : Activity() {
               return@btn
             }
             confirm(
-              "Start automatic Paper entries?",
+              if (live) "Save Real review?" else "Start automatic Paper entries?",
               market.symbol +
                 " · " +
                 count.text +
@@ -2170,9 +2261,10 @@ class MainActivity : Activity() {
                 loss.text +
                 " · Goal ₹" +
                 goal.text +
-                "\nEntries can fill while the app is closed.",
+                (if (live) "\nReminder only. No order will be sent."
+                else "\nEntries can fill while the app is closed."),
             ) {
-              task({ api.call("/paper/watch", body) }) { render() }
+              task({ api.call(path, body) }) { render() }
             }
           }
         }
@@ -2181,7 +2273,7 @@ class MainActivity : Activity() {
   }
 
   private fun risk() {
-    if (mode == "paper") windowPanel()
+    windowPanel()
     task({ api.call("/risk/controls?mode=" + mode) as J }) { r ->
       card {
         txt(label + " limits", 19, true)
@@ -2403,6 +2495,8 @@ class MainActivity : Activity() {
     }
   }
 
+  private var alertFilter = "All"
+
   private fun alerts() {
     if (
       Build.VERSION.SDK_INT >= 33 &&
@@ -2413,42 +2507,52 @@ class MainActivity : Activity() {
       }
     if (getSystemService(android.app.NotificationManager::class.java).areNotificationsEnabled()) {
       card {
-        txt("Live alerts", 18, true)
-        txt(
-          "Keep syncing trade ideas, fills and risk alerts for up to five hours when you leave Zerion. Uses battery and mobile data."
-        )
-        val toggle =
-          btn(if (AlertSession.active) "Stop live alerts" else "Start live alerts", true) {
-            try {
-              val service = Intent(this@MainActivity, AlertSession::class.java)
-              if (AlertSession.active) stopService(service) else startForegroundService(service)
-            } catch (_: RuntimeException) {
-              message("Android could not start live alerts. Scheduled checks are still enabled.")
-            }
+        val prefs = getSharedPreferences("ui", 0)
+        check("Background notifications").apply {
+          isChecked = prefs.getBoolean("background", true)
+          setOnCheckedChangeListener { _, enabled ->
+            prefs.edit().putBoolean("background", enabled).apply()
+            if (enabled) offerSession() else cancelInbox(this@MainActivity)
           }
-        fun syncLabel() {
-          if (page != "Alerts" || !signed || !toggle.isAttachedToWindow) return
-          val label = if (AlertSession.active) "Stop live alerts" else "Start live alerts"
-          if (toggle.text != label) toggle.text = label
-          toggle.postDelayed({ syncLabel() }, 1000L)
         }
-        toggle.post { syncLabel() }
+        txt("Trade ideas, fills and risk alerts · Device settings", 13, true).apply {
+          minHeight = dp(44)
+          setOnClickListener { notices() }
+        }
       }
     } else if (
       Build.VERSION.SDK_INT < 33 ||
         checkSelfPermission("android.permission.POST_NOTIFICATIONS") == 0
     )
       list.btn("Notification settings") { notices() }
-    list.txt(
-      "Ideas need your approval. Alerts report fills and risk events. Android may delay scheduled checks."
-    )
+    list.txt("The scanner runs on the server. Android may delay background delivery.")
     list.row {
       btn("Trade ideas", true, 1f) { go("Ideas") }
       btn("Mark all read", w = 1f) {
         task({ api.call("/notifications/inbox", obj("all" to true), "PATCH") }) { render() }
       }
     }
-    task({ (api.call("/notifications/inbox") as J).opt("notifications").rows() }) { rows ->
+    val filters = listOf("All", "Ideas", "Orders", "Risk")
+    list.chips {
+      filters.forEach { tag ->
+        btn(tag, alertFilter == tag) {
+          alertFilter = tag
+          render()
+        }
+      }
+    }
+    task({ (api.call("/notifications/inbox") as J).opt("notifications").rows() }) { events ->
+      val rows =
+        events.filter { e ->
+          val k = e.str("kind")
+          val category =
+            when {
+              k.contains("opportunity") || e.str("id").startsWith("watch:") -> "Ideas"
+              k.contains("order") || k.contains("position") -> "Orders"
+              else -> "Risk"
+            }
+          alertFilter == "All" || alertFilter == category
+        }
       if (rows.isEmpty()) list.txt("No recent alerts")
       rows.take(30).forEach { r ->
         card {
@@ -2456,7 +2560,7 @@ class MainActivity : Activity() {
           txt(r.str("body"))
           txt(stamp(r.str("created_at")), 12)
           if (r.str("kind") == "agent-opportunity") btn("Review idea", true) { go("Ideas") }
-          if (r.str("read_at").isBlank())
+          if (r.str("read_at").isBlank() && !r.str("id").startsWith("watch:"))
             btn("Mark read") {
               val mark = this.getChildAt(this.childCount - 1)
               mark.visibility = View.GONE
@@ -2501,9 +2605,13 @@ class MainActivity : Activity() {
     list.txt("Newest first  ·  IST  ·  10-minute entry window", 13)
     if (mode == "paper")
       list.row {
-        btn("Pending orders", false, 1f) { go("History") }
+        btn("Pending orders", false, 1f) {
+          ledgerTab = "Pending"
+          go("History")
+        }
         btn("Schedule", false, 1f) { go("Risk") }
       }
+    else list.btn("Schedule a Real review", false) { go("Risk") }
     val loader = loading(list)
     val path = "/agents/opportunities?mode=" + mode + "&strict=" + if (strict) "1" else "0"
     task(
@@ -2538,6 +2646,28 @@ class MainActivity : Activity() {
       }
       if (latest.isEmpty()) list.txt("No scan report yet. Scan now to check prices.")
 
+      for (w in pageData.opt("watching").rows()) card {
+        txt(w.str("symbol") + "  ·  Watch only", 17, true)
+        txt(stamp(w.str("generated_at")), 13)
+        txt(w.str("side").uppercase() + " scenario  ·  1:3", 15, true)
+        txt(
+          "Entry " +
+            w.str("entry_price") +
+            "  ·  Stop " +
+            w.str("stop_loss") +
+            "  ·  Target " +
+            w.str("target_price")
+        )
+        txt("Unverified price structure. No order can be placed from this watch.", 13)
+        btn("View chart") {
+          watch
+            .firstOrNull { it.symbol == w.str("symbol") }
+            ?.let {
+              selected = it
+              go("Chart")
+            }
+        }
+      }
       val prefs = getSharedPreferences("declined", 0)
       var n = 0
       for (r in rows.sortedByDescending { it.str("generated_at") }) {
@@ -2697,7 +2827,7 @@ class MainActivity : Activity() {
             "\n" +
             it.str("questions") +
             " questions   ·   " +
-            it.str("updated_at").take(10)
+            stamp(it.str("updated_at"))
         }
       )
       if (start + chats.size < total) labels.add("More conversations")
@@ -2726,7 +2856,7 @@ class MainActivity : Activity() {
     root.setPadding(dp(14), dp(8), dp(14), dp(10))
     root.row {
       icon("Back") { back() }
-      txt("Zerion AI", 20, true, 1f)
+      txt("Alex", 20, true, 1f)
       btn("Chats") { if (!aiBusy) conversations() }
       btn("+", true) {
           if (!aiBusy) {
@@ -2746,7 +2876,7 @@ class MainActivity : Activity() {
     }
     fun append(who: String, body: String) {
       val user = who == "user"
-      log.txt(if (user) "You" else "Zerion AI", 12, true).apply {
+      log.txt(if (user) "You" else "Alex", 12, true).apply {
         gravity = if (user) Gravity.END else Gravity.START
       }
       log.txt(body.replace("**", "").trim(), 15).apply {
@@ -3565,10 +3695,9 @@ class MainActivity : Activity() {
             "   ·   " +
             r.str("candles") +
             " candles   ·   " +
-            r.str("first").take(10) +
+            stamp(r.str("first")) +
             " – " +
-            r.str("last").take(10) +
-            " UTC"
+            stamp(r.str("last"))
         )
         txt("Net " + fmt(r.optDouble("net")) + " " + r.str("currency"), 20, true)
         txt(
@@ -3586,11 +3715,11 @@ class MainActivity : Activity() {
             detail.removeAllViews()
             return@btn
           }
-          detail.txt("Last 40 fills · UTC")
+          detail.txt("Last 40 fills · IST")
           for (t in r.opt("trades").rows().reversed()) {
             detail.divider()
             detail.txt(
-              t.str("entryTime").take(16) +
+              stamp(t.str("entryTime")) +
                 "  " +
                 t.str("side") +
                 " × " +

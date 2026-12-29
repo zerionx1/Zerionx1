@@ -1,3 +1,4 @@
+import { developing } from "@/lib/agents/watchlist";
 import { verifiedSetup } from "@/lib/agents/high-probability";
 import { eligible } from "@/lib/agents/eligible";
 import { sizes } from "@/lib/agents/sizing";
@@ -189,7 +190,31 @@ export async function GET() {
           null,
       };
     });
+    const watching = (await developing())
+      .filter((d) => !opportunities.some((r) => r.id === d.opportunity_id))
+      .map((d) => ({
+        id: "watch:" + d.opportunity_id,
+        kind: "market-alert",
+        title: d.symbol + " · 1:3 watch only",
+        body:
+          "Unverified " +
+          d.side +
+          " scenario · Entry " +
+          d.entry_price +
+          " · Stop " +
+          d.stop_loss +
+          " · Target " +
+          d.target_price,
+        created_at: d.generated_at,
+        event_data: {
+          expiresAt: new Date(
+            Date.parse(String(d.generated_at)) + 600000,
+          ).toISOString(),
+        },
+        read_at: null,
+      }));
     const notifications = dedupe([
+      ...watching,
       ...ideas,
       ...persisted.filter((r) => !r.opportunity_id),
     ])

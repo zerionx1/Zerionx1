@@ -286,7 +286,7 @@ class Candles(ctx: Context, val minutes: Int, val state: State = State()) : View
       paint.color = rose
       paint.strokeWidth = 1f
       c.drawLine(0f, y(n), w, y(n), paint)
-      if (abs(y(n) - y(last.c)) > 17 * d) {
+      if (offset > 0 || abs(y(n) - y(last.c)) > 17 * d) {
         paint.color = ink
         c.drawText(fmt(n), w + 7 * d, y(n) + 4 * d, paint)
       }
@@ -381,13 +381,15 @@ class Candles(ctx: Context, val minutes: Int, val state: State = State()) : View
       }
     }
     c.restore()
-    val at = y(last.c)
-    paint.pathEffect = DashPathEffect(floatArrayOf(4 * d, 3 * d), 0f)
-    c.drawLine(0f, at, w, at, paint)
-    paint.pathEffect = null
-    c.drawRoundRect(w, at - 10 * d, width.toFloat(), at + 10 * d, 4 * d, 4 * d, paint)
-    paint.color = Color.WHITE
-    c.drawText(fmt(last.c), w + 7 * d, at + 4 * d, paint)
+    if (offset == 0) {
+      val at = y(last.c)
+      paint.pathEffect = DashPathEffect(floatArrayOf(4 * d, 3 * d), 0f)
+      c.drawLine(0f, at, w, at, paint)
+      paint.pathEffect = null
+      c.drawRoundRect(w, at - 10 * d, width.toFloat(), at + 10 * d, 4 * d, 4 * d, paint)
+      paint.color = Color.WHITE
+      c.drawText(fmt(last.c), w + 7 * d, at + 4 * d, paint)
+    }
     paint.color = ink
     c.drawText(if (offset > 0) "Past" else "IST", w + 7 * d, height - 6 * d, paint)
     positionLabels(c, w, d, ::y)

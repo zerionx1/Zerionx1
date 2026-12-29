@@ -22,6 +22,7 @@ export async function GET(request:Request){
   const positionsOnly=new URL(request.url).searchParams.get("view")==="positions"
   if(broker==="upstox"){
    if(positionsOnly)return ok({broker,positions:await upstoxClient.positions()});
+   if(new URL(request.url).searchParams.get("view")==="ledger"){const [positions,orders,trades]=await Promise.all([upstoxClient.positions(),upstoxClient.orders(),upstoxClient.trades()]);return ok({broker,positions,orders,trades})}
    const[profile,funds,positions,holdings,orders,trades]=await Promise.all([upstoxClient.profile(),upstoxClient.funds(),upstoxClient.positions(),upstoxClient.holdings(),upstoxClient.orders(),upstoxClient.trades()]);
    return ok({broker:"upstox",profile,funds,positions,holdings,orders,trades});
   }

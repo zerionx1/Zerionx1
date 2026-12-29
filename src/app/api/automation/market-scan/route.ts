@@ -1,3 +1,4 @@
+import { adminRest } from "@/lib/supabase/admin-rest";
 import { supervisePaper, applyWindows } from "@/lib/paper/supervisor";
 import { measured } from "@/lib/observability/route-metrics";
 import { runZerionScan } from "@/lib/agents/orchestrator";
@@ -17,6 +18,12 @@ function allowed(request: Request) {
 async function run(request: Request) {
   if (!allowed(request))
     return fail("UNAUTHORIZED", "Cron authorization required", 401);
+  after(async () => {
+    await adminRest("rpc/notify_live_review", {
+      method: "POST",
+      body: "{}",
+    }).catch(() => console.warn("review_retry"));
+  });
   const protection = supervisePaper().catch(() =>
     console.warn("paper_guard_retry"),
   );

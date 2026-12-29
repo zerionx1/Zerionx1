@@ -4,7 +4,9 @@ import android.app.*
 import android.content.Intent
 import android.os.*
 
-/** Up to five user-started hours of background alert sync. Only reads the authenticated inbox. */
+/**
+ * Automatic sync while Android permits foreground data sync. Only reads the authenticated inbox.
+ */
 class AlertSession : Service() {
   companion object {
     var active = false
@@ -33,7 +35,6 @@ class AlertSession : Service() {
   private var loading = false
   private var dirty = false
   private var owner = 0L
-  private var deadline = 0L
   private val clock =
     object : Runnable {
       override fun run() {
@@ -48,7 +49,6 @@ class AlertSession : Service() {
 
   private fun valid() =
     current === this &&
-      SystemClock.elapsedRealtime() < deadline &&
       api.hasSession() &&
       api.sessionEpoch == owner &&
       getSystemService(NotificationManager::class.java).areNotificationsEnabled()
@@ -91,6 +91,8 @@ class AlertSession : Service() {
 
   override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
     if (intent?.action == "stop") {
+      getSharedPreferences("ui", 0).edit().putBoolean("background", false).apply()
+      cancelInbox(this)
       stopSelf()
       return START_NOT_STICKY
     }
@@ -118,7 +120,7 @@ class AlertSession : Service() {
       Notification.Builder(this, channel)
         .setSmallIcon(applicationInfo.icon)
         .setContentTitle("Zerion live alerts")
-        .setContentText("Trade ideas, fills and risk alerts · 5 hours")
+        .setContentText("Syncing trade ideas, fills and risk alerts")
         .setContentIntent(open)
         .setOngoing(true)
         .setVisibility(Notification.VISIBILITY_PRIVATE)
@@ -131,12 +133,10 @@ class AlertSession : Service() {
       return START_NOT_STICKY
     }
     owner = api.sessionEpoch
-    deadline = SystemClock.elapsedRealtime() + 18000000L
     current = this
     active = true
     connection()
     ui.post(clock)
-    ui.postDelayed({ stopSelf() }, 18000000L)
     return START_NOT_STICKY
   }
 

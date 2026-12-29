@@ -8,6 +8,7 @@ import android.os.*
 private const val JOB = 6182
 
 fun scheduleInbox(ctx: Context) {
+  if (!ctx.getSharedPreferences("ui", 0).getBoolean("background", true)) return
   val scheduler = ctx.getSystemService(JobScheduler::class.java)
   if (
     scheduler.getPendingJob(JOB)?.isPersisted != true &&
@@ -86,6 +87,8 @@ fun postInbox(ctx: Context, rows: List<J>, window: Long) =
           val kind = r.str("kind").lowercase()
           val channel =
             when {
+              id.startsWith("watch:") -> "ideas" to "Trade ideas"
+              kind == "market-alert" -> "risk" to "Risk alerts"
               "opportunity" in kind || "idea" in kind -> "ideas" to "Trade ideas"
               "risk" in kind ||
                 "limit" in kind ||
@@ -104,6 +107,7 @@ fun postInbox(ctx: Context, rows: List<J>, window: Long) =
           if (!nm.areNotificationsEnabled()) return@forEach
           if (
             channel.first == "ideas" &&
+              !id.startsWith("watch:") &&
               getSharedPreferences("idea-filter", 0).getBoolean("strict", false)
           ) {
             val plan = r.optJSONObject("event_data") ?: return@forEach
@@ -146,7 +150,8 @@ fun postInbox(ctx: Context, rows: List<J>, window: Long) =
               .setSmallIcon(applicationInfo.icon)
               .setVisibility(Notification.VISIBILITY_PRIVATE)
               .setContentTitle(r.str("title"))
-              .setContentText("Open Zerion to review")
+              .setContentText(r.str("body").take(140))
+              .setStyle(Notification.BigTextStyle().bigText(r.str("body").take(350)))
               .setContentIntent(tap)
               .setAutoCancel(true)
               .build(),

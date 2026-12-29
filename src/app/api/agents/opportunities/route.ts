@@ -1,3 +1,4 @@
+import { developing } from "@/lib/agents/watchlist";
 import { measured } from "@/lib/observability/route-metrics";
 import { verifiedSetup } from "@/lib/agents/high-probability";
 import { eligible } from "@/lib/agents/eligible";
@@ -53,6 +54,9 @@ async function handleGET(request: Request) {
       : new Map();
     return ok({
       health,
+      watching: (await developing()).filter(
+        (d) => !rows.some((r) => r.id === d.opportunity_id),
+      ),
       opportunities: rows.map((r) => ({
         ...r,
         sizing: estimates.get(String(r.id)) ?? null,

@@ -36,9 +36,13 @@ class Feed(val api: Api, val change: (String, Tick) -> Unit) {
     ids = emptySet()
   }
 
-  private fun emit(g: Int, id: String, q: Tick) {
+  private val streamed = mutableMapOf<String, Long>()
+
+  private fun emit(g: Int, id: String, q: Tick, stream: Boolean = true) {
     ui.post {
       if (g == generation && id in ids && q.fresh() && q.time >= (ticks[id]?.time ?: 0)) {
+        if (stream) streamed[id] = SystemClock.elapsedRealtime()
+        else if (SystemClock.elapsedRealtime() - (streamed[id] ?: -5000L) < 1200L) return@post
         ticks[id] = q
         change(id, q)
       }
@@ -50,7 +54,7 @@ class Feed(val api: Api, val change: (String, Tick) -> Unit) {
     stop()
     ids = keys
     val g = generation
-    fun accept(row: J) {
+    fun accept(row: J, stream: Boolean = true) {
       if (row.optBoolean("delayed", true)) return
       val id = row.str("instrumentId")
       val canonical = keys.firstOrNull { it.equals(id, true) } ?: return
@@ -58,6 +62,7 @@ class Feed(val api: Api, val change: (String, Tick) -> Unit) {
         g,
         canonical,
         Tick(row.optDouble("price"), Instant.parse(row.str("timestamp")).toEpochMilli()),
+        stream,
       )
     }
     fun poll(group: List<String>) {
@@ -81,7 +86,7 @@ class Feed(val api: Api, val change: (String, Tick) -> Unit) {
                   android.net.Uri.encode(missing.joinToString(","))
               )
               .rows()
-              .forEach { accept(it) }
+              .forEach { accept(it, false) }
           }
           ui.postDelayed(
             { poll(group) },
