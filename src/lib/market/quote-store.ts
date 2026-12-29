@@ -105,7 +105,7 @@ async function gatewaySnapshot(resolved: Resolved[]) {
 function upstoxQuote(row: Row, resolved: Resolved): MarketQuote | null {
   const price = Number(row.last_price ?? row.ltp); if (!(price > 0)) return null;
   const ohlc = (row.ohlc && typeof row.ohlc === "object" ? row.ohlc : {}) as Row;
-  const previousClose = Number(ohlc.close ?? row.cp ?? price-Number(row.net_change??0)), change = Number(row.net_change ?? price - previousClose);
+  const previousClose = Number(row.net_change!=null ? price-Number(row.net_change) : row.cp ?? ohlc.close ?? price), change = Number(row.net_change ?? price - previousClose);
   const timestamp=resolved.providerKey.startsWith("NSE_INDEX|") ? providerQuoteTime(row.timestamp)??providerQuoteTime(row.last_trade_time) : providerQuoteTime(row.last_trade_time??row.timestamp);if(timestamp===null)return null;
   return { instrumentId: resolved.instrumentId, symbol: resolved.symbol, price, change, changePercent: previousClose ? change / previousClose * 100 : 0, open: Number(ohlc.open ?? previousClose), high: Number(ohlc.high ?? Math.max(price, previousClose)), low: Number(ohlc.low ?? Math.min(price, previousClose)), previousClose, volume: Number.isFinite(Number(row.volume)) ? Number(row.volume) : undefined, timestamp: new Date(timestamp).toISOString(), direction: direction(change), source: "provider", delayed: !isRecentMarketEvent(timestamp) };
 }

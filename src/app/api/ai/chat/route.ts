@@ -155,7 +155,9 @@ async function handlePOST(request: Request) {
       return fail("LIMIT", "30 requests used. Resets at midnight IST.", 429);
     const [quotes, history] = await Promise.all([
       Promise.race([
-        quoteStore.list([...coreSymbols], "scanner").catch(() => []),
+        quoteStore
+          .list([...coreSymbols, "SOL/USDT"], "scanner")
+          .catch(() => []),
         new Promise<never[]>((resolve) => setTimeout(() => resolve([]), 6500)),
       ]),
       select(
@@ -174,8 +176,21 @@ async function handlePOST(request: Request) {
         .map((h) => subject(String(h.content)))
         .find(Boolean);
     const q = quotes.find((q) => symbolKey(q.symbol) === requested);
+    const intervalOf = (s: string) =>
+      s.match(/\b(1|3|5|15|30)\s*m(?:in(?:ute)?s?)?\b/i)?.[1];
     const interval =
-      message.match(/\b(1|3|5|15|30)\s*m(?:in(?:ute)?s?)?\b/i)?.[1] ?? "5";
+      intervalOf(message) ??
+      (!subject(message)
+        ? intervalOf(
+            String(
+              history.find(
+                (h) =>
+                  h.role === "user" && subject(String(h.content)) === requested,
+              )?.content,
+            ),
+          )
+        : undefined) ??
+      "5";
     const timeframe = (interval + "m") as "1m" | "3m" | "5m" | "15m" | "30m";
     const levels =
       !!requested &&
@@ -288,7 +303,31 @@ async function handlePOST(request: Request) {
         "Trading AI returned an empty reply. Please retry.",
         503,
       );
-    if (setup && !limited) data.answer = chartAnswer(String(data.answer));
+    if (setup && !limited) {
+      data.answer = chartAnswer(String(data.answer));
+      if (
+        /^WAIT\b/i.test(data.answer) &&
+        image &&
+        requested &&
+        subject(message)
+      ) {
+        const cand = q
+          ? await loadMarketCandles(
+              q.instrumentId,
+              timeframe,
+              100,
+              "scanner",
+            ).catch(() => null)
+          : null;
+        const evidence = cand
+          ? readRange(cand.candles, +interval * 60000)
+          : null;
+        if (evidence && executableQuote(q))
+          data.answer =
+            "Image setup unconfirmed. Current market context follows.\n" +
+            rangeReply(q.symbol + " · " + timeframe, evidence, q.price);
+      }
+    }
     if (limited)
       data.answer =
         "Shape estimate only · Image labels and prices could not be read.\n" +

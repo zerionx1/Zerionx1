@@ -62,13 +62,19 @@ class Feed(val api: Api, val change: (String, Tick) -> Unit) {
     }
     fun poll(group: List<String>) {
       if (g != generation || group.isEmpty()) return
-      val missing = group.filter { System.currentTimeMillis() - (ticks[it]?.time ?: 0) > 1500 }
+      val india = group.first().contains("NSE_INDEX|")
+      val now = java.time.ZonedDateTime.now(java.time.ZoneId.of("Asia/Kolkata"))
+      val quick = india && now.dayOfWeek.value <= 5 && (now.hour * 60 + now.minute) in 555..929
+      val missing =
+        group.filter {
+          System.currentTimeMillis() - (ticks[it]?.time ?: 0) > (if (quick) 800 else 1500)
+        }
       if (missing.isEmpty()) {
-        ui.postDelayed({ poll(group) }, 1000)
+        ui.postDelayed({ poll(group) }, if (quick) 450L else 1000L)
         return
       }
       Thread {
-          runCatching {
+          val result = runCatching {
             api
               .call(
                 "/markets/quotes?display=1&symbols=" +
@@ -77,11 +83,17 @@ class Feed(val api: Api, val change: (String, Tick) -> Unit) {
               .rows()
               .forEach { accept(it) }
           }
-          ui.postDelayed({ poll(group) }, 1300)
+          ui.postDelayed(
+            { poll(group) },
+            if (result.isFailure) 3500L else if (quick) 700L else if (india) 30000L else 1300L,
+          )
         }
         .start()
     }
-    keys.groupBy { it.substringBefore(':') }.values.forEach { poll(it) }
+    keys
+      .groupBy { if (it.contains("NSE_INDEX|")) "indices" else it.substringBefore(':') }
+      .values
+      .forEach { poll(it) }
     fun connect(dcx: Boolean) {
       if (g != generation) return
       val url =

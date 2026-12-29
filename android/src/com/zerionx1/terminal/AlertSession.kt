@@ -4,7 +4,7 @@ import android.app.*
 import android.content.Intent
 import android.os.*
 
-/** One user-started hour of background alert sync. Only reads the authenticated inbox. */
+/** Up to five user-started hours of background alert sync. Only reads the authenticated inbox. */
 class AlertSession : Service() {
   companion object {
     var active = false
@@ -42,7 +42,7 @@ class AlertSession : Service() {
           return
         }
         if (!visible) refresh()
-        ui.postDelayed(this, if (events.joined) 120000L else 30000L)
+        ui.postDelayed(this, if (events.joined) 45000L else 15000L)
       }
     }
 
@@ -118,7 +118,7 @@ class AlertSession : Service() {
       Notification.Builder(this, channel)
         .setSmallIcon(applicationInfo.icon)
         .setContentTitle("Zerion live alerts")
-        .setContentText("Trade ideas, fills and risk alerts · 1 hour")
+        .setContentText("Trade ideas, fills and risk alerts · 5 hours")
         .setContentIntent(open)
         .setOngoing(true)
         .setVisibility(Notification.VISIBILITY_PRIVATE)
@@ -131,12 +131,12 @@ class AlertSession : Service() {
       return START_NOT_STICKY
     }
     owner = api.sessionEpoch
-    deadline = SystemClock.elapsedRealtime() + 3600000L
+    deadline = SystemClock.elapsedRealtime() + 18000000L
     current = this
     active = true
     connection()
     ui.post(clock)
-    ui.postDelayed({ stopSelf() }, 3600000L)
+    ui.postDelayed({ stopSelf() }, 18000000L)
     return START_NOT_STICKY
   }
 

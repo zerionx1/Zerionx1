@@ -608,14 +608,77 @@ class MainActivity : Activity() {
     }
   }
 
+  private var signup = false
+
   private fun authenticate() {
-    list.addView(
-      WelcomeArt(this),
-      LinearLayout.LayoutParams(
-        -1,
-        dp(if (resources.configuration.screenHeightDp < 690) 126 else 158),
-      ),
+    val canChoose = !restoring && !api.hasSession()
+    list.row {
+      addView(
+        ImageView(context).apply {
+          setImageResource(resources.getIdentifier("mark", "drawable", packageName))
+          contentDescription = "Zerion X1"
+        },
+        LinearLayout.LayoutParams(dp(32), dp(32)),
+      )
+      txt("Zerion X1", 16, true, 1f)
+      if (canChoose)
+        for (up in listOf(false, true)) {
+          txt(if (up) "Sign up" else "Sign in", 14, true).apply {
+            minHeight = dp(44)
+            gravity = Gravity.CENTER
+            setPadding(dp(8), 0, dp(8), 0)
+            setTextColor(if (signup == up) wine else ink)
+            if (signup == up) paintFlags = paintFlags or Paint.UNDERLINE_TEXT_FLAG
+            isSelected = signup == up
+            setOnClickListener {
+              if (signup != up) {
+                signup = up
+                render()
+              }
+            }
+          }
+        }
+    }
+    val hero = FrameLayout(this)
+    hero.addView(WelcomeArt(this, signup), FrameLayout.LayoutParams(-1, -1))
+    hero.addView(
+      box().apply {
+        setPadding(dp(19), dp(15), dp(19), dp(10))
+        txt("WORKSPACE ACCESS", 10, true).apply {
+          letterSpacing = .18f
+          setTextColor(gold)
+        }
+        txt(if (signup) "Create an account" else "Welcome back", 31).apply {
+          typeface = Typeface.SERIF
+          setTextColor(ivory)
+        }
+        txt(
+            if (signup) "Set up your trading desk and start in Paper."
+            else "Sign in to follow your markets and manage your trades.",
+            14,
+          )
+          .apply {
+            setTextColor(ivory)
+            setPadding(0, 0, dp(30), 0)
+          }
+        txt("Terms & Privacy   ↗", 12, true).apply {
+          setTextColor(gold)
+          minHeight = dp(38)
+          gravity = Gravity.CENTER_VERTICAL
+          setOnClickListener {
+            AlertDialog.Builder(this@MainActivity)
+              .setTitle("Account policies")
+              .setItems(arrayOf("Terms and conditions", "Privacy policy", "Risk disclosure")) { _, i
+                ->
+                open(origin + "/legal/" + listOf("terms", "privacy", "risk-disclosure")[i])
+              }
+              .show()
+          }
+        }
+      },
+      FrameLayout.LayoutParams(-1, -2),
     )
+    list.place(hero)
     if (restoring) {
       card {
         txt("Opening your account…", 16, true)
@@ -644,8 +707,12 @@ class MainActivity : Activity() {
       }
       return
     }
-    card {
-      txt("Sign in to Zerion", 21, true)
+    list.apply {
+      val name =
+        if (signup) {
+          txt("Full name", 13, true)
+          field("Your name")
+        } else null
       txt("Email address", 13, true)
       val email =
         field("you@example.com").apply {
@@ -658,27 +725,36 @@ class MainActivity : Activity() {
           setAutofillHints(View.AUTOFILL_HINT_PASSWORD)
         }
       pass.imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_DONE
-      txt("Show password", 13, true).apply {
-        gravity = Gravity.END or Gravity.CENTER_VERTICAL
-        minHeight = dp(36)
-        setTextColor(wine)
-        setOnClickListener {
-          val hidden = pass.transformationMethod is android.text.method.PasswordTransformationMethod
-          pass.transformationMethod =
-            if (hidden) null else android.text.method.PasswordTransformationMethod.getInstance()
-          pass.setSelection(pass.length())
-          text = if (hidden) "Hide password" else "Show password"
+      row {
+        if (!signup)
+          txt("Forgot password?", 13, true, 1f).apply {
+            minHeight = dp(40)
+            gravity = Gravity.CENTER_VERTICAL
+            setTextColor(wine)
+            setOnClickListener { open(origin + "/forgot-password") }
+          }
+        txt("Show password", 13, true, 1f).apply {
+          gravity = Gravity.END or Gravity.CENTER_VERTICAL
+          minHeight = dp(36)
+          setTextColor(wine)
+          setOnClickListener {
+            val hidden =
+              pass.transformationMethod is android.text.method.PasswordTransformationMethod
+            pass.transformationMethod =
+              if (hidden) null else android.text.method.PasswordTransformationMethod.getInstance()
+            pass.setSelection(pass.length())
+            text = if (hidden) "Hide password" else "Show password"
+          }
         }
       }
       val policies = check("I accept the Terms & Conditions and Risk Disclosure.")
       val age = check("I am 18 or older and consent to the Privacy Policy.")
-      legal()
       val warning = txt("").apply { visibility = View.GONE }
       var waiting = false
       fun ready(): Boolean {
         if (waiting) return false
         if (!policies.isChecked || !age.isChecked) {
-          warning.text = "Confirm both statements to sign in."
+          warning.text = "Please confirm both statements."
           warning.visibility = View.VISIBLE
           return false
         }
@@ -690,7 +766,7 @@ class MainActivity : Activity() {
         warning.text = s
         warning.visibility = View.VISIBLE
       }
-      btn("Sign in", true) {
+      btn(if (signup) "Create account" else "Sign in", true) {
         if (!ready()) return@btn
         val e = email.text.toString().trim()
         val p = pass.text.toString()
@@ -700,6 +776,26 @@ class MainActivity : Activity() {
         }
         waiting = true
         warning.visibility = View.VISIBLE
+        if (name != null) {
+          val full = name.text.toString().trim()
+          if (full.length !in 2..80 || p.length < 8) {
+            failure("Enter your full name and at least 8 password characters.")
+            return@btn
+          }
+          warning.text = "Creating account…"
+          task({ api.register(e, p, full) }, ::failure) {
+            signup = false
+            render()
+            AlertDialog.Builder(this@MainActivity)
+              .setTitle("Check your email")
+              .setMessage(
+                "If confirmation is required, follow the link in your email, then sign in here."
+              )
+              .setPositiveButton("OK", null)
+              .show()
+          }
+          return@btn
+        }
         warning.text = "Signing in…"
         task({ api.login(null, e, p) }, ::failure) {
           pass.text.clear()
@@ -745,18 +841,44 @@ class MainActivity : Activity() {
       )
   }
 
+  private fun offerSession() {
+    if (
+      !foreground ||
+        !signed ||
+        AlertSession.active ||
+        !getSystemService(NotificationManager::class.java).areNotificationsEnabled()
+    )
+      return
+    val pref = getSharedPreferences("ui", 0)
+    if (pref.getBoolean("sessionAsked9", false)) return
+    pref.edit().putBoolean("sessionAsked9", true).apply()
+    AlertDialog.Builder(this)
+      .setTitle("Alerts outside Zerion")
+      .setMessage(
+        "Keep trade ideas, fills and risk alerts connected for up to five hours? This uses mobile data and battery. Stop anytime from the notification."
+      )
+      .setNegativeButton("Later", null)
+      .setPositiveButton("Start alerts") { _, _ ->
+        runCatching { startForegroundService(Intent(this, AlertSession::class.java)) }
+          .onFailure { message("Start live alerts from Alerts.") }
+      }
+      .show()
+  }
+
   private fun askAlerts() {
     if (
       Build.VERSION.SDK_INT < 33 ||
         checkSelfPermission("android.permission.POST_NOTIFICATIONS") == 0
     )
-      return
+      return offerSession()
     val pref = getSharedPreferences("ui", 0)
     if (pref.getBoolean("asked", false)) return
     pref.edit().putBoolean("asked", true).apply()
     AlertDialog.Builder(this)
       .setTitle("Trading alerts")
-      .setMessage("Get updates about orders, risk limits and trade ideas while Zerion is open.")
+      .setMessage(
+        "Get updates about orders, risk limits and trade ideas and enable optional background alerts."
+      )
       .setNegativeButton("Later", null)
       .setPositiveButton("Continue") { _, _ -> notices() }
       .show()
@@ -808,7 +930,7 @@ class MainActivity : Activity() {
         gravity = Gravity.TOP
         setPadding(dp(14), dp(12), dp(14), dp(26))
       }
-    if (signed && !expanded) root.addView(header())
+    if (signed && !expanded) root.addView(header()) else if (!signed) root.setBackgroundColor(ivory)
     scroll.addView(list)
     root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
     notice = list.txt("", 14, true).apply { visibility = View.GONE }
@@ -1170,7 +1292,10 @@ class MainActivity : Activity() {
         b.optString("takeProfit", "—")
     confirm(
       "Approve " + label + " order",
-      details + if (mode == "live") "\nReal money. Check protection at the broker." else "",
+      details +
+        if (path.endsWith("/approve") && mode == "paper")
+          "\nWait for the original entry. Expires 10 minutes after suggestion. Automatic trailing at 1R and 2R."
+        else if (mode == "live") "\nReal money. Check protection at the broker." else "",
     ) {
       submit(path, b)
     }
@@ -1195,7 +1320,8 @@ class MainActivity : Activity() {
                     it.optString("message", "Request submitted. Check positions.") +
                     " " +
                     it.str("proposalId").take(8)
-                if (page == "Chart") render()
+                if (it.has("watch")) go("History")
+                else if (page == "Chart") render()
                 else {
                   section = "Active"
                   go("P&L")
@@ -1824,24 +1950,238 @@ class MainActivity : Activity() {
       }
   }
 
+  private fun stamp(value: String) =
+    runCatching {
+        java.time.Instant.parse(value)
+          .atZone(java.time.ZoneId.of("Asia/Kolkata"))
+          .format(
+            java.time.format.DateTimeFormatter.ofPattern(
+              "dd MMM · HH:mm:ss 'IST'",
+              java.util.Locale.ENGLISH,
+            )
+          )
+      }
+      .getOrDefault("—")
+
   private fun history() {
-    task({
-      if (mode == "paper") api.call("/paper/orders").rows()
-      else
-        (api.call("/live/activity") as J).opt("proposals").rows().filter {
-          it.str("mode") == "live"
-        }
-    }) { rows ->
-      if (rows.isEmpty()) list.txt("No orders")
-      for (r in rows.take(50)) card {
-        txt(r.str("symbol") + " · " + r.str("status"), 17, true)
+    val paper = mode == "paper"
+    val spinner = loading(list)
+    task(
+      {
+        if (paper) {
+          val pending =
+            (api.call("/paper/watch") as J).opt("rows").rows().filter {
+              it.str("state") != "filled"
+            }
+          val closed = api.call("/paper/closures").rows()
+          api.call("/paper/orders").rows() + pending + closed
+        } else
+          (api.call("/live/activity") as J).opt("proposals").rows().filter {
+            it.str("mode") == "live"
+          }
+      },
+      {
+        list.removeView(spinner)
+        message(it)
+      },
+    ) { rows ->
+      list.removeView(spinner)
+      fun date(r: J) =
+        r.str("closed_at").ifEmpty { r.str("createdAt") }.ifEmpty { r.str("created_at") }
+      if (rows.isEmpty()) list.txt("No orders yet")
+      for (r in
+        rows
+          .sortedByDescending {
+            runCatching { java.time.Instant.parse(date(it)).toEpochMilli() }.getOrDefault(0L)
+          }
+          .take(100)) card {
+        val closed = r.has("closed_at")
         val b = r.optJSONObject("order_payload") ?: r
-        txt(b.str("side").uppercase() + " × " + b.str("quantity") + "  " + r.str("broker_key"))
+        val state = if (closed) "Closed" else r.str("state").ifEmpty { r.str("status") }
+        val qty = b.optDouble("quantity", b.optDouble("qty"))
+        val side = if (closed) if (qty > 0) "LONG" else "SHORT" else b.str("side").uppercase()
+        txt(r.str("symbol") + "  ·  " + state.uppercase(), 17, true)
+        txt(stamp(date(r)), 12)
+        divider()
+        txt(
+          side +
+            "  ×  " +
+            (if (qty.isFinite())
+              java.math.BigDecimal.valueOf(abs(qty)).stripTrailingZeros().toPlainString()
+            else "—"),
+          14,
+          true,
+        )
+        if (closed) {
+          txt(
+            "Entry ₹" +
+              fmt(r.optDouble("average_price")) +
+              "  ·  Exit ₹" +
+              fmt(r.optDouble("exit_price"))
+          )
+          val pnl = r.optDouble("realized_pnl")
+          txt("Realized P&L   ₹" + fmt(pnl), 18, true)
+            .setTextColor(Color.parseColor(if (pnl >= 0) "#087D60" else "#B32642"))
+        } else {
+          val rate = b.optDouble("paperRate", 1.0)
+          val price = b.optDouble("averageFillPrice", b.optDouble("entry"))
+          val unit =
+            if (b.str("symbol").contains("USDT")) "USDT "
+            else if (b.str("market") == "forex") "USD " else "₹"
+          if (price.isFinite())
+            txt(
+              (if (b.has("averageFillPrice")) "Fill " else "Entry ") + unit + fmt(price / rate),
+              16,
+              true,
+            )
+          val sl = b.optDouble("stopLoss", b.optDouble("sl"))
+          val tp = b.optDouble("targetPrice", b.optDouble("tp", b.optDouble("takeProfit")))
+          if (sl.isFinite() || tp.isFinite())
+            txt("Stop " + fmt(sl / rate) + "   ·   Target " + fmt(tp / rate))
+          if (state == "waiting") {
+            txt("Expires " + stamp(r.str("expires_at")), 13)
+            btn("Cancel pending order") {
+              confirm("Cancel this entry?", r.str("symbol")) {
+                task({
+                  api.call(
+                    "/paper/watch",
+                    obj("action" to "cancel", "mode" to "paper", "id" to r.str("id")),
+                  )
+                }) {
+                  render()
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+
+  private fun windowPanel() {
+    task({ api.call("/paper/watch") as J }) { result ->
+      val plan = result.optJSONObject("window")
+      val active =
+        plan?.optBoolean("active") == true &&
+          runCatching {
+              java.time.Instant.parse(plan.str("ends_at")).isAfter(java.time.Instant.now())
+            }
+            .getOrDefault(false)
+      card {
+        txt("Scheduled Paper trading", 19, true)
+        if (active && plan != null) {
+          txt(
+            plan.str("instrument").substringAfterLast('|').substringAfter(':') +
+              "  ·  " +
+              plan.str("trades") +
+              " trades max",
+            16,
+            true,
+          )
+          txt(stamp(plan.str("starts_at")) + "  to  " + stamp(plan.str("ends_at")))
+          txt(
+            "Capital ₹" +
+              plan.str("capital") +
+              " · Loss ₹" +
+              plan.str("loss_cap") +
+              " · Goal ₹" +
+              plan.str("profit_cap")
+          )
+          btn("Stop and cancel pending entries", true) {
+            task({ api.call("/paper/watch", obj("mode" to "paper", "action" to "stop")) }) {
+              render()
+            }
+          }
+        } else {
+          txt(
+            "Choose an IST window for one market. Only verified 1:3 ideas can queue. A trade is never guaranteed.",
+            14,
+          )
+          val markets = watch.filter { it.kind != "forex" }
+          val pick =
+            Spinner(context).apply {
+              adapter =
+                ArrayAdapter(
+                  context,
+                  android.R.layout.simple_spinner_dropdown_item,
+                  markets.map { it.symbol },
+                )
+              minimumHeight = dp(48)
+            }
+          place(pick)
+          val zone = java.time.ZoneId.of("Asia/Kolkata")
+          val pattern =
+            java.time.format.DateTimeFormatter.ofPattern(
+                "uuuu-MM-dd HH:mm",
+                java.util.Locale.ENGLISH,
+              )
+              .withResolverStyle(java.time.format.ResolverStyle.STRICT)
+          val next = java.time.ZonedDateTime.now(zone).plusMinutes(2)
+          txt("Start and end · YYYY-MM-DD HH:mm", 13, true)
+          val start = field("Start").apply { setText(next.format(pattern)) }
+          val end = field("End").apply { setText(next.plusHours(1).format(pattern)) }
+          val capital = field("Capital in INR", true)
+          val loss = field("Daily loss cap in INR", true)
+          val goal = field("Daily profit goal in INR", true)
+          val count = field("Daily trades (1–100)", true)
+          txt(
+            "At 1R the stop moves to entry. At 2R it protects 1R. Limits pause entries. Open positions keep their stops.",
+            13,
+          )
+          btn("Review schedule", true) {
+            val market = markets[pick.selectedItemPosition]
+            fun time(t: EditText) =
+              java.time.LocalDateTime.parse(t.text.toString().trim(), pattern)
+                .atZone(zone)
+                .toInstant()
+                .toEpochMilli()
+            val body =
+              runCatching {
+                  obj(
+                    "mode" to "paper",
+                    "action" to "start",
+                    "confirmed" to true,
+                    "instrument" to market.id,
+                    "capital" to capital.text.toString().toDouble(),
+                    "loss" to loss.text.toString().toDouble(),
+                    "profit" to goal.text.toString().toDouble(),
+                    "trades" to count.text.toString().toInt(),
+                    "start" to time(start),
+                    "end" to time(end),
+                  )
+                }
+                .getOrNull()
+            if (body == null) {
+              message("Enter dates, capital, loss, profit and a whole number of trades.")
+              return@btn
+            }
+            confirm(
+              "Start automatic Paper entries?",
+              market.symbol +
+                " · " +
+                count.text +
+                " trades max\n" +
+                start.text +
+                " to " +
+                end.text +
+                " IST\nCapital ₹" +
+                capital.text +
+                " · Loss ₹" +
+                loss.text +
+                " · Goal ₹" +
+                goal.text +
+                "\nEntries can fill while the app is closed.",
+            ) {
+              task({ api.call("/paper/watch", body) }) { render() }
+            }
+          }
+        }
       }
     }
   }
 
   private fun risk() {
+    if (mode == "paper") windowPanel()
     task({ api.call("/risk/controls?mode=" + mode) as J }) { r ->
       card {
         txt(label + " limits", 19, true)
@@ -2057,6 +2397,7 @@ class MainActivity : Activity() {
   ) {
     super.onRequestPermissionsResult(requestCode, permissions, grantResults)
     if (requestCode == 1 && signed) {
+      offerSession()
       scheduleInbox(this)
       if (page == "Alerts") render()
     }
@@ -2074,7 +2415,7 @@ class MainActivity : Activity() {
       card {
         txt("Live alerts", 18, true)
         txt(
-          "Keep syncing trade ideas, fills and risk alerts for one hour when you leave Zerion. Uses battery and mobile data."
+          "Keep syncing trade ideas, fills and risk alerts for up to five hours when you leave Zerion. Uses battery and mobile data."
         )
         val toggle =
           btn(if (AlertSession.active) "Stop live alerts" else "Start live alerts", true) {
@@ -2113,6 +2454,7 @@ class MainActivity : Activity() {
         card {
           txt(r.str("title"), 16, true)
           txt(r.str("body"))
+          txt(stamp(r.str("created_at")), 12)
           if (r.str("kind") == "agent-opportunity") btn("Review idea", true) { go("Ideas") }
           if (r.str("read_at").isBlank())
             btn("Mark read") {
@@ -2155,17 +2497,13 @@ class MainActivity : Activity() {
   private fun ideas() {
     list.txt("NIFTY · BANKNIFTY · Gold · BTC · ETH · SOL", 14, true)
     list.btn("Scan for 1:3 setups", true) { scan() }
-    val prefsFilter = getSharedPreferences("idea-filter", 0)
-    val strict = prefsFilter.getBoolean("strict", false)
-    list.chips {
-      for ((label, flag) in listOf("Qualified 1:3" to false, "90% history" to true)) btn(
-        label,
-        flag == strict,
-      ) {
-        prefsFilter.edit().putBoolean("strict", flag).apply()
-        render()
+    val strict = true
+    list.txt("Newest first  ·  IST  ·  10-minute entry window", 13)
+    if (mode == "paper")
+      list.row {
+        btn("Pending orders", false, 1f) { go("History") }
+        btn("Schedule", false, 1f) { go("Risk") }
       }
-    }
     val loader = loading(list)
     val path = "/agents/opportunities?mode=" + mode + "&strict=" + if (strict) "1" else "0"
     task(
@@ -2202,7 +2540,7 @@ class MainActivity : Activity() {
 
       val prefs = getSharedPreferences("declined", 0)
       var n = 0
-      for (r in rows) {
+      for (r in rows.sortedByDescending { it.str("generated_at") }) {
         val id = r.str("id")
         if (prefs.getBoolean(id, false)) continue
         val p = r.optJSONObject("analysis")?.optJSONObject("tradePlan") ?: continue
@@ -2221,6 +2559,10 @@ class MainActivity : Activity() {
         n++
         val c = card {
           txt(r.str("symbol") + " · " + p.str("side").uppercase(), 19, true)
+          txt("Suggested  " + stamp(r.str("generated_at")), 13, true)
+          txt("Expires  " + stamp(r.str("expires_at")), 13)
+          txt(r.str("reason").substringBefore(" · RSI").take(110))
+          divider()
           txt(
             "Entry " +
               fmt(entry) +
@@ -2318,7 +2660,7 @@ class MainActivity : Activity() {
       if (n == 0)
         list.txt(
           if (strict)
-            "No 90% estimate from at least 40 comparable results. See Qualified 1:3 for all setups."
+            "No qualifying setup. Alerts require a 90% historical estimate from at least 40 comparable observations. Future outcomes can differ."
           else "No active 1:3 setup. Only fresh, qualified market signals appear here."
         )
     }

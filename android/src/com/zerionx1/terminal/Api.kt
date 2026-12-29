@@ -150,6 +150,24 @@ class Api private constructor(context: Context) {
       challenge
   }
 
+  fun register(email: String, password: String, name: String) {
+    request(
+      "/signup",
+      obj(
+        "email" to email,
+        "password" to password,
+        "data" to
+          obj(
+            "full_name" to name,
+            "terms_accepted" to true,
+            "privacy_accepted" to true,
+            "age_confirmed" to true,
+          ),
+      ),
+      auth = true,
+    )
+  }
+
   @Synchronized
   fun login(code: String? = null, email: String? = null, password: String? = null) {
     val grant =

@@ -111,7 +111,7 @@ function opportunityNotification(row: Row) {
     opportunity_id: row.id,
     kind: "agent-opportunity",
     title: `${String(row.symbol)} ${String(row.direction).toUpperCase()} opportunity`,
-    body: `Quality ${quality}/100 · ${probability} · ${String(row.reason ?? "Qualified Zerion setup")}`,
+    body: `Entry ${plan.entry} · SL ${plan.stopLoss} · Target ${Array.isArray(plan.targets) ? plan.targets[0] : "—"} · ${probability}`,
     priority: quality >= 80 ? "high" : "normal",
     action_url: "/dashboard/notifications",
     event_key: `agent-opportunity-${String(row.id)}`,
@@ -153,7 +153,7 @@ export async function GET() {
         ({ row, quality, riskReward }) =>
           Number(row.confidence) >= 70 && quality >= 74 && riskReward >= 3,
       )
-      .sort((a, b) => b.quality - a.quality)
+
       .slice(0, 12);
 
     // Reads never create alerts. Reconcile the latest active plan with the saved read state.

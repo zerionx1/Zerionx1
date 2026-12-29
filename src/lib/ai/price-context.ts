@@ -5,6 +5,7 @@ export function subject(text: string) {
   if (q.includes("NIFTY")) return "NIFTY50";
   if (/BTC|BITCOIN/.test(q)) return "BTCUSDT";
   if (/ETHEREUM|ETHUSD|\bETH\b/i.test(text)) return "ETHUSDT";
+  if (/SOLANA|SOLUSD/.test(q) || /\bSOL\b/i.test(text)) return "SOLUSDT";
   if (/GOLD|XAU/.test(q)) return "XAUUSD";
   if (q.includes("EURUSD")) return "EURUSD";
   return "";
@@ -90,6 +91,11 @@ export function rangeReply(
   };
   return [
     label + " · " + price,
+    "Last close · " +
+      new Date(r.closedAt).toLocaleTimeString("en-GB", {
+        timeZone: "Asia/Kolkata",
+      }) +
+      " IST",
     bias + " · " + r.low + " – " + r.high,
     line(true),
     line(false),
