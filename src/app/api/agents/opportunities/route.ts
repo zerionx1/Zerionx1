@@ -8,24 +8,49 @@ import { fail, ok } from "@/lib/security/api-response";
 
 async function handleGET(request: Request) {
   try {
-    await currentUser();
+    const user = await currentUser();
     const now = new Date().toISOString();
     const all = await select(
       "agent_opportunities",
       `status=eq.active&expires_at=gt.${encodeURIComponent(now)}&order=generated_at.desc&limit=100`,
     );
+    const paper = new URL(request.url).searchParams.get("mode") === "paper";
+    const reserved = new Set<string>();
+    if (paper && all.length) {
+      const [positions, watches] = await Promise.all([
+        adminSelect(
+          "paper_positions",
+          "owner_id=eq." + user.id + "&quantity=neq.0&select=instrument_id",
+        ),
+        adminSelect(
+          "paper_retests",
+          "owner_id=eq." +
+            user.id +
+            "&state=eq.waiting&select=instrument,idea_id",
+        ),
+      ]);
+      for (const p of positions) reserved.add(String(p.instrument_id));
+      for (const w of watches) reserved.add(String(w.instrument));
+    }
     const strict = true;
     const rows = all.filter(
-      (r) => eligible(r, strict) && verifiedSetup(r.analysis),
+      (r) =>
+        eligible(r, strict) &&
+        verifiedSetup(r.analysis) &&
+        !reserved.has(
+          String(
+            (r.analysis as { tradePlan: { instrumentId: string } }).tradePlan
+              .instrumentId,
+          ),
+        ),
     );
     const health = await adminSelect(
       "zerion_scan_health",
       "select=source,scanned_at,symbols,quotes,published&order=scanned_at.desc",
     ).catch(() => []);
-    const estimates =
-      new URL(request.url).searchParams.get("mode") === "paper"
-        ? await sizes(rows).catch(() => new Map())
-        : new Map();
+    const estimates = paper
+      ? await sizes(rows).catch(() => new Map())
+      : new Map();
     return ok({
       health,
       opportunities: rows.map((r) => ({

@@ -23,7 +23,7 @@ export type CalibrationResult = {
 };
 const MIN_SAMPLE = 40;
 function pct(v: number) {
-  return Number((v * 100).toFixed(1));
+  return Math.floor(v * 1000) / 10;
 }
 async function rows(query: string) {
   return adminSelect(

@@ -1,12 +1,15 @@
-import { currentUser } from "@/lib/supabase/rest";
+import { AuthenticationRequiredError, currentUser } from "@/lib/supabase/rest";
 import { adminRest, adminSelect } from "@/lib/supabase/admin-rest";
 import { fail, ok } from "@/lib/security/api-response";
 import { paperStore } from "@/lib/paper/paper-store";
 import { hasPermission } from "@/lib/auth/permissions";
-import { assertNewEntryAllowed } from "@/lib/risk/entry-safety";
+import {
+  EntryBlockedError,
+  assertNewEntryAllowed,
+} from "@/lib/risk/entry-safety";
 import { instruments } from "@/lib/paper/supervisor";
 import { randomUUID } from "node:crypto";
-export async function GET() {
+async function readWatch() {
   const { id } = await currentUser();
   const [w, rows] = await Promise.all([
     adminSelect("paper_windows", "owner_id=eq." + id),
@@ -17,7 +20,7 @@ export async function GET() {
   ]);
   return ok({ window: w[0] ?? null, rows });
 }
-export async function POST(request: Request) {
+async function changeWatch(request: Request) {
   const user = await currentUser(),
     b = await request.json().catch(() => null);
   if (!b || b.mode !== "paper" || !hasPermission(user.role, "paper.trade"))
@@ -86,4 +89,25 @@ export async function POST(request: Request) {
     }),
   });
   return ok({ active: true });
+}
+
+async function safeWatch(action: () => Promise<Response>) {
+  try {
+    return await action();
+  } catch (e) {
+    if (e instanceof AuthenticationRequiredError)
+      return fail("AUTH", "Sign in to access your Paper orders.", 401);
+    if (e instanceof EntryBlockedError) return fail("BLOCKED", e.message, 423);
+    return fail(
+      "WATCH",
+      "Schedule unavailable. Refresh orders before retrying.",
+      503,
+    );
+  }
+}
+export function GET() {
+  return safeWatch(readWatch);
+}
+export function POST(request: Request) {
+  return safeWatch(() => changeWatch(request));
 }

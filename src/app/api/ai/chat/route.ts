@@ -155,9 +155,7 @@ async function handlePOST(request: Request) {
       return fail("LIMIT", "30 requests used. Resets at midnight IST.", 429);
     const [quotes, history] = await Promise.all([
       Promise.race([
-        quoteStore
-          .list([...coreSymbols, "SOL/USDT"], "scanner")
-          .catch(() => []),
+        quoteStore.list([...coreSymbols], "scanner").catch(() => []),
         new Promise<never[]>((resolve) => setTimeout(() => resolve([]), 6500)),
       ]),
       select(
