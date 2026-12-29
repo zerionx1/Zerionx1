@@ -10,12 +10,13 @@ private const val JOB = 6182
 fun scheduleInbox(ctx: Context) {
   val scheduler = ctx.getSystemService(JobScheduler::class.java)
   if (
-    scheduler.getPendingJob(JOB) == null &&
+    scheduler.getPendingJob(JOB)?.isPersisted != true &&
       ctx.getSystemService(NotificationManager::class.java).areNotificationsEnabled()
   ) {
     scheduler.schedule(
       JobInfo.Builder(JOB, ComponentName(ctx, InboxJob::class.java))
         .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
+        .setPersisted(true)
         .setPeriodic(900000L)
         .build()
     )
@@ -23,6 +24,7 @@ fun scheduleInbox(ctx: Context) {
 }
 
 fun cancelInbox(ctx: Context) {
+  ctx.stopService(Intent(ctx, AlertSession::class.java))
   ctx.getSystemService(JobScheduler::class.java).cancel(JOB)
   ctx.getSystemService(NotificationManager::class.java).cancelAll()
 }
@@ -33,14 +35,18 @@ class InboxJob : JobService() {
   override fun onStartJob(params: JobParameters): Boolean {
     active = params
     val api = Api.shared(this)
-    if (!api.hasSession()) return false
+    val owner = api.sessionEpoch
+    if (!api.hasSession() || AlertSession.active || AlertSession.visible) {
+      active = null
+      return false
+    }
     Thread {
         val rows =
           runCatching { (api.call("/notifications/inbox") as J).opt("notifications").rows() }
             .getOrDefault(emptyList())
         Handler(Looper.getMainLooper()).post {
           if (active === params) {
-            if (api.hasSession()) postInbox(this, rows, 1200000L)
+            if (api.hasSession() && api.sessionEpoch == owner) postInbox(this, rows, 1200000L)
             active = null
             jobFinished(params, false)
           }
@@ -108,6 +114,17 @@ fun postInbox(ctx: Context, rows: List<J>, window: Long) =
             )
               return@forEach
           }
+          val expires = r.optJSONObject("event_data")?.str("expiresAt").orEmpty()
+          if (
+            channel.first == "ideas" &&
+              expires.isNotBlank() &&
+              runCatching {
+                  java.time.Instant.parse(expires).toEpochMilli() <= System.currentTimeMillis()
+                }
+                .getOrDefault(true)
+          )
+            return@forEach
+          if (seen.all.size > 512) seen.edit().clear().apply()
           seen.edit().putBoolean(id, true).apply()
           nm.createNotificationChannel(
             NotificationChannel(channel.first, channel.second, NotificationManager.IMPORTANCE_HIGH)

@@ -298,6 +298,7 @@ class MainActivity : Activity() {
   override fun onStop() {
     foreground = false
     events.stop()
+    AlertSession.visible = false
     super.onStop()
     feed.stop()
   }
@@ -305,6 +306,7 @@ class MainActivity : Activity() {
   override fun onStart() {
     super.onStart()
     foreground = true
+    AlertSession.visible = true
     if (signed) {
       if (awaitingBroker && page == "Brokers") render()
       subscribe()
@@ -2048,6 +2050,18 @@ class MainActivity : Activity() {
     }
   }
 
+  override fun onRequestPermissionsResult(
+    requestCode: Int,
+    permissions: Array<out String>,
+    grantResults: IntArray,
+  ) {
+    super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+    if (requestCode == 1 && signed) {
+      scheduleInbox(this)
+      if (page == "Alerts") render()
+    }
+  }
+
   private fun alerts() {
     if (
       Build.VERSION.SDK_INT >= 33 &&
@@ -2056,8 +2070,36 @@ class MainActivity : Activity() {
       list.btn("Enable device alerts") {
         requestPermissions(arrayOf("android.permission.POST_NOTIFICATIONS"), 1)
       }
+    if (getSystemService(android.app.NotificationManager::class.java).areNotificationsEnabled()) {
+      card {
+        txt("Live alerts", 18, true)
+        txt(
+          "Keep syncing trade ideas, fills and risk alerts for one hour when you leave Zerion. Uses battery and mobile data."
+        )
+        val toggle =
+          btn(if (AlertSession.active) "Stop live alerts" else "Start live alerts", true) {
+            try {
+              val service = Intent(this@MainActivity, AlertSession::class.java)
+              if (AlertSession.active) stopService(service) else startForegroundService(service)
+            } catch (_: RuntimeException) {
+              message("Android could not start live alerts. Scheduled checks are still enabled.")
+            }
+          }
+        fun syncLabel() {
+          if (page != "Alerts" || !signed || !toggle.isAttachedToWindow) return
+          val label = if (AlertSession.active) "Stop live alerts" else "Start live alerts"
+          if (toggle.text != label) toggle.text = label
+          toggle.postDelayed({ syncLabel() }, 1000L)
+        }
+        toggle.post { syncLabel() }
+      }
+    } else if (
+      Build.VERSION.SDK_INT < 33 ||
+        checkSelfPermission("android.permission.POST_NOTIFICATIONS") == 0
+    )
+      list.btn("Notification settings") { notices() }
     list.txt(
-      "Alerts report fills and risk events. Trade ideas are proposals for review. Open a trade idea to review it. Background checks depend on Android."
+      "Ideas need your approval. Alerts report fills and risk events. Android may delay scheduled checks."
     )
     list.row {
       btn("Trade ideas", true, 1f) { go("Ideas") }

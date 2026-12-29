@@ -108,10 +108,15 @@ class Api private constructor(context: Context) {
     return Request.Builder().url(endpoint).build()
   }
 
+  @Volatile
+  var sessionEpoch = 0L
+    private set
+
   fun hasSession() = prefs.contains("refresh")
 
   @Synchronized
   fun clear() {
+    sessionEpoch++
     prefs.edit().clear().commit()
     token = ""
     expiry = 0
