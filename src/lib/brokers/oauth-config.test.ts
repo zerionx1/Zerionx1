@@ -111,3 +111,37 @@ test("inactive segments return actionable native status without provider details
   expect(patch.metadata.oauth_error).toBe("UDAPI100058");
   expect(JSON.stringify(patch)).not.toContain("private");
 });
+test("token rejection survives native redirect and broker refresh without raw error data", async () => {
+  const { upstoxIssue } = await import("./oauth-config");
+  vi.stubEnv("UPSTOX_CLIENT_ID", "client5");
+  vi.stubEnv("UPSTOX_CLIENT_SECRET", "secret");
+  const row = {
+    id: "test",
+    status: "authorizing",
+    metadata: {
+      oauth_started_at: new Date().toISOString(),
+      native_return: true,
+    },
+  };
+  rest
+    .mockResolvedValueOnce([row])
+    .mockResolvedValueOnce([row])
+    .mockResolvedValueOnce([row]);
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () =>
+      Response.json(
+        { errors: [{ error_code: "UDAPI100016", message: "private" }] },
+        { status: 401 },
+      ),
+    ),
+  );
+  expect((await GET(req)).headers.get("location")).toBe(
+    "com.zerionx1.terminal://brokers?error=UDAPI100016",
+  );
+  expect(
+    upstoxIssue(JSON.parse(rest.mock.calls[2]![1].body).metadata.oauth_error),
+  ).toBe("UDAPI100016");
+  expect(upstoxIssue("UDAPI100016&connected=upstox")).toBeNull();
+  expect(upstoxIssue("UDAPI100058")).toBe("segments_inactive");
+});

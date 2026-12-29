@@ -39,7 +39,7 @@ export function upstoxCode(payload: unknown) {
     payload as { errors?: { errorCode?: string; error_code?: string }[] } | null
   )?.errors?.[0];
   const value = first?.errorCode ?? first?.error_code;
-  return typeof value === "string" && /^UDAPI[0-9]{5,7}$/.test(value)
+  return typeof value === "string" && /^UDAPI[0-9]{4,7}$/.test(value)
     ? value
     : null;
 }
@@ -98,4 +98,15 @@ export function checkDialog(request: Request) {
     };
   }
   return cached.result;
+}
+
+export function upstoxIssue(code: unknown) {
+  if (code === "UDAPI100058") return "segments_inactive";
+  if (
+    code === "upstox_token" ||
+    code === "token_exchange_failed" ||
+    code === "upstox_oauth_state"
+  )
+    return code;
+  return upstoxCode({ errors: [{ errorCode: code }] });
 }

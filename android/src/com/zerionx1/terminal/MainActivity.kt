@@ -255,11 +255,7 @@ class MainActivity : Activity() {
     if (signed) {
       render()
       if (i.data?.host == "brokers" && i.data?.getQueryParameter("error") != null)
-        message(
-          if (i.data?.getQueryParameter("error") == "upstox_segments")
-            "Upstox reports no active trading segments. Check Trading segments in Upstox."
-          else "Upstox sign-in did not finish. Your Zerion session is still active."
-        )
+        message(brokerProblem(i.data?.getQueryParameter("error").orEmpty()))
       return
     }
     if (code == null && !api.hasSession()) {
@@ -2336,6 +2332,25 @@ class MainActivity : Activity() {
   private var managing = ""
   private var upstoxExpired = false
 
+  private fun brokerProblem(issue: String) =
+    when (issue) {
+      "upstox_segments" ->
+        "Upstox reports no active trading segments. Check Trading segments in Upstox."
+      "upstox_oauth_state",
+      "UDAPI100057" ->
+        "Authorization expired or was already used. Start a new connection from Zerion."
+      "UDAPI100016" ->
+        "Upstox rejected credentials during account linking. Zerion could not obtain a trading session."
+      "UDAPI100069",
+      "UDAPI100070",
+      "UDAPI100068",
+      "UDAPI100073" ->
+        "Upstox rejected the app configuration. The developer must check the API registration."
+      "upstox_token",
+      "token_exchange_failed" -> "The Upstox token exchange failed. Check the broker status below."
+      else -> "Upstox could not complete account linking. Check the broker status below."
+    }
+
   private fun brokers() {
     val placeholder = loading(list)
     task(
@@ -2349,6 +2364,7 @@ class MainActivity : Activity() {
       list.removeView(placeholder)
       for (b in listOf("upstox", "coindcx", "exness-mt5")) card {
         val existing = rows.find { it.str("broker_key") == b }
+        val issue = if (b == "upstox") existing?.str("connectionIssue").orEmpty() else ""
         val inactive = b == "upstox" && existing?.str("connectionIssue") == "segments_inactive"
         val expired = b == "upstox" && (upstoxExpired || existing?.str("status") == "expired")
         row {
@@ -2364,6 +2380,7 @@ class MainActivity : Activity() {
           )
           txt(
               if (inactive) "Segments inactive"
+              else if (issue.isNotBlank()) "Link failed"
               else if (expired) "Session ended"
               else
                 when (existing?.str("status")) {
@@ -2389,6 +2406,12 @@ class MainActivity : Activity() {
             open("https://upstox.com/help-center/my-account/fando-and-commodity-segment/")
           }
           txt("Once active, reconnect below.", 13)
+        } else if (issue.isNotBlank()) {
+          txt(brokerProblem(issue), 15, true)
+          if (issue.matches(Regex("UDAPI[0-9]{4,7}"))) {
+            txt("Upstox reference · " + issue, 14).setTextIsSelectable(true)
+            btn("Upstox help centre") { open("https://upstox.com/help-center/") }
+          }
         }
         val identity =
           listOf(existing?.str("accountName"), existing?.str("maskedId"))

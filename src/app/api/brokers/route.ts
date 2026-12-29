@@ -1,7 +1,7 @@
 import {linkStatus} from "@/lib/brokers/native-link";
 import { brokerCatalog } from "@/config/brokers";
 import {
-  authorizationUrl,checkDialog,
+  upstoxIssue, authorizationUrl,checkDialog,
   brokerConfigured,
   type OAuthBrokerKey,
 } from "@/lib/brokers/oauth-config";
@@ -56,7 +56,7 @@ export async function GET() {
       }catch{ /* Leave identity empty if the saved envelope is unreadable. */ }
     }
     return {
-      connectionIssue:row.broker_key==="upstox"&&row.status==="degraded"&&metadata?.oauth_error==="UDAPI100058"?"segments_inactive":null,
+      connectionIssue:row.broker_key==="upstox"&&row.status==="degraded"?upstoxIssue(metadata?.oauth_error):null,
       accountName,maskedId,id:row.id,broker_key:row.broker_key,status:row.broker_key==="upstox"?linkStatus(row.status,metadata):row.status,display_name:row.display_name,updated_at:row.updated_at,
       metadata: metadata
         ? {

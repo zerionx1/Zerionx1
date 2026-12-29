@@ -114,6 +114,7 @@ export async function GET(request: Request) {
   > | null;
 
   if (!tokenResponse.ok || !tokenPayload?.access_token) {
+    const providerCode = upstoxCode(tokenPayload);
     if (connection.status !== "connected")
       await adminRest<Row[]>(filter, {
         method: "PATCH",
@@ -121,7 +122,7 @@ export async function GET(request: Request) {
           status: "degraded",
           metadata: {
             provider: "upstox",
-            oauth_error: upstoxCode(tokenPayload) ?? "token_exchange_failed",
+            oauth_error: providerCode ?? "token_exchange_failed",
             updated_at: new Date().toISOString(),
           },
           updated_at: new Date().toISOString(),
@@ -129,9 +130,9 @@ export async function GET(request: Request) {
       });
 
     return finish(
-      upstoxCode(tokenPayload) === "UDAPI100058"
+      providerCode === "UDAPI100058"
         ? "error=upstox_segments"
-        : "error=upstox_token",
+        : "error=" + (providerCode ?? "upstox_token"),
     );
   }
 
