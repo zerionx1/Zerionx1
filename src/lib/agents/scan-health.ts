@@ -1,3 +1,4 @@
+import {verifiedSetup} from "./high-probability";
 import { adminRest } from "@/lib/supabase/admin-rest";
 import type { ZerionScanResult } from "./types";
 import { dispatchOpportunityNotifications } from "@/lib/notifications/opportunity-dispatch";
@@ -34,7 +35,7 @@ export async function drainAlerts() {
       encodeURIComponent(new Date().toISOString()) +
       "&select=id,symbol,confidence,market,direction,analysis",
   );
-  const delivery = await dispatchOpportunityNotifications(rows);
+  const delivery = await dispatchOpportunityNotifications(rows.filter(r=>verifiedSetup(r.analysis)));
   await adminRest("zerion_idea_queue?opportunity_id=" + group, {
     method: "DELETE",
     headers: { Prefer: "return=minimal" },

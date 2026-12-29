@@ -1,8 +1,16 @@
 import "server-only";
-import {executableQuote} from "@/lib/market-data/executable-quote";
+import { executableQuote } from "@/lib/market-data/executable-quote";
 import { adminInsert, adminRest, adminSelect } from "@/lib/supabase/admin-rest";
 import { loadMarketCandles } from "@/lib/market-data/candle-service";
 import { quoteStore } from "@/lib/market/quote-store";
+import { retestPath } from "./retest-path";
+async function withdraw(id: unknown) {
+  await adminRest(
+    "agent_opportunities?status=eq.active&id=eq." +
+      encodeURIComponent(String(id)),
+    { method: "PATCH", body: JSON.stringify({ status: "expired" }) },
+  );
+}
 import { firstTouch } from "./signal-outcome-path";
 import { calibrationMinimumSample } from "./calibration";
 type Row = Record<string, unknown>;
@@ -58,7 +66,7 @@ export async function resolveOpenSignalOutcomes() {
   ).catch(() => [])) as Row[];
   let resolved = 0,
     ambiguous = 0;
-  const byInstrument=new Map<string,ReturnType<typeof loadMarketCandles>>();
+  const byInstrument = new Map<string, ReturnType<typeof loadMarketCandles>>();
   for (const row of open) {
     const id = String(row.id ?? ""),
       instrument = String(row.instrument_id ?? row.symbol ?? ""),
@@ -67,25 +75,62 @@ export async function resolveOpenSignalOutcomes() {
       target = num(row.target_price),
       generated = Date.parse(String(row.generated_at ?? ""));
     if (!id || !instrument || !stop || !target) continue;
-    const expires=Date.parse(String(row.expires_at??""));
-    const ended=Number.isFinite(expires)&&expires<=Date.now();
+    const expires = Date.parse(String(row.expires_at ?? ""));
+    const ended = Number.isFinite(expires) && expires <= Date.now();
     let candles = [] as Awaited<
       ReturnType<typeof loadMarketCandles>
     >["candles"];
     try {
-      const job=byInstrument.get(instrument)??loadMarketCandles(instrument,"1m",900,"scanner");
-      byInstrument.set(instrument,job);
-      const loaded=await job;
+      const job =
+        byInstrument.get(instrument) ??
+        loadMarketCandles(instrument, "1m", 900, "scanner");
+      byInstrument.set(instrument, job);
+      const loaded = await job;
       candles = loaded.candles.filter((c) => {
         const t = Date.parse(c.time);
-        return t >= generated && t <= Date.now() && (!Number.isFinite(expires)||t+60000<=expires);
+        return (
+          t >= generated &&
+          t <= Date.now() &&
+          (!Number.isFinite(expires) || t + 60000 <= expires)
+        );
       });
     } catch {}
+    if (String(row.setup_key).startsWith("retest-v2-")) {
+      const path = retestPath(
+        candles,
+        generated,
+        num(row.entry_price),
+        stop,
+        target,
+      );
+      if (path.kind === "pending" && !ended) continue;
+      if (path.kind !== "open") {
+        await adminRest(
+          "signal_outcomes?outcome=eq.open&id=eq." + encodeURIComponent(id),
+          {
+            method: "PATCH",
+            body: JSON.stringify({
+              outcome: path.kind === "ambiguous" ? "ambiguous" : "expired",
+              resolved_at: new Date().toISOString(),
+            }),
+          },
+        );
+        await withdraw(row.opportunity_id);
+        resolved++;
+        continue;
+      }
+      candles = path.bars;
+    }
     let touch = firstTouch(candles, side, stop, target),
       lastPrice: number | null = candles.at(-1)?.close ?? null;
-    if (!touch.touch&&!ended) {
-      const [q] = await quoteStore.list([instrument],"scanner").catch(() => []);
-      if (executableQuote(q,instrument)&&Date.parse(q.timestamp)>=generated) {
+    if (!touch.touch && !ended) {
+      const [q] = await quoteStore
+        .list([instrument], "scanner")
+        .catch(() => []);
+      if (
+        executableQuote(q, instrument) &&
+        Date.parse(q.timestamp) >= generated
+      ) {
         lastPrice = q.price;
         const stopHit = side === "buy" ? q.price <= stop : q.price >= stop,
           targetHit = side === "buy" ? q.price >= target : q.price <= target;
@@ -100,8 +145,8 @@ export async function resolveOpenSignalOutcomes() {
       resolvedPrice: number | null = null;
     if (touch.touch === "target") {
       outcome = "win";
-      const risk=Math.abs(num(row.entry_price)-stop);
-      r = risk>0?Math.abs(target-num(row.entry_price))/risk:null;
+      const risk = Math.abs(num(row.entry_price) - stop);
+      r = risk > 0 ? Math.abs(target - num(row.entry_price)) / risk : null;
       first = "target";
       resolvedPrice = target;
     } else if (touch.touch === "stop") {
@@ -113,28 +158,34 @@ export async function resolveOpenSignalOutcomes() {
       outcome = "ambiguous";
       first = "ambiguous";
       ambiguous++;
-
     }
-    if(!outcome&&ended)outcome="expired";
+    if (!outcome && ended) outcome = "expired";
     if (!outcome) {
       if (lastPrice != null)
-        await adminRest(`signal_outcomes?outcome=eq.open&id=eq.${encodeURIComponent(id)}`, {
-          method: "PATCH",
-          body: JSON.stringify({ last_price: lastPrice }),
-        }).catch(() => {});
+        await adminRest(
+          `signal_outcomes?outcome=eq.open&id=eq.${encodeURIComponent(id)}`,
+          {
+            method: "PATCH",
+            body: JSON.stringify({ last_price: lastPrice }),
+          },
+        ).catch(() => {});
       continue;
     }
-    await adminRest(`signal_outcomes?outcome=eq.open&id=eq.${encodeURIComponent(id)}`, {
-      method: "PATCH",
-      body: JSON.stringify({
-        outcome,
-        r_multiple: r,
-        last_price: lastPrice,
-        first_touch: first,
-        resolved_price: resolvedPrice,
-        resolved_at: new Date().toISOString(),
-      }),
-    }).catch(() => {});
+    await adminRest(
+      `signal_outcomes?outcome=eq.open&id=eq.${encodeURIComponent(id)}`,
+      {
+        method: "PATCH",
+        body: JSON.stringify({
+          outcome,
+          r_multiple: r,
+          last_price: lastPrice,
+          first_touch: first,
+          resolved_price: resolvedPrice,
+          resolved_at: new Date().toISOString(),
+        }),
+      },
+    ).catch(() => {});
+    await withdraw(row.opportunity_id);
     resolved++;
   }
   return { checked: open.length, resolved, ambiguous };

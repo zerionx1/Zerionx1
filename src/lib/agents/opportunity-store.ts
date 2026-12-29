@@ -1,4 +1,5 @@
 import "server-only";
+import { verifiedSetup } from "./high-probability";
 import { adminInsert, adminRest, adminSelect } from "@/lib/supabase/admin-rest";
 import type { ZerionScanResult } from "./types";
 import {
@@ -10,7 +11,7 @@ import {
   boundedSignalValidityMinutes,
   qualifiesForPublication,
 } from "./signal-policy";
-import {symbolKey as norm} from "@/config/core-symbols";
+import { symbolKey as norm } from "@/config/core-symbols";
 function inferMarket(symbol: string, instrumentId?: string | null) {
   const id = String(instrumentId ?? "").toLowerCase(),
     s = symbol.toUpperCase();
@@ -22,7 +23,11 @@ function inferMarket(symbol: string, instrumentId?: string | null) {
 }
 export async function persistScanOpportunities(result: ZerionScanResult) {
   await resolveOpenSignalOutcomes().catch(() => {});
-  await adminRest("agent_opportunities?status=eq.active&expires_at=lte."+encodeURIComponent(new Date().toISOString()),{method:"PATCH",body:JSON.stringify({status:"expired"})});
+  await adminRest(
+    "agent_opportunities?status=eq.active&expires_at=lte." +
+      encodeURIComponent(new Date().toISOString()),
+    { method: "PATCH", body: JSON.stringify({ status: "expired" }) },
+  );
   const validation = await getSignalValidationSummary().catch(() => ({
       sampleSize: 0,
       wins: 0,
@@ -39,18 +44,28 @@ export async function persistScanOpportunities(result: ZerionScanResult) {
       "agent_opportunities",
       "status=eq.active&select=*&limit=500",
     );
-  const blocked=new Set(active.map(row=>norm(row.symbol)));
-  const saved:Record<string,unknown>[]=[];
-  for(const c of candidates){
-    if(blocked.has(norm(c.symbol)))continue;
+  const tracking = await adminSelect(
+    "signal_outcomes",
+    "outcome=eq.open&select=symbol&limit=500",
+  );
+  const blocked = new Set(
+    [...active, ...tracking].map((row) => norm(row.symbol)),
+  );
+  const saved: Record<string, unknown>[] = [];
+  for (const c of candidates) {
+    if (
+      !c.tradePlan.setupKey?.startsWith("retest-v2-") ||
+      blocked.has(norm(c.symbol))
+    )
+      continue;
+    const publish = verifiedSetup({ tradePlan: c.tradePlan });
     blocked.add(norm(c.symbol));
-    const
-      generatedAt = new Date(result.scannedAt),
+    const generatedAt = new Date(result.scannedAt),
       validityMinutes = boundedSignalValidityMinutes(
         c.tradePlan.validityMinutes,
       ),
       expiresAt = new Date(
-        generatedAt.getTime() + validityMinutes * 60000,
+        generatedAt.getTime() + Math.min(10, validityMinutes) * 60000,
       ).toISOString(),
       market = inferMarket(c.symbol, c.tradePlan.instrumentId),
       analysis = {
@@ -83,7 +98,7 @@ export async function persistScanOpportunities(result: ZerionScanResult) {
         source: c.source,
         mode: result.mode,
         analysis,
-        status: "active",
+        status: publish ? "active" : "expired",
         requires_user_approval: true,
         generated_at: result.scannedAt,
         expires_at: expiresAt,
@@ -91,8 +106,8 @@ export async function persistScanOpportunities(result: ZerionScanResult) {
       inserted = await adminInsert<Record<string, unknown>>(
         "agent_opportunities",
         [row],
-      ).catch(error=>{
-        if(String(error).includes("zerion_one_active_setup"))return [];
+      ).catch((error) => {
+        if (String(error).includes("zerion_one_active_setup")) return [];
         throw error;
       }),
       item = inserted[0];
@@ -109,18 +124,21 @@ export async function persistScanOpportunities(result: ZerionScanResult) {
         confidence: c.confidence,
         qualityScore: c.tradePlan.qualityScore,
         generatedAt: result.scannedAt,
-        expiresAt,
+        expiresAt: new Date(generatedAt.getTime() + 120 * 60000).toISOString(),
         market,
         instrumentId: c.tradePlan.instrumentId,
         timeframe: c.tradePlan.timeframe ?? "5m",
         setupKey: c.tradePlan.setupKey ?? "structure-momentum",
         regime: c.tradePlan.regime ?? "unknown",
         rawScore: Number(c.tradePlan.rawScore ?? c.tradePlan.qualityScore),
-      }).catch(async error=>{
-        await adminRest("agent_opportunities?id=eq."+encodeURIComponent(String(item.id)),{method:"PATCH",body:JSON.stringify({status:"expired"})});
+      }).catch(async (error) => {
+        await adminRest(
+          "agent_opportunities?id=eq." + encodeURIComponent(String(item.id)),
+          { method: "PATCH", body: JSON.stringify({ status: "expired" }) },
+        );
         throw error;
       });
-    saved.push(item);
+    if (publish) saved.push(item);
   }
   return saved;
 }

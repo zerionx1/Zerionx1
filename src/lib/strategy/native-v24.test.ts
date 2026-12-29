@@ -103,6 +103,11 @@ it("reconciles active ideas with their existing receipt on refresh", async () =>
         analysis: {
           tradePlan: {
             qualityScore: 85,
+            setupKey: "retest-v2-uptrend",
+            probabilityState: "calibrated",
+            probabilitySample: 200,
+            probability: 93,
+            probabilityLow: 87,
             riskReward: 3,
             entry: 10,
             stopLoss: 9,
