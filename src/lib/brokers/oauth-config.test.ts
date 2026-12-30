@@ -1,4 +1,6 @@
 // @vitest-environment node
+import { NextRequest } from "next/server";
+import { GET as returnPage } from "@/app/dashboard/brokers/return/route";
 import { afterEach, expect, test, vi } from "vitest";
 vi.mock("server-only", () => ({}));
 import { authorizationUrl, checkDialog } from "./oauth-config";
@@ -66,9 +68,13 @@ test("one exchange, matching callback, native return, duplicate cannot overwrite
     Response.json({ access_token: "test" }),
   );
   vi.stubGlobal("fetch", f);
-  expect((await GET(req)).headers.get("location")).toBe(
-    "com.zerionx1.terminal://brokers?connected=upstox",
-  );
+  const result = await GET(req);
+  const landing = "https://example.com/dashboard/brokers/return";
+  expect(result.headers.get("location")).toBe(landing);
+  const receipt = JSON.parse(rest.mock.calls[2]![1].body).metadata
+    .return_receipt;
+  expect(result.cookies.get("zx_upstox_saved")?.value).toBe(receipt);
+  expect(result.cookies.get("zx_upstox_saved")?.httpOnly).toBe(true);
   await GET(req);
   expect(f).toHaveBeenCalledTimes(1);
   const fields = f.mock.calls[0]![1].body as URLSearchParams;
@@ -144,4 +150,54 @@ test("token rejection survives native redirect and broker refresh without raw er
   ).toBe("UDAPI100016");
   expect(upstoxIssue("UDAPI100016&connected=upstox")).toBeNull();
   expect(upstoxIssue("UDAPI100058")).toBe("segments_inactive");
+});
+
+test("only verified saved receipts open the connected app screen", async () => {
+  const req = new NextRequest(
+    "https://example.com/dashboard/brokers/return?connected=upstox",
+  );
+  expect(await (await returnPage(req)).text()).not.toContain(
+    "connected=upstox",
+  );
+  expect(rest).not.toHaveBeenCalled();
+  req.cookies.set("zx_upstox_saved", state);
+  rest
+    .mockResolvedValueOnce([])
+    .mockResolvedValueOnce([{ status: "connected" }]);
+  expect(await (await returnPage(req)).text()).not.toContain(
+    "location.replace",
+  );
+  const html = await (await returnPage(req)).text();
+  expect(html).toContain("com.zerionx1.terminal://brokers?connected=upstox");
+  expect(html).not.toContain(state);
+  expect(rest.mock.calls[1]![0]).toContain("return_receipt=eq." + state);
+});
+test("web and Android start with identical callback and web remains on its original dashboard", async () => {
+  vi.stubEnv("UPSTOX_CLIENT_ID", "web");
+  vi.stubEnv("UPSTOX_CLIENT_SECRET", "secret");
+  vi.stubEnv("UPSTOX_REDIRECT_URI", callback);
+  const row = {
+    id: "test",
+    status: "authorizing",
+    metadata: {
+      oauth_started_at: new Date().toISOString(),
+      native_return: false,
+    },
+  };
+  rest
+    .mockResolvedValueOnce([row])
+    .mockResolvedValueOnce([row])
+    .mockResolvedValueOnce([row]);
+  const f = vi.fn(async (_url: string, _init: RequestInit) =>
+    Response.json({ access_token: "valid" }),
+  );
+  vi.stubGlobal("fetch", f);
+  const result = await GET(req);
+  expect(result.headers.get("location")).toBe(
+    "https://example.com/dashboard/brokers?connected=upstox",
+  );
+  expect(result.cookies.has("zx_upstox_saved")).toBe(false);
+  expect(
+    (f.mock.calls[0]![1].body as URLSearchParams).get("redirect_uri"),
+  ).toBe(callback);
 });

@@ -136,6 +136,7 @@ export async function GET(request: Request) {
     );
   }
 
+  const receipt = meta.native_return === true ? crypto.randomUUID() : null;
   const saved = await adminRest<Row[]>(filter, {
     method: "PATCH",
     body: JSON.stringify({
@@ -146,6 +147,7 @@ export async function GET(request: Request) {
         masked_id: tokenPayload.user_id
           ? "••••" + String(tokenPayload.user_id).slice(-3)
           : "",
+        ...(receipt ? { return_receipt: receipt } : {}),
         token_envelope: sealBrokerSecret(tokenPayload),
         token_expires_at: accessExpiry(tokenPayload.access_token),
         connected_at: new Date().toISOString(),
@@ -154,9 +156,24 @@ export async function GET(request: Request) {
     }),
   });
 
-  const response = finish(
-    saved.length ? "connected=upstox" : "error=upstox_oauth_state",
-  );
+  const response =
+    saved.length && receipt
+      ? NextResponse.redirect(
+          new URL("/dashboard/brokers/return", callbackUrl(request, "upstox")),
+          303,
+        )
+      : finish(saved.length ? "connected=upstox" : "error=upstox_oauth_state");
+  if (saved.length && receipt) {
+    response.cookies.set("zx_upstox_saved", receipt, {
+      path: "/dashboard/brokers/return",
+      secure: true,
+      httpOnly: true,
+      sameSite: "lax",
+      maxAge: 120,
+    });
+  }
+  response.headers.set("Cache-Control", "private, no-store");
+  response.headers.set("Referrer-Policy", "no-referrer");
   response.cookies.delete("zx_broker_oauth");
   return response;
 }
