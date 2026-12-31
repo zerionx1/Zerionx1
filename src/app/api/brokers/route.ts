@@ -1,7 +1,7 @@
 import {linkStatus} from "@/lib/brokers/native-link";
 import { brokerCatalog } from "@/config/brokers";
 import {
-  upstoxIssue, authorizationUrl,checkDialog,
+  upstoxIssue, authorizationUrl,
   brokerConfigured,
   type OAuthBrokerKey,
 } from "@/lib/brokers/oauth-config";
@@ -238,8 +238,7 @@ export async function POST(request: Request) {
     );
   }
 
-  const check=await checkDialog(request);
-  if(check.status==="rejected")return fail("BROKER_CONFIG", "Upstox rejected Zerion’s app registration ("+check.code+"). Check the registered API key and callback URL. Your account has not been changed.",503);
+  // Issue one login URL. No second, server-side authorization attempt.
   const state = crypto.randomUUID();
   const existing = (
     await select(
@@ -251,6 +250,7 @@ export async function POST(request: Request) {
   const keep=existing?.status==="connected";
   const metadata = {
     ...(keep ? existing.metadata as Record<string,unknown> : {}),
+    oauth_results: (existing?.metadata as Record<string,unknown> | undefined)?.oauth_results ?? [],
     native_return:body?.nativeReturn===true,
     oauth_claimed_at:null,
     oauth_state: state,

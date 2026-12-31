@@ -47,22 +47,54 @@ export async function GET(request: Request) {
   const elapsed = Date.now() - Date.parse(String(meta.oauth_started_at));
 
   const filter = `broker_connections?id=eq.${encodeURIComponent(String(connection.id))}&metadata->>oauth_state=eq.${encodeURIComponent(state)}`;
-  const abortLink = async (error: string) => {
-    if (connection.status !== "connected")
-      await adminRest(
-        error === "upstox_oauth_state"
-          ? filter + "&metadata->>oauth_claimed_at=is.null"
-          : filter,
-        {
-          method: "PATCH",
-          body: JSON.stringify({
-            status: "degraded",
-            metadata: { provider: "upstox", oauth_error: error },
-            updated_at: new Date().toISOString(),
-          }),
-        },
-      ).catch(() => undefined);
-    return finish("error=" + error);
+  // Retain only a bounded history of outcomes. No login codes, state or account details.
+  const history = (result: string, http?: number) => [
+    {
+      source: meta.native_return === true ? "android" : "web",
+      at: new Date().toISOString(),
+      result,
+      http,
+    },
+    ...(Array.isArray(meta.oauth_results)
+      ? meta.oauth_results.slice(0, 7)
+      : []),
+  ];
+  const abortLink = async (error: string, http?: number) => {
+    const keep = connection.status === "connected";
+    const previous = keep ? { ...meta } : {};
+    for (const field of [
+      "oauth_state",
+      "oauth_started_at",
+      "oauth_claimed_at",
+      "native_return",
+    ])
+      delete previous[field];
+    await adminRest(
+      error === "upstox_oauth_state"
+        ? filter + "&metadata->>oauth_claimed_at=is.null"
+        : filter,
+      {
+        method: "PATCH",
+        body: JSON.stringify({
+          status: keep ? "connected" : "degraded",
+          metadata: {
+            ...previous,
+            provider: "upstox",
+            oauth_error: error,
+            oauth_results: history(error, http),
+          },
+          updated_at: new Date().toISOString(),
+        }),
+      },
+    ).catch(() => undefined);
+    return finish(
+      "error=" +
+        (error === "UDAPI100058"
+          ? "upstox_segments"
+          : error === "token_exchange_failed"
+            ? "upstox_token"
+            : error),
+    );
   };
   if (!code || !(elapsed >= 0 && elapsed <= 600000))
     return abortLink("upstox_oauth_state");
@@ -114,25 +146,9 @@ export async function GET(request: Request) {
   > | null;
 
   if (!tokenResponse.ok || !tokenPayload?.access_token) {
-    const providerCode = upstoxCode(tokenPayload);
-    if (connection.status !== "connected")
-      await adminRest<Row[]>(filter, {
-        method: "PATCH",
-        body: JSON.stringify({
-          status: "degraded",
-          metadata: {
-            provider: "upstox",
-            oauth_error: providerCode ?? "token_exchange_failed",
-            updated_at: new Date().toISOString(),
-          },
-          updated_at: new Date().toISOString(),
-        }),
-      });
-
-    return finish(
-      providerCode === "UDAPI100058"
-        ? "error=upstox_segments"
-        : "error=" + (providerCode ?? "upstox_token"),
+    return abortLink(
+      upstoxCode(tokenPayload) ?? "token_exchange_failed",
+      tokenResponse.status,
     );
   }
 
@@ -148,6 +164,7 @@ export async function GET(request: Request) {
           ? "••••" + String(tokenPayload.user_id).slice(-3)
           : "",
         ...(receipt ? { return_receipt: receipt } : {}),
+        oauth_results: history("connected", tokenResponse.status),
         token_envelope: sealBrokerSecret(tokenPayload),
         token_expires_at: accessExpiry(tokenPayload.access_token),
         connected_at: new Date().toISOString(),

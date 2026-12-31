@@ -201,3 +201,50 @@ test("web and Android start with identical callback and web remains on its origi
     (f.mock.calls[0]![1].body as URLSearchParams).get("redirect_uri"),
   ).toBe(callback);
 });
+
+test("provider rejection preserves the existing account and redacts the new attempt", async () => {
+  vi.stubEnv("UPSTOX_CLIENT_ID", "example");
+  vi.stubEnv("UPSTOX_CLIENT_SECRET", "secret");
+  const row = {
+    id: "test",
+    status: "connected",
+    metadata: {
+      token_envelope: "old",
+      oauth_state: state,
+      oauth_started_at: new Date().toISOString(),
+      native_return: true,
+      oauth_results: [{ source: "web", result: "connected" }],
+    },
+  };
+  rest
+    .mockResolvedValueOnce([row])
+    .mockResolvedValueOnce([row])
+    .mockResolvedValueOnce([row]);
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () =>
+      Response.json(
+        { errors: [{ errorCode: "UDAPI100016", message: "private" }] },
+        { status: 401 },
+      ),
+    ),
+  );
+  await GET(req);
+  const saved = JSON.parse(rest.mock.calls[2]![1].body);
+  expect(saved.status).toBe("connected");
+  expect(saved.metadata.token_envelope).toBe("old");
+  expect(saved.metadata.oauth_results).toMatchObject([
+    { source: "android", result: "UDAPI100016", http: 401 },
+    { source: "web", result: "connected" },
+  ]);
+  expect(JSON.stringify(saved)).not.toContain(state);
+  expect(JSON.stringify(saved)).not.toContain("private");
+});
+
+test("legacy callback cannot mark a connection successful just from a code", async () => {
+  const { GET: legacy } = await import("@/app/api/brokers/callback/route");
+  expect((await legacy(req)).headers.get("location")).toBe(
+    "https://example.com/dashboard/brokers?error=oauth",
+  );
+  expect(rest).not.toHaveBeenCalled();
+});
