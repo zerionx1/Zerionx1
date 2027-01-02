@@ -107,7 +107,7 @@ async function run(){
    await page.goto("http://127.0.0.1:3100/ci-chart-preview",{waitUntil:"domcontentloaded"});
    const chart=page.locator(".zx-terminal-canvas"),status=chart.locator(".zx-chart-ohlc");
    await chart.waitFor();
-   await page.waitForFunction(()=>document.querySelector("canvas")?.width>100);
+   await page.waitForFunction(()=>Number(document.querySelector(".zx-pro-chart-stage canvas")?.getAttribute("width"))>100);
    const tools=chart.locator("details.neo-tools > summary");
    await tools.click();
    await chart.getByRole("button",{name:"Zoom in",exact:true}).waitFor();
