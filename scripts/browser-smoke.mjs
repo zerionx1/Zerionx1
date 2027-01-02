@@ -107,7 +107,10 @@ async function run(){
    await page.goto("http://127.0.0.1:3100/ci-chart-preview",{waitUntil:"domcontentloaded"});
    const chart=page.locator(".zx-terminal-canvas"),status=chart.locator(".zx-chart-ohlc");
    await chart.waitFor();
-   await page.waitForFunction(()=>document.querySelector("canvas")?.width>100);
+   await page.waitForFunction(()=>Number(document.querySelector(".zx-pro-chart-stage canvas")?.getAttribute("width"))>100);
+   const tools=chart.locator("details.neo-tools > summary");
+   await tools.click();
+   await chart.getByRole("button",{name:"Zoom in",exact:true}).waitFor();
    const count=()=>status.getAttribute("data-visible-count").then(Number);
    const offset=()=>status.getAttribute("data-history-offset").then(Number);
    assert.ok(await chart.locator(".zx-chart-toolbar button").evaluateAll(buttons=>buttons.length>0&&buttons.every(b=>b.scrollWidth<=b.clientWidth+1&&b.getBoundingClientRect().height>=42)),"Chart control clipped at "+width);
@@ -131,6 +134,7 @@ async function run(){
    const drawingCount=()=>status.getAttribute("data-drawing-count").then(Number);
    const beforeDraw=await drawingCount();
    await chart.getByRole("button",{name:"Quick draw",exact:true}).click();
+   await tools.click();
    const box=await stage.boundingBox();assert.ok(box&&box.width>100);
    await stage.click({position:{x:Math.floor(box.width*.4),y:Math.floor(box.height*.25)}});
    const quick=chart.getByRole("group",{name:"Quick drawing tools"});
@@ -143,6 +147,7 @@ async function run(){
    await quick.getByRole("button",{name:"Fibonacci retracement",exact:true}).click();
    await stage.click({position:{x:Math.floor(box.width*.65),y:Math.floor(box.height*.3)}});
    assert.equal(await drawingCount(),beforeDraw+2);
+   await tools.click();
    await chart.getByRole("button",{name:"Undo",exact:true}).click();
    assert.equal(await drawingCount(),beforeDraw+1);
    await page.screenshot({path:"browser-smoke-output/chart-"+width+".png",fullPage:true});

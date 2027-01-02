@@ -231,6 +231,15 @@ class Api private constructor(context: Context) {
     expiry = until
   }
 
+  fun oandaStream(path: String) =
+    client.newCall(
+      Request.Builder()
+        .url("$origin/api$path&stream=1")
+        .header("Cookie", "zerion_access_token=" + token)
+        .header("Accept-Encoding", "identity")
+        .build()
+    )
+
   fun india(query: String) =
     client.newCall(
       Request.Builder()

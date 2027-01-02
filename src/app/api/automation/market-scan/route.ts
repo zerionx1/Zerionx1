@@ -1,3 +1,4 @@
+import {scanPractice} from "@/lib/brokers/oanda-store";
 import { adminRest } from "@/lib/supabase/admin-rest";
 import { supervisePaper, applyWindows } from "@/lib/paper/supervisor";
 import { measured } from "@/lib/observability/route-metrics";
@@ -24,6 +25,7 @@ async function run(request: Request) {
       body: "{}",
     }).catch(() => console.warn("review_retry"));
   });
+  after(async()=>{await scanPractice().catch(()=>console.warn("oanda_scan_unavailable"))});
   const protection = supervisePaper().catch(() =>
     console.warn("paper_guard_retry"),
   );
