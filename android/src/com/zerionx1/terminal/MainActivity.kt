@@ -296,6 +296,9 @@ class MainActivity : Activity() {
   private var restoring = false
 
   override fun onStop() {
+    fxResume = fxCall != null
+    fxCall?.cancel()
+    fxCall = null
     foreground = false
     events.stop()
     AlertSession.visible = false
@@ -309,6 +312,7 @@ class MainActivity : Activity() {
     AlertSession.visible = true
     if (signed) {
       offerSession()
+      if (page == "OANDA" && fxResume) render()
       if (awaitingBroker && page == "Brokers") render()
       subscribe()
       events.start()
@@ -548,6 +552,7 @@ class MainActivity : Activity() {
       txt("Market watch", 18, true, 1f)
       btn("Watchlist") { go("Watchlist") }
     }
+    list.btn("OANDA  ·  Forex & metals") { go("OANDA") }
     marketRows(watch)
     plotCard(true)
     list.row {
@@ -877,6 +882,9 @@ class MainActivity : Activity() {
   private var renderedPage = ""
 
   private fun render() {
+    fxCall?.cancel()
+    fxCall = null
+    fxResume = false
     rev++
     updates.clear()
     chart = null
@@ -955,6 +963,7 @@ class MainActivity : Activity() {
     when (page) {
       "Home" -> home()
       "Markets" -> {
+        list.btn("OANDA  ·  Forex & metals") { go("OANDA") }
         marketRows(watch)
         list.btn("Open watchlist") { go("Watchlist") }
       }
@@ -979,6 +988,7 @@ class MainActivity : Activity() {
       "Risk" -> risk()
 
       "Brokers" -> brokers()
+      "OANDA" -> forex()
       "History" -> history()
     }
     val v = rev
@@ -2351,7 +2361,331 @@ class MainActivity : Activity() {
       else -> "Upstox could not complete account linking. Check the broker status below."
     }
 
+  private var fxResume = false
+  private var fxCall: okhttp3.Call? = null
+  private var fxSymbol = ""
+  private val fxPath = "/brokers/oanda"
+
+  private fun forex() {
+    val wait = loading(list)
+    task(
+      { api.call(fxPath) as J },
+      {
+        list.removeView(wait)
+        list.txt(it)
+        list.btn("Retry verification") { render() }
+      },
+    ) { data ->
+      list.removeView(wait)
+      val version = data.str("revision")
+      val practice = data.str("environment") == "practice"
+      fun change(payload: J) {
+        payload.put("revision", version)
+        task({ api.call(fxPath, payload) }) { render() }
+      }
+      card {
+        txt("OANDA  ·  Forex", 19, true)
+        if (version.isEmpty()) {
+          txt("Connect a v20 account. Live accounts are read-only.")
+          row {
+            btn("Create account", w = 1f) { open("https://hub.oanda.com/join") }
+            btn("Get token", true, 1f) { open("https://www.oanda.com/account/tpa/personal_token") }
+          }
+          btn("Watch token guide  ↗  YouTube") {
+            open("https://www.youtube.com/watch?v=bWanpbBsnkk")
+          }
+          txt(
+            "After login, open Manage API Access. Your token can access all subaccounts. Zerion stores it encrypted and uses the selected ID.",
+            13,
+          )
+          val id = field("Account ID")
+          val token =
+            field("Personal access token", secret = true).apply {
+              isSaveEnabled = false
+              importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO
+            }
+          val live =
+            CheckBox(this@MainActivity).apply {
+              text = "Live account  ·  Read only"
+              setTextColor(ink)
+            }
+          place(live)
+          btn("Verify & connect", true) {
+            val payload =
+              obj(
+                "action" to "connect",
+                "account" to id.text.toString().trim(),
+                "token" to token.text.toString().trim(),
+                "environment" to if (live.isChecked) "live" else "practice",
+              )
+            token.text.clear()
+            change(payload)
+          }
+        } else {
+          txt(data.str("environment").uppercase() + "   " + data.str("masked"), 14, true)
+          if (data.optBoolean("connected")) {
+            txt("✓  Account verified")
+            txt(
+              if (practice) "Practice orders only  ·  Plan required" else "Live execution disabled"
+            )
+            txt(
+              "Balance " +
+                data.str("balance") +
+                " " +
+                data.str("currency") +
+                "   ·   Available margin " +
+                data.str("margin")
+            )
+            txt(
+              "Open trades " +
+                data.str("open") +
+                "   ·   P&L " +
+                data.str("pnl") +
+                " " +
+                data.str("currency")
+            )
+          } else txt(data.str("issue"), 15, true)
+          row {
+            btn("Recheck", w = 1f) { render() }
+            btn("Disconnect", w = 1f) {
+              AlertDialog.Builder(this@MainActivity)
+                .setMessage(
+                  "Remove the saved token and schedule? Submitted orders and open trades stay at OANDA."
+                )
+                .setNegativeButton("Back", null)
+                .setPositiveButton("Disconnect") { _, _ -> change(obj("action" to "disconnect")) }
+                .show()
+            }
+          }
+        }
+      }
+      val plan = data.optJSONObject("plan")
+      if (plan != null)
+        card {
+          txt("Practice plan  ·  " + plan.str("instrument") + "  " + plan.str("side"), 16, true)
+          fun time(key: String) =
+            stamp(java.time.Instant.ofEpochMilli(plan.getLong(key)).toString())
+          txt(time("start") + "  —  " + time("end"))
+          txt(
+            plan.str("units") +
+              " units  ·  Entry " +
+              plan.str("entry") +
+              "  ·  SL " +
+              plan.str("stop") +
+              "  ·  TP " +
+              plan.str("target")
+          )
+          txt(
+            "Attempts " +
+              plan.str("count") +
+              " / " +
+              plan.str("maxTrades") +
+              "  ·  " +
+              plan.str("result")
+          )
+          if (System.currentTimeMillis() >= plan.getLong("end")) txt("Window ended")
+          btn("Stop future entries & remove plan") { change(obj("action" to "stop")) }
+        }
+      val names = data.optJSONArray("instruments") ?: return@task
+      val all = (0 until names.length()).map { names.getString(it) }
+      if (all.isEmpty()) {
+        list.txt("No instruments available")
+        return@task
+      }
+      if (fxSymbol !in all) fxSymbol = all.first()
+      val name = fxSymbol
+      card {
+        txt("Instruments  ·  " + all.size, 16, true)
+        val input = field("Search pairs, metals or indices")
+        val results = box()
+        place(results)
+        var limit = 6
+        fun showMatches() {
+          results.removeAllViews()
+          val q = input.text.toString().uppercase().filter { it.isLetterOrDigit() }
+          val matches = all.filter { it.replace("_", "").contains(q) }
+          matches.take(limit).chunked(2).forEach { group ->
+            results.row {
+              for (item in group) btn(item.replace("_", "/"), item == name, 1f) {
+                fxSymbol = item
+                render()
+              }
+            }
+          }
+          if (matches.size > limit)
+            results.btn("Show more") {
+              limit += 20
+              showMatches()
+            }
+          if (matches.isEmpty()) results.txt("No matching instruments")
+        }
+        input.addTextChangedListener(
+          object : android.text.TextWatcher {
+            override fun afterTextChanged(s: android.text.Editable?) {
+              limit = 6
+              showMatches()
+            }
+
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
+          }
+        )
+        showMatches()
+      }
+      card {
+        txt(name.replace("_", "/") + "   ·   5 min   ·   Mid", 17, true)
+        val status = txt("Loading OANDA prices…")
+        val plot = Candles(this@MainActivity, 5)
+        plot.fxPrecision = data.optJSONObject("precision")?.optInt(name, 5) ?: 5
+        place(plot)
+        plot.layoutParams.height = dp(325)
+        val path =
+          fxPath +
+            "?instrument=" +
+            Uri.encode(name) +
+            "&connection=" +
+            Uri.encode(data.str("connection"))
+        var last = 0L
+        updates.add {
+          if (
+            last > 0L && System.currentTimeMillis() - last > 20000 && status.text.startsWith("Live")
+          )
+            status.text = status.text.toString().replaceFirst("Live", "Last quote")
+        }
+        fun price(q: J) {
+          val t = java.time.Instant.parse(q.str("time")).toEpochMilli()
+          if (t < last) return
+          last = t
+          val label =
+            if (!q.optBoolean("tradeable")) "Not tradeable"
+            else if (Tick(1.0, t).fresh()) "Live" else "Last quote"
+          status.text =
+            label +
+              "  ·  " +
+              stamp(q.str("time")) +
+              "\nBid " +
+              q.str("bid") +
+              "    Ask " +
+              q.str("ask")
+          plot.tick(Tick((q.getDouble("bid") + q.getDouble("ask")) / 2, t))
+        }
+        val generation = rev
+        fun stream() {
+          if (rev != generation || !this@MainActivity.foreground) return
+          val call = api.oandaStream(path)
+          fxCall = call
+          Thread {
+              val ok =
+                runCatching {
+                    call.execute().use { res ->
+                      if (!res.isSuccessful) return@use false
+                      val reader = res.body!!.source()
+                      while (!call.isCanceled()) {
+                        val q = J(reader.readUtf8Line() ?: break)
+                        ui.post { if (call === fxCall) price(q) }
+                      }
+                      true
+                    }
+                  }
+                  .getOrDefault(false)
+              ui.post {
+                if (call === fxCall && rev == generation && this@MainActivity.foreground) {
+                  if (!ok) status.text = "Feed interrupted  ·  Reconnecting"
+                  ui.postDelayed({ if (call === fxCall) stream() }, if (ok) 500L else 5000L)
+                }
+              }
+            }
+            .start()
+        }
+        task({ api.call(path) as J }, { status.text = it }) { r ->
+          val bars = r.opt("bars").rows()
+          plot.history(bars)
+          status.text =
+            bars.lastOrNull()?.let {
+              "Last candle  ·  " + it.str("close") + "  ·  " + stamp(it.str("time"))
+            } ?: "Waiting for quote"
+          r.optJSONObject("quote")?.let { price(it) }
+          stream()
+        }
+        btn("Refresh account & prices") { render() }
+      }
+      if (practice && plan == null && name.endsWith("_" + data.str("currency")))
+        card {
+          txt("Schedule a practice entry", 17, true)
+          txt(
+            "IST  ·  On each scan, buy on a return from above or sell on a return from below. Only when the account has no open trades or orders. Stops can slip."
+          )
+          val date = field("Date  YYYY-MM-DD")
+          val start = field("Start  HH:mm")
+          val end = field("End  HH:mm")
+          val side =
+            Switch(this@MainActivity).apply {
+              text = "Sell instead of buy"
+              setTextColor(ink)
+            }
+          place(side)
+          val fields =
+            listOf(
+                "units" to "Units",
+                "entry" to "Entry limit",
+                "stop" to "Stop loss",
+                "target" to "Take profit",
+                "capital" to "Max notional • " + data.str("currency"),
+                "risk" to "Planned risk across all attempts",
+                "maxTrades" to "Max attempts",
+              )
+              .associate { it.first to field(it.second, numeric = true) }
+          btn("Review practice plan", true) {
+            fun time(f: EditText) =
+              java.time.LocalDateTime.parse(date.text.toString() + "T" + f.text.toString())
+                .atZone(java.time.ZoneId.of("Asia/Kolkata"))
+                .toInstant()
+                .toEpochMilli()
+            val payload =
+              runCatching {
+                  obj(
+                    "action" to "schedule",
+                    "consent" to true,
+                    "instrument" to name,
+                    "start" to time(start),
+                    "end" to time(end),
+                    "side" to if (side.isChecked) "SELL" else "BUY",
+                  )
+                }
+                .getOrNull()
+            if (payload == null) message("Use YYYY-MM-DD and 24-hour HH:mm in IST")
+            else {
+              fields.forEach { (key, v) -> payload.put(key, v.text.toString()) }
+              AlertDialog.Builder(this@MainActivity)
+                .setTitle("Authorise practice orders?")
+                .setMessage(
+                  payload.str("side") +
+                    " " +
+                    name +
+                    " • " +
+                    date.text +
+                    " " +
+                    start.text +
+                    "–" +
+                    end.text +
+                    " IST\n" +
+                    fields.values.joinToString("\n") { it.hint.toString() + "  " + it.text } +
+                    "\nMay run while Zerion is closed."
+                )
+                .setNegativeButton("Edit", null)
+                .setPositiveButton("Authorise") { _, _ -> change(payload) }
+                .show()
+            }
+          }
+        }
+      else if (practice && plan == null)
+        list.txt("Practice schedules require a pair quoted in " + data.str("currency"))
+    }
+  }
+
   private fun brokers() {
+    list.btn("OANDA  ·  Account, prices & plans", true) { go("OANDA") }
     val placeholder = loading(list)
     task(
       { (api.call("/brokers") as J).opt("connections").rows() },
@@ -2453,7 +2787,11 @@ class MainActivity : Activity() {
         else {
           val mt = b == "exness-mt5"
           if (!mt) {
-            btn("Connect CoinDCX account", true) { open("https://coindcx.com/login") }
+            btn("Open CoinDCX API dashboard", true) { open("https://coindcx.com/api-dashboard") }
+            row {
+              btn("Create account", w = 1f) { open("https://coindcx.com/signup") }
+              btn("Video guide ↗", w = 1f) { open("https://www.youtube.com/watch?v=XDb7hFgEylE") }
+            }
             btn("Official API key guide") {
               open(
                 "https://coindcx.com/api/help/API%20Dashboard/Generation%20of%20Key%20and%20Secret"
@@ -2461,7 +2799,7 @@ class MainActivity : Activity() {
             }
 
             txt(
-              "1   Profile → API Dashboard → Create API Key. Name it Zerion X1.\n2   Bind only the verified address below. Keep withdrawals off.\n3   Return here with your key and secret. Enter OTP only on CoinDCX.",
+              "Bind only the verified IP below. Keep withdrawals off. Enter OTP only on CoinDCX.",
               13,
             )
             val ip = txt("Checking fixed IP…")

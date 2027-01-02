@@ -20,6 +20,11 @@ fun fmt(n: Double) =
 fun Int.dp(c: Context) = (this * c.resources.displayMetrics.density).roundToInt()
 
 class Candles(ctx: Context, val minutes: Int, val state: State = State()) : View(ctx) {
+  var fxPrecision: Int? = null
+
+  private fun formatPrice(v: Double) =
+    fxPrecision?.let { String.format(Locale.US, "%." + it + "f", v) } ?: fmt(v)
+
   data class Bar(val t: Long, val o: Double, var h: Double, var l: Double, var c: Double)
 
   private val bars = java.util.TreeMap<Long, Bar>()
@@ -277,7 +282,7 @@ class Candles(ctx: Context, val minutes: Int, val state: State = State()) : View
     val top = (high + low + range) / 2
     val last = a.last()
     val axis = (0..4).map { top - range * it / 4 }
-    val w = width - (axis + last.c).maxOf { paint.measureText(fmt(it)) } - 14 * d
+    val w = width - (axis + last.c).maxOf { paint.measureText(formatPrice(it)) } - 14 * d
     if (w < 36 * d || height < 72 * d) return
     val dx = w / count
     fun y(v: Double) = ((top - v) / range * (height - 48 * d) + 15 * d).toFloat()
@@ -288,7 +293,7 @@ class Candles(ctx: Context, val minutes: Int, val state: State = State()) : View
       c.drawLine(0f, y(n), w, y(n), paint)
       if (offset > 0 || abs(y(n) - y(last.c)) > 17 * d) {
         paint.color = ink
-        c.drawText(fmt(n), w + 7 * d, y(n) + 4 * d, paint)
+        c.drawText(formatPrice(n), w + 7 * d, y(n) + 4 * d, paint)
       }
     }
     var right = -1f
@@ -354,7 +359,7 @@ class Candles(ctx: Context, val minutes: Int, val state: State = State()) : View
     fun level(v: Double, label: String) {
       paint.color = wine
       c.drawLine(0f, y(v), w, y(v), paint)
-      c.drawText(label + " " + fmt(v), 3 * d, y(v) - 3 * d, paint)
+      c.drawText(label + " " + formatPrice(v), 3 * d, y(v) - 3 * d, paint)
     }
     positions.forEach { pos ->
       paint.color = wine
@@ -388,7 +393,7 @@ class Candles(ctx: Context, val minutes: Int, val state: State = State()) : View
       paint.pathEffect = null
       c.drawRoundRect(w, at - 10 * d, width.toFloat(), at + 10 * d, 4 * d, 4 * d, paint)
       paint.color = Color.WHITE
-      c.drawText(fmt(last.c), w + 7 * d, at + 4 * d, paint)
+      c.drawText(formatPrice(last.c), w + 7 * d, at + 4 * d, paint)
     }
     paint.color = ink
     c.drawText(if (offset > 0) "Past" else "IST", w + 7 * d, height - 6 * d, paint)
@@ -419,7 +424,7 @@ class Candles(ctx: Context, val minutes: Int, val state: State = State()) : View
           center > height - 30 * d -> "↓ "
           else -> ""
         }
-      val label = arrow + "Entry " + fmt(pos.entry)
+      val label = arrow + "Entry " + formatPrice(pos.entry)
       val pnl = pos.caption()
       val tint =
         when {
